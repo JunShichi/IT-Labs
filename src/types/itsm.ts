@@ -1,0 +1,103 @@
+export type UserRole = 'EMPLOYEE' | 'TECHNICIAN' | 'GATE_LOGIN';
+
+export type TicketPriority = 'P1' | 'P2' | 'P3' | 'P4';
+
+export type TicketStatus = 
+  | 'ON_DESK' 
+  | 'IN_PROGRESS' 
+  | 'UNDER_VERIFICATION' 
+  | 'RESOLVED' 
+  | 'CLOSED';
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  nik: string;
+  role: UserRole;
+  division: string;
+  avatar: string;
+}
+
+export interface Ticket {
+  id: string;
+  referenceCode: string;
+  title: string;
+  description: string;
+  priority: TicketPriority;
+  priorityLabel: string;
+  category: string;
+  device: string;
+  assetTag: string;
+  ownership: string;
+  submitterName: string;
+  submitterDivision: string;
+  submitterNik: string;
+  technicianName: string;
+  technicianRole: string;
+  technicianAvatar?: string;
+  status: TicketStatus;
+  statusLabel: string;
+  createdAt: string;
+  slaTargetMinutes: number;
+  slaRemainingMinutes: number;
+  slaTargetFormatted: string;
+  progressPercent: number;
+  currentStepLabel?: string;
+  location?: string;
+  benchStation?: string;
+  aiConfidence?: string;
+  logs: { time: string; tag: string; message: string; type?: 'system' | 'ai' | 'tech' | 'live' }[];
+  evidenceFiles?: { name: string; size: string; type: string; url?: string; verified?: boolean }[];
+  verificationTier1Approved?: boolean; // IT Manager
+  verificationTier2Approved?: boolean; // Client
+  workflowSteps?: WorkflowStep[];
+  rcaAnalysis?: RCAAnalysis;
+}
+
+export interface RCAAnalysis {
+  rootCause: string;
+  confidence: string;
+  model: string;
+  recommendation: string;
+  targetSubsystem?: string;
+  telemetryLogs?: { time: string; tag: string; message: string; type?: 'system' | 'ai' | 'tech' | 'live' }[];
+}
+
+export interface WorkflowStep {
+  stepNumber: number;
+  title: string;
+  description: string;
+  type: string;
+  status: 'COMPLETED' | 'PENDING' | 'BYPASSED';
+  timestamp?: string;
+  estimatedMinutes: number;
+  risk: string;
+  targetHost: string;
+  logSnippet?: string;
+  attachments?: { name: string; size: string; verified: boolean }[];
+}
+
+export interface Runbook {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  command: string;
+  target: string;
+  risk: string;
+  mttr: string;
+  executionCount: number;
+  successRate: string;
+  needsApproval?: boolean;
+}
+
+export interface AuditLogItem {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  details: string;
+  status: 'SUCCESS' | 'WARNING' | 'ALERT';
+  hash: string;
+  ipAddress: string;
+}
