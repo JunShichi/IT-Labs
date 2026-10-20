@@ -7,6 +7,9 @@ interface TechnicianExecutionViewProps {
   onCompleteAndSendToVerification: (bypassPrompt?: string) => void;
   onSelectTicket: (ticket: Ticket) => void;
   availableTickets: Ticket[];
+  onAddManualStep?: (ticketId: string, newStep: WorkflowStep) => void;
+  onStepJustification?: (ticketId: string, stepNumber: number, justification: string) => void;
+  onEscalateTicket?: (ticketId: string, specialist: string, reason: string) => void;
 }
 
 export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = ({
@@ -14,6 +17,9 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   onCompleteAndSendToVerification,
   onSelectTicket,
   availableTickets,
+  onAddManualStep,
+  onStepJustification,
+  onEscalateTicket,
 }) => {
   const currentRca = getTicketRCA(ticket);
   const [steps, setSteps] = useState<WorkflowStep[]>(() =>
@@ -24,6 +30,23 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
     'Klien telah mengonfirmasi bahwa kendala telah teratasi setelah langkah teknis, verifikasi dilanjutkan ke tahap sign-off.'
   );
   const [stepTestRan, setStepTestRan] = useState(false);
+
+  // Modal & form states for Manual Steps
+  const [showAddStepModal, setShowAddStepModal] = useState(false);
+  const [newStepTitle, setNewStepTitle] = useState('');
+  const [newStepDesc, setNewStepDesc] = useState('');
+  const [newStepDuration, setNewStepDuration] = useState(5);
+  const [newStepRisk, setNewStepRisk] = useState('Rendah');
+
+  // Modal & form states for Escalation
+  const [showEscalateModal, setShowEscalateModal] = useState(false);
+  const [escalateSpecialist, setEscalateSpecialist] = useState('Network & Infrastructure Specialist');
+  const [escalateReason, setEscalateReason] = useState('');
+  const [escalateSuccessToast, setEscalateSuccessToast] = useState<string | null>(null);
+
+  // Per-step justification draft state
+  const [stepJustificationInput, setStepJustificationInput] = useState<Record<number, string>>({});
+  const [openJustifyStep, setOpenJustifyStep] = useState<number | null>(null);
 
   useEffect(() => {
     setSteps(ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket));
@@ -43,6 +66,62 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
 
   const handleFinalSubmit = () => {
     onCompleteAndSendToVerification(enableBypass ? bypassText : undefined);
+  };
+
+  const handleSaveManualStep = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStepTitle.trim()) return;
+
+    const newStepNum = steps.length + 1;
+    const newStepItem: WorkflowStep = {
+      stepNumber: newStepNum,
+      title: newStepTitle,
+      description: newStepDesc || 'Langkah teknis manual tambahan yang disisipkan oleh staf IT.',
+      type: 'Manual Step',
+      status: 'PENDING',
+      estimatedMinutes: Number(newStepDuration) || 5,
+      risk: newStepRisk,
+      targetHost: ticket.assetTag || 'Client Endpoint',
+      isManual: true,
+    };
+
+    const nextSteps = [...steps, newStepItem];
+    setSteps(nextSteps);
+    if (onAddManualStep) {
+      onAddManualStep(ticket.id, newStepItem);
+    }
+    setNewStepTitle('');
+    setNewStepDesc('');
+    setShowAddStepModal(false);
+  };
+
+  const handleApplyJustification = (stepNumber: number) => {
+    const text = stepJustificationInput[stepNumber] || '';
+    if (!text.trim()) {
+      alert('Mohon tulis justifikasi teknis sebelum menyimpan.');
+      return;
+    }
+    if (onStepJustification) {
+      onStepJustification(ticket.id, stepNumber, text);
+    }
+    setSteps(
+      steps.map((s) => (s.stepNumber === stepNumber ? { ...s, justification: text, status: 'COMPLETED' } : s))
+    );
+    setOpenJustifyStep(null);
+  };
+
+  const handleExecuteEscalation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!escalateReason.trim()) {
+      alert('Mohon isi alasan atau detail eskalasi.');
+      return;
+    }
+    if (onEscalateTicket) {
+      onEscalateTicket(ticket.id, escalateSpecialist, escalateReason);
+    }
+    setEscalateSuccessToast(`Tiket ${ticket.referenceCode} berhasil dieskalasikan ke ${escalateSpecialist}!`);
+    setShowEscalateModal(false);
+    setTimeout(() => setEscalateSuccessToast(null), 4000);
   };
 
   return (
@@ -119,8 +198,39 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         </div>
       </div>
 
+      {/* Escalation Success Alert Toast */}
+      {escalateSuccessToast && (
+        <div className="p-4 rounded-xl bg-[#3131c0]/25 border border-[#c0c1ff]/60 text-[#c0c1ff] flex items-center justify-between text-xs font-headline font-semibold shadow-lg animate-fade-in">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg">forward_to_inbox</span>
+            <span>{escalateSuccessToast}</span>
+          </div>
+          <span className="font-code text-[11px] text-[#68dba9]">Audit Log Terperbarui</span>
+        </div>
+      )}
+
+      {/* Escalation Active Banner */}
+      {ticket.escalatedTo && (
+        <div className="p-4 rounded-xl bg-[#3131c0]/20 border border-[#c0c1ff]/50 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2.5 text-[#c0c1ff]">
+            <span className="material-symbols-outlined text-xl">forward_to_inbox</span>
+            <div>
+              <span className="font-headline font-bold text-[#dae2fd] text-sm">
+                Tiket Sedang Dieskalasikan ke: {ticket.escalatedTo}
+              </span>
+              <span className="block text-[11px] text-[#bfc7d2] mt-0.5">
+                Catatan Penugasan Spesialis: "{ticket.escalationReason}"
+              </span>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded bg-[#3131c0]/30 text-[#c0c1ff] font-code text-[10px] font-bold border border-[#c0c1ff]/40">
+            ESCALATION DISPATCHED
+          </span>
+        </div>
+      )}
+
       {/* Ticket Hero & SLA Countdown Banner */}
-      <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl p-5 shadow-sm">
+      <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
           <div className="space-y-3 max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -172,7 +282,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                 <span className="material-symbols-outlined text-sm animate-spin">timer</span>
                 SLA BREACHING SOON
               </span>
-              <span className="text-[#89929b]">Target: 45m</span>
+              <span className="text-[#89929b]">Target: {ticket.slaTargetFormatted}</span>
             </div>
             <div className="font-code text-2xl font-extrabold text-[#ffb4ab] tracking-wider font-mono">
               00:32:15
@@ -181,21 +291,47 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           </div>
         </div>
 
+        {/* Realita vs Ekspektasi Klien Display */}
+        {(ticket.realityDescription || ticket.expectationDescription) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[#3f4850]/40 text-xs">
+            <div className="p-2.5 rounded-lg bg-[#060e20] border border-[#ffb4ab]/30 space-y-0.5">
+              <span className="text-[#ffb4ab] font-bold flex items-center gap-1 font-headline">
+                <span className="material-symbols-outlined text-sm">error</span>
+                Realita Kendala Klien (Sebelum Perbaikan):
+              </span>
+              <p className="text-[#bfc7d2] leading-snug">{ticket.realityDescription || ticket.description}</p>
+            </div>
+            <div className="p-2.5 rounded-lg bg-[#060e20] border border-[#68dba9]/30 space-y-0.5">
+              <span className="text-[#68dba9] font-bold flex items-center gap-1 font-headline">
+                <span className="material-symbols-outlined text-sm">task_alt</span>
+                Ekspektasi Hasil yang Diinginkan Klien:
+              </span>
+              <p className="text-[#bfc7d2] leading-snug">{ticket.expectationDescription || 'Belum diisi spesifik'}</p>
+            </div>
+          </div>
+        )}
+
         {/* Progress Workflow Bar */}
-        <div className="mt-4 pt-3 border-t border-[#3f4850]/40">
+        <div className="pt-2 border-t border-[#3f4850]/40">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-headline font-bold text-[#dae2fd]">
-              Progress Eksekusi Workflow Diagnostik: <strong className="text-[#68dba9]">3 dari 4 Langkah Selesai (75%)</strong>
+              Progress Eksekusi Workflow Diagnostik: <strong className="text-[#68dba9]">{steps.filter(s => s.status === 'COMPLETED').length} dari {steps.length} Langkah Selesai</strong>
             </span>
-            <span className="font-code text-[#89929b]">Tersisa: 1 Langkah Teknis</span>
+            <span className="font-code text-[#89929b]">
+              Tersisa: {steps.filter(s => s.status !== 'COMPLETED').length} Langkah
+            </span>
           </div>
           <div className="w-full bg-[#060e20] h-2 rounded-full overflow-hidden flex gap-1 p-0.5 border border-[#3f4850]/40">
-            <div className="h-full bg-[#25a475] rounded-sm flex-1"></div>
-            <div className="h-full bg-[#25a475] rounded-sm flex-1"></div>
-            <div className="h-full bg-[#25a475] rounded-sm flex-1"></div>
-            <div className="h-full bg-[#3198dc]/30 rounded-sm flex-1 relative overflow-hidden">
-              <div className="absolute inset-0 bg-[#3198dc] animate-pulse"></div>
-            </div>
+            {steps.map((st, pIdx) => (
+              <div
+                key={pIdx}
+                className={`h-full rounded-sm flex-1 ${
+                  st.status === 'COMPLETED' ? 'bg-[#25a475]' : 'bg-[#3198dc]/30 relative overflow-hidden'
+                }`}
+              >
+                {st.status !== 'COMPLETED' && <div className="absolute inset-0 bg-[#3198dc] animate-pulse"></div>}
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -204,14 +340,24 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left Column (8 cols): Checklist Workflow Eksekusi */}
         <div className="xl:col-span-8 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#93ccff] text-xl">checklist</span>
               <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
                 Rincian Checklist Workflow Eksekusi ({steps.length} Langkah)
               </h3>
             </div>
-            <span className="font-code text-xs text-[#89929b]">Engine: {currentRca.model}</span>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAddStepModal(true)}
+                className="px-3 py-1.5 rounded-lg bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold border border-[#3f4850]/50 flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm active:scale-95"
+              >
+                <span className="material-symbols-outlined text-sm">add_circle</span>
+                <span>+ Tambah Langkah Manual</span>
+              </button>
+              <span className="font-code text-xs text-[#89929b]">Engine: {currentRca.model}</span>
+            </div>
           </div>
 
           {/* Steps List */}
@@ -229,9 +375,14 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                           <span className="material-symbols-outlined text-sm font-bold">check</span>
                         </div>
                         <div>
-                          <div className="flex items-center gap-2 font-code text-xs">
+                          <div className="flex flex-wrap items-center gap-2 font-code text-xs">
                             <span className="text-[#68dba9] font-bold">LANGKAH 0{st.stepNumber}</span>
-                            <span className="bg-[#25a475]/15 text-[#68dba9] px-1.5 py-0.2 rounded">Selesai / Verified</span>
+                            <span className="bg-[#25a475]/15 text-[#68dba9] px-1.5 py-0.2 rounded font-semibold">Selesai / Verified</span>
+                            {st.isManual && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                                Manual Step IT
+                              </span>
+                            )}
                             <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff]">
                               {st.type}
                             </span>
@@ -247,6 +398,13 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                       <span className="font-code text-[11px] text-[#89929b]">{st.timestamp || '10:35 WIB'}</span>
                     </div>
 
+                    {st.justification && (
+                      <div className="ml-9 p-2.5 rounded-lg bg-[#060e20] border-l-2 border-[#68dba9] font-code text-xs text-[#68dba9] flex items-center justify-between">
+                        <span>✓ Justifikasi Staf IT: <strong className="text-[#dae2fd]">"{st.justification}"</strong></span>
+                        <span className="text-[#89929b]">Recorded</span>
+                      </div>
+                    )}
+
                     {st.logSnippet && (
                       <div className="ml-9 bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 font-code text-[11px] text-[#68dba9] flex items-center justify-between">
                         <span>✓ {st.logSnippet}</span>
@@ -254,7 +412,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                       </div>
                     )}
 
-                    {/* Per-Step Attachment Controls */}
+                    {/* Per-Step Attachment & Justification Edit */}
                     <div className="ml-9 pt-2 border-t border-[#3f4850]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
                         {st.attachments && st.attachments.length > 0 ? (
@@ -271,20 +429,63 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                           </span>
                         )}
                         <button
+                          type="button"
                           onClick={() => alert(`Pratinjau berkas log untuk Langkah 0${st.stepNumber} dibuka.`)}
                           className="px-2 py-1 rounded bg-[#222a3d] hover:bg-[#2d3449] text-[#dae2fd] text-[11px] transition-colors"
                         >
                           Pratinjau
                         </button>
                       </div>
-                      <button
-                        onClick={() => alert(`Pilih berkas bukti tambahan untuk Langkah 0${st.stepNumber}`)}
-                        className="text-xs text-[#89929b] hover:text-[#93ccff] transition-colors flex items-center gap-1"
-                      >
-                        <span className="material-symbols-outlined text-sm">add_circle</span>
-                        <span>+ Unggah Bukti Tambahan</span>
-                      </button>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOpenJustifyStep(openJustifyStep === st.stepNumber ? null : st.stepNumber)}
+                          className="text-xs text-[#93ccff] hover:underline flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-sm">edit_note</span>
+                          <span>{st.justification ? 'Ubah Justifikasi' : '+ Tambah Justifikasi'}</span>
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Inline Justification Form */}
+                    {openJustifyStep === st.stepNumber && (
+                      <div className="ml-9 p-3 rounded-xl bg-[#060e20] border border-[#93ccff]/50 space-y-2 mt-2">
+                        <label className="text-xs font-semibold text-[#93ccff] flex items-center gap-1">
+                          <span className="material-symbols-outlined text-sm">edit_note</span>
+                          Justifikasi Teknis untuk Langkah 0{st.stepNumber}:
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={stepJustificationInput[st.stepNumber] !== undefined ? stepJustificationInput[st.stepNumber] : (st.justification || '')}
+                          onChange={(e) =>
+                            setStepJustificationInput({
+                              ...stepJustificationInput,
+                              [st.stepNumber]: e.target.value,
+                            })
+                          }
+                          placeholder="Tulis alasan justifikasi/solusi pengganti pada langkah ini..."
+                          className="w-full p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOpenJustifyStep(null)}
+                            className="px-2.5 py-1 text-xs text-[#89929b] hover:text-[#dae2fd]"
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyJustification(st.stepNumber)}
+                            className="px-3 py-1 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm"
+                          >
+                            Simpan Justifikasi
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               }
@@ -298,11 +499,16 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                         <span className="material-symbols-outlined text-sm animate-pulse">radio_button_unchecked</span>
                       </div>
                       <div>
-                        <div className="flex items-center gap-2 font-code text-xs">
+                        <div className="flex flex-wrap items-center gap-2 font-code text-xs">
                           <span className="text-[#93ccff] font-bold">LANGKAH 0{st.stepNumber}</span>
                           <span className="bg-[#3198dc]/20 text-[#93ccff] px-2 py-0.2 rounded font-semibold">
-                            {stepTestRan ? 'Uji Berhasil Dilakukan' : 'Tahap Uji Akhir / Pending'}
+                            {stepTestRan ? 'Uji Berhasil Dilakukan' : 'Tahap Uji / Pending'}
                           </span>
+                          {st.isManual && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                              Manual Step IT
+                            </span>
+                          )}
                           <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff]">
                             {st.type}
                           </span>
@@ -316,13 +522,23 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                       </div>
                     </div>
 
-                    <button
-                      onClick={handleRunActiveTest}
-                      className="px-3 py-1.5 rounded-lg bg-[#3198dc] hover:bg-[#93ccff] text-white hover:text-[#002c47] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 shrink-0"
-                    >
-                      Jalankan Test Sekarang
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRunActiveTest}
+                        className="px-3 py-1.5 rounded-lg bg-[#3198dc] hover:bg-[#93ccff] text-white hover:text-[#002c47] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 shrink-0"
+                      >
+                        Jalankan Test Sekarang
+                      </button>
+                    </div>
                   </div>
+
+                  {st.justification && (
+                    <div className="ml-9 p-2.5 rounded-lg bg-[#060e20] border-l-2 border-[#68dba9] font-code text-xs text-[#68dba9] flex items-center justify-between">
+                      <span>✓ Justifikasi: <strong className="text-[#dae2fd]">"{st.justification}"</strong></span>
+                      <span className="text-[#89929b]">Disimpan</span>
+                    </div>
+                  )}
 
                   {/* Terminal Snippet Box */}
                   <div className="ml-9 bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/50 font-code text-xs">
@@ -338,9 +554,42 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                         </p>
                       ) : (
                         <p className="text-[#89929b]">
-                          &gt; [STANDBY] Tekan 'Jalankan Test Sekarang' atau gunakan Bypass Override jika klien telah mengonfirmasi perbaikan berhasil.
+                          &gt; [STANDBY] Tekan 'Jalankan Test Sekarang' atau gunakan form Justifikasi di bawah jika ada catatan teknis penyesuaian.
                         </p>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Justifikasi Teknis Box for Active Step */}
+                  <div className="ml-9 p-3 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-headline font-bold text-[#93ccff] flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-sm">edit_note</span>
+                        Form Justifikasi Teknis Staf IT (Langkah 0{st.stepNumber}):
+                      </span>
+                      <span className="text-[10px] font-code text-[#89929b]">Catatan sinkron ke portal klien</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={stepJustificationInput[st.stepNumber] !== undefined ? stepJustificationInput[st.stepNumber] : (st.justification || '')}
+                      onChange={(e) =>
+                        setStepJustificationInput({
+                          ...stepJustificationInput,
+                          [st.stepNumber]: e.target.value,
+                        })
+                      }
+                      placeholder="Masukkan justifikasi teknis (contoh: Port HDMI telah di-reseat, pin 19 diuji 5V, proyektor berjalan lancar)..."
+                      className="w-full p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyJustification(st.stepNumber)}
+                        className="px-3.5 py-1.5 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 active:scale-95 transition-all"
+                      >
+                        <span className="material-symbols-outlined text-sm">check_circle</span>
+                        <span>Simpan Justifikasi & Selesaikan Step</span>
+                      </button>
                     </div>
                   </div>
 

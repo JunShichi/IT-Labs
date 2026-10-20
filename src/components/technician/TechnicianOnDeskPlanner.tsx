@@ -215,10 +215,29 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
             </div>
           </div>
 
-          <div className="text-[#bfc7d2] text-xs bg-[#222a3d]/50 p-3.5 rounded-xl border-l-2 border-[#93ccff]">
-            <span className="font-semibold text-[#dae2fd] block mb-1">Catatan Pelapor:</span>
-            "{ticket.description}"
-          </div>
+          {ticket.realityDescription || ticket.expectationDescription ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="text-xs bg-[#060e20] p-3 rounded-xl border border-[#ffb4ab]/30 space-y-1">
+                <span className="font-semibold text-[#ffb4ab] flex items-center gap-1 font-headline">
+                  <span className="material-symbols-outlined text-[15px]">error</span>
+                  Realita Kendala Klien:
+                </span>
+                <p className="text-[#bfc7d2] leading-relaxed">{ticket.realityDescription || ticket.description}</p>
+              </div>
+              <div className="text-xs bg-[#060e20] p-3 rounded-xl border border-[#68dba9]/30 space-y-1">
+                <span className="font-semibold text-[#68dba9] flex items-center gap-1 font-headline">
+                  <span className="material-symbols-outlined text-[15px]">task_alt</span>
+                  Ekspektasi Hasil Klien:
+                </span>
+                <p className="text-[#bfc7d2] leading-relaxed">{ticket.expectationDescription || 'Belum dicantumkan secara spesifik'}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="text-[#bfc7d2] text-xs bg-[#222a3d]/50 p-3.5 rounded-xl border-l-2 border-[#93ccff]">
+              <span className="font-semibold text-[#dae2fd] block mb-1">Catatan Pelapor:</span>
+              "{ticket.description}"
+            </div>
+          )}
         </div>
 
         {/* Right: Device Log & AI Telemetry */}

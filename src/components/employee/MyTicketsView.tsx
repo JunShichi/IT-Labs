@@ -10,6 +10,7 @@ interface MyTicketsViewProps {
   onSubTabChange?: (subTab: 'on_desk' | 'in_progress' | 'resolved') => void;
   onResolveTicket?: (ticketId: string, rating: number, feedback: string) => void;
   onReopenTicket?: (ticketId: string, reason: string) => void;
+  onFinalCloseTicket?: (ticketId: string) => void;
 }
 
 export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
@@ -21,6 +22,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   onSubTabChange,
   onResolveTicket,
   onReopenTicket,
+  onFinalCloseTicket,
 }) => {
   const [subTab, setSubTab] = useState<'on_desk' | 'in_progress' | 'resolved'>(initialSubTab);
 

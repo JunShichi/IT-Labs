@@ -14,14 +14,12 @@ interface TicketCreatedSuccessProps {
   };
   onCreateAnother: () => void;
   onViewMyTickets: () => void;
-  onViewInTechnician?: () => void;
 }
 
 export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
   ticketData,
   onCreateAnother,
   onViewMyTickets,
-  onViewInTechnician,
 }) => {
   const copyCode = () => {
     navigator.clipboard.writeText(ticketData.referenceCode);
@@ -167,7 +165,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
                   </span>
                 </div>
                 <p className="font-body text-xs text-[#dae2fd] mt-0.5">
-                  Laporan telah diverifikasi oleh AI Diagnostic Analyzer dan otomatis dialokasikan ke Meja Triage Workspace Teknisi.
+                  Laporan telah diverifikasi oleh AI Diagnostic Analyzer dan diteruskan ke tim IT Helpdesk untuk penanganan antrean.
                 </p>
               </div>
             </div>
@@ -190,15 +188,6 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             <span className="material-symbols-outlined text-base">add</span>
             <span>Buat Tiket Lain</span>
           </button>
-          {onViewInTechnician && (
-            <button
-              onClick={onViewInTechnician}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#3198dc]/20 hover:bg-[#3198dc]/30 border border-[#93ccff]/40 text-[#93ccff] hover:text-white font-headline text-xs font-bold flex items-center justify-center space-x-2 transition-all active:scale-95"
-            >
-              <span className="material-symbols-outlined text-base">desk</span>
-              <span>Lihat di Workspace Teknisi →</span>
-            </button>
-          )}
           <button
             onClick={onViewMyTickets}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-[#25a475]/30 transition-all active:scale-95"

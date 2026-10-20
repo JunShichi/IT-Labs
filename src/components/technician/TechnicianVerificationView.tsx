@@ -8,7 +8,9 @@ interface TechnicianVerificationViewProps {
   onReturnToQueue: () => void;
   onSelectTicket: (ticket: Ticket) => void;
   availableTickets: Ticket[];
+  onApproveITManager?: (ticketId: string) => void;
   onApproveClientVerification?: (ticketId: string) => void;
+  onFinalCloseTicket?: (ticketId: string) => void;
 }
 
 export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProps> = ({
@@ -17,7 +19,9 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
   onReturnToQueue,
   onSelectTicket,
   availableTickets,
+  onApproveITManager,
   onApproveClientVerification,
+  onFinalCloseTicket,
 }) => {
   const [showToast, setShowToast] = useState(false);
 

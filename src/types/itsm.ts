@@ -46,6 +46,14 @@ export interface Ticket {
   location?: string;
   benchStation?: string;
   aiConfidence?: string;
+  realityDescription?: string;
+  expectationDescription?: string;
+  escalatedTo?: string;
+  escalationReason?: string;
+  isFinalClosed?: boolean;
+  clientRating?: number;
+  clientFeedback?: string;
+  closedAt?: string;
   logs: { time: string; tag: string; message: string; type?: 'system' | 'ai' | 'tech' | 'live' }[];
   evidenceFiles?: { name: string; size: string; type: string; url?: string; verified?: boolean }[];
   verificationTier1Approved?: boolean; // IT Manager
@@ -75,6 +83,8 @@ export interface WorkflowStep {
   targetHost: string;
   logSnippet?: string;
   attachments?: { name: string; size: string; verified: boolean }[];
+  justification?: string;
+  isManual?: boolean;
 }
 
 export interface Runbook {

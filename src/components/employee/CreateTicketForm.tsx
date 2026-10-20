@@ -11,6 +11,8 @@ interface CreateTicketFormProps {
     ownership: string;
     priority: TicketPriority;
     description: string;
+    realityDescription?: string;
+    expectationDescription?: string;
   }) => void;
   onCancel: () => void;
 }
@@ -21,8 +23,11 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
   const [ownership, setOwnership] = useState<'company_asset' | 'byod' | 'facility_public'>('company_asset');
   const [assetTag, setAssetTag] = useState('ITL-NBK-2023-0492');
   const [title, setTitle] = useState('Layar flickering dan blackout acak saat terhubung ke monitor eksternal HDMI di Ruang Rapat B');
-  const [description, setDescription] = useState(
+  const [realityDescription, setRealityDescription] = useState(
     'Setiap kali mencolokkan kabel HDMI monitor Dell di Ruang Rapat B (Lantai 2), layar utama laptop langsung berkedip hitam (flicker) selama 3-5 detik lalu tampilan di proyektor membeku. Masalah mulai terjadi pagi ini setelah update otomatis Windows selesai. Sudah mencoba restart 2 kali dan ganti kabel HDMI cadangan namun kendala serupa tetap berulang.'
+  );
+  const [expectationDescription, setExpectationDescription] = useState(
+    'Laptop dapat menampilkan display ke monitor eksternal/proyektor secara stabil tanpa flickering atau blackout, resolusi output 1080p 60Hz lancar untuk presentasi tim.'
   );
   const [urgency, setUrgency] = useState<TicketPriority>('P2');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,6 +70,8 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
           : 'Fasilitas Bersama / Publik'
         : 'Layanan Terpusat Perusahaan';
 
+      const combinedDescription = `[Kondisi Realita Saat Ini]:\n${realityDescription}\n\n[Ekspektasi yang Diinginkan]:\n${expectationDescription}`;
+
       onSubmitSuccess({
         referenceCode: generatedCode,
         title,
@@ -73,7 +80,9 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
         assetTag: isHardwareCategory ? (assetTag || 'ASET-KANTOR-GEN') : 'N/A (Layanan Non-Perangkat)',
         ownership: ownershipLabel,
         priority: urgency,
-        description,
+        description: combinedDescription,
+        realityDescription,
+        expectationDescription,
       });
     }, 900);
   };
@@ -81,7 +90,8 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
   const handleReset = () => {
     if (window.confirm('Bersihkan isian formulir dan kembalikan ke nilai awal?')) {
       setTitle('');
-      setDescription('');
+      setRealityDescription('');
+      setExpectationDescription('');
       setAssetTag('');
     }
   };
@@ -421,16 +431,20 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
           </>
         )}
 
-        {/* SECTION 04: DESKRIPSI MASALAH & KENDALA */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
+        {/* SECTION 04: DESKRIPSI MASALAH: REALITA VS EKSPEKTASI */}
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
             <div className="flex items-center gap-2.5">
               <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
                 {isHardwareCategory ? '04' : '02'}
               </span>
               <div>
-                <label className="font-headline font-bold text-sm text-[#dae2fd] block">Deskripsi Masalah & Kendala</label>
-                <span className="text-xs text-[#89929b]">Jelaskan kronologi, gejala visual, dan dampak terhadap pekerjaan Anda</span>
+                <label className="font-headline font-bold text-sm text-[#dae2fd] block">
+                  Deskripsi Masalah: Realita Saat Ini vs Ekspektasi yang Diinginkan
+                </label>
+                <span className="text-xs text-[#89929b]">
+                  Jelaskan kondisi riil yang sedang Anda alami dan kondisi normal yang Anda harapkan
+                </span>
               </div>
             </div>
             <span className="text-xs text-[#ffb4ab] font-medium">* Wajib Diisi</span>
@@ -450,25 +464,56 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
             />
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-label font-medium text-[#dae2fd]">
-                Deskripsi Lengkap Kendala <span className="text-[#ffb4ab]">*</span>
-              </label>
-              <span className="text-[11px] font-code text-[#89929b]">Karakter: {description.length} / 2000</span>
+          {/* Grid Realita vs Ekspektasi */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Input Realita */}
+            <div className="p-4 rounded-xl bg-[#060e20]/80 border border-[#ffb4ab]/30 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-headline font-bold text-[#ffb4ab] flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">error</span>
+                  Realita Saat Ini (Kondisi Kendala) <span className="text-[#ffb4ab]">*</span>
+                </label>
+                <span className="text-[10px] font-code text-[#89929b]">{realityDescription.length} karakter</span>
+              </div>
+              <p className="text-[11px] text-[#89929b]">
+                Apa yang sebenarnya sedang terjadi, pesan error yang muncul, atau perilaku tidak normal perangkat/aplikasi.
+              </p>
+              <textarea
+                value={realityDescription}
+                onChange={(e) => setRealityDescription(e.target.value)}
+                rows={4}
+                placeholder="Contoh: Setiap kali mencolokkan kabel HDMI, layar berkedip hitam 3 detik lalu freeze..."
+                className="w-full p-3 rounded-xl bg-[#131b2e] border border-[#3f4850]/70 text-[#dae2fd] text-xs font-body leading-relaxed focus:outline-none focus:border-[#ffb4ab] focus:ring-1 focus:ring-[#ffb4ab]/40 transition-all"
+                required
+              />
             </div>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              placeholder="Jelaskan gejala yang dirasakan, kapan masalah mulai muncul, dan dampaknya..."
-              className="w-full p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] text-xs font-body leading-relaxed focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
-              required
-            />
-            <div className="mt-2 flex items-center gap-2 text-xs text-[#89929b]">
-              <span className="material-symbols-outlined text-[16px] text-[#93ccff]">tips_and_updates</span>
-              <span>Saran: Cantumkan kode error spesifik atau pop-up peringatan jika sistem memunculkannya.</span>
+
+            {/* Input Ekspektasi */}
+            <div className="p-4 rounded-xl bg-[#060e20]/80 border border-[#68dba9]/30 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-headline font-bold text-[#68dba9] flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                  Ekspektasi yang Diinginkan <span className="text-[#68dba9]">*</span>
+                </label>
+                <span className="text-[10px] font-code text-[#89929b]">{expectationDescription.length} karakter</span>
+              </div>
+              <p className="text-[11px] text-[#89929b]">
+                Kondisi normal yang Anda harapkan setelah penanganan selesai oleh staf teknisi IT.
+              </p>
+              <textarea
+                value={expectationDescription}
+                onChange={(e) => setExpectationDescription(e.target.value)}
+                rows={4}
+                placeholder="Contoh: Laptop dapat terhubung mulus ke proyektor eksternal dengan resolusi 1080p tanpa flickering..."
+                className="w-full p-3 rounded-xl bg-[#131b2e] border border-[#3f4850]/70 text-[#dae2fd] text-xs font-body leading-relaxed focus:outline-none focus:border-[#68dba9] focus:ring-1 focus:ring-[#68dba9]/40 transition-all"
+                required
+              />
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[#89929b] pt-1">
+            <span className="material-symbols-outlined text-[16px] text-[#93ccff]">tips_and_updates</span>
+            <span>Kedua deskripsi ini akan dijadikan tolak ukur penanganan teknisi serta verifikasi hasil akhir oleh Anda.</span>
           </div>
         </div>
 
@@ -726,12 +771,12 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                 </span>
               </div>
               <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40">
-                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Gejala Masalah:</strong>
-                <span>Layar berkedip hitam (flicker) & blackout acak pada proyektor pasca patch OS.</span>
+                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Realita Kendala:</strong>
+                <span className="line-clamp-2">{realityDescription || 'Belum ada deskripsi realita kendala yang diisi.'}</span>
               </div>
               <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40">
-                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Dampak & SLA:</strong>
-                <span>P2 - Prioritas Tinggi (&lt; 4 Jam SLA) menghambat presentasi tim di Ruang Rapat B.</span>
+                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Ekspektasi & Target SLA:</strong>
+                <span className="line-clamp-2">{urgency} ({urgency === 'P1' ? '< 1 Jam' : urgency === 'P2' ? '< 4 Jam' : urgency === 'P3' ? '< 8 Jam' : '< 24 Jam'}) • {expectationDescription || 'Belum ada ekspektasi terisi.'}</span>
               </div>
             </div>
           </div>

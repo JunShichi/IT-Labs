@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserRole, Ticket, TicketPriority, UserProfile } from './types/itsm';
+import { UserRole, Ticket, TicketPriority, UserProfile, WorkflowStep } from './types/itsm';
 import { INITIAL_TICKETS } from './data/mockData';
 import { TopHeader } from './components/common/TopHeader';
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
@@ -102,6 +102,8 @@ export default function App() {
     ownership?: string;
     priority: TicketPriority;
     description: string;
+    realityDescription?: string;
+    expectationDescription?: string;
   }) => {
     const priorityLabels: Record<TicketPriority, string> = {
       P1: 'P1 Kritis',
@@ -115,6 +117,8 @@ export default function App() {
       referenceCode: data.referenceCode,
       title: data.title,
       description: data.description,
+      realityDescription: data.realityDescription,
+      expectationDescription: data.expectationDescription,
       priority: data.priority,
       priorityLabel: priorityLabels[data.priority] || 'P3 Normal',
       category: data.category,
@@ -215,22 +219,169 @@ export default function App() {
     setTechnicianMenu('verification');
   };
 
+  const handleApproveITManager = (ticketId: string) => {
+    const nextTickets = tickets.map((t) =>
+      t.id === ticketId
+        ? {
+            ...t,
+            verificationTier1Approved: true,
+            statusLabel: 'Disetujui IT Manager • Menunggu Klien',
+            logs: [
+              ...t.logs,
+              {
+                time: 'Baru Saja',
+                tag: '[MGR-APPROVED]',
+                message: 'IT Operations Manager (Bpk. Hendra Gunawan) menyetujui seluruh kepatuhan SOP pengerjaan tiket.',
+                type: 'system' as const,
+              },
+            ],
+          }
+        : t
+    );
+    updateTicketsState(nextTickets);
+    const updated = nextTickets.find((t) => t.id === ticketId);
+    if (updated && selectedTicket.id === ticketId) {
+      setSelectedTicket(updated);
+    }
+  };
+
   const handleResolveTicket = (ticketId: string, rating: number = 5, feedback: string = '') => {
     const nextTickets = tickets.map((t) =>
       t.id === ticketId
         ? {
             ...t,
-            status: 'RESOLVED' as const,
-            statusLabel: 'Selesai & Diverifikasi Klien',
-            progressPercent: 100,
+            // Tetap berstatus UNDER_VERIFICATION (Masa Observasi) sesuai Langkah 14
             verificationTier2Approved: true,
+            clientRating: rating,
+            clientFeedback: feedback,
+            statusLabel: 'Terverifikasi 2-Tahap • Menunggu Penutupan Final',
             logs: [
               ...t.logs,
               {
                 time: 'Baru Saja',
                 tag: '[CLIENT-VERIFIED]',
-                message: `Klien (${currentUser.name}) memverifikasi bahwa masalah telah teratasi dengan rating ${rating}/5 bintang. "${feedback || 'Puas dengan penanganan teknisi.'}"`,
+                message: `Klien (${currentUser.name}) memverifikasi bahwa masalah telah teratasi dengan rating ${rating}/5 bintang. "${feedback || 'Puas dengan penanganan teknisi.'}" Tiket berada dalam masa observasi sebelum penutupan final.`,
                 type: 'live' as const,
+              },
+            ],
+          }
+        : t
+    );
+    updateTicketsState(nextTickets);
+    const updated = nextTickets.find((t) => t.id === ticketId);
+    if (updated && selectedTicket.id === ticketId) {
+      setSelectedTicket(updated);
+    }
+  };
+
+  const handleFinalCloseTicket = (ticketId: string) => {
+    const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const nextTickets = tickets.map((t) =>
+      t.id === ticketId
+        ? {
+            ...t,
+            status: 'CLOSED' as const,
+            isFinalClosed: true,
+            statusLabel: 'Ditutup Secara Final',
+            closedAt: nowTime,
+            logs: [
+              ...t.logs,
+              {
+                time: 'Baru Saja',
+                tag: '[FINAL-CLOSED]',
+                message: `Tiket resmi ditutup secara final oleh pemohon (${currentUser.name}) pada ${nowTime}. Kasus diarsipkan permanen ke riwayat selesai.`,
+                type: 'live' as const,
+              },
+            ],
+          }
+        : t
+    );
+    updateTicketsState(nextTickets);
+    const updated = nextTickets.find((t) => t.id === ticketId);
+    if (updated && selectedTicket.id === ticketId) {
+      setSelectedTicket(updated);
+    }
+  };
+
+  const handleAddManualStep = (ticketId: string, newStep: WorkflowStep) => {
+    const nextTickets = tickets.map((t) => {
+      if (t.id === ticketId) {
+        const curSteps = t.workflowSteps && t.workflowSteps.length > 0 ? t.workflowSteps : getTicketWorkflow(t);
+        const updatedSteps = [...curSteps, newStep];
+        return {
+          ...t,
+          workflowSteps: updatedSteps,
+          logs: [
+            ...t.logs,
+            {
+              time: 'Baru Saja',
+              tag: '[MANUAL-STEP]',
+              message: `Teknisi (${currentUser.name}) menambahkan langkah manual: "${newStep.title}".`,
+              type: 'tech' as const,
+            },
+          ],
+        };
+      }
+      return t;
+    });
+    updateTicketsState(nextTickets);
+    const updated = nextTickets.find((t) => t.id === ticketId);
+    if (updated && selectedTicket.id === ticketId) {
+      setSelectedTicket(updated);
+    }
+  };
+
+  const handleStepJustification = (ticketId: string, stepNumber: number, justification: string) => {
+    const nextTickets = tickets.map((t) => {
+      if (t.id === ticketId) {
+        const curSteps = t.workflowSteps && t.workflowSteps.length > 0 ? t.workflowSteps : getTicketWorkflow(t);
+        const updatedSteps = curSteps.map((s) =>
+          s.stepNumber === stepNumber
+            ? { ...s, justification, status: 'COMPLETED' as const, timestamp: 'Baru Saja' }
+            : s
+        );
+        const completedCount = updatedSteps.filter((s) => s.status === 'COMPLETED').length;
+        const newPercent = Math.min(100, Math.round((completedCount / updatedSteps.length) * 100));
+
+        return {
+          ...t,
+          workflowSteps: updatedSteps,
+          progressPercent: newPercent,
+          logs: [
+            ...t.logs,
+            {
+              time: 'Baru Saja',
+              tag: '[JUSTIFICATION]',
+              message: `Langkah 0${stepNumber} diselesaikan dengan justifikasi teknisi: "${justification}".`,
+              type: 'tech' as const,
+            },
+          ],
+        };
+      }
+      return t;
+    });
+    updateTicketsState(nextTickets);
+    const updated = nextTickets.find((t) => t.id === ticketId);
+    if (updated && selectedTicket.id === ticketId) {
+      setSelectedTicket(updated);
+    }
+  };
+
+  const handleEscalateTicket = (ticketId: string, specialist: string, reason: string) => {
+    const nextTickets = tickets.map((t) =>
+      t.id === ticketId
+        ? {
+            ...t,
+            escalatedTo: specialist,
+            escalationReason: reason,
+            technicianRole: `Dieskalasikan ke ${specialist}`,
+            logs: [
+              ...t.logs,
+              {
+                time: 'Baru Saja',
+                tag: '[ESCALATED]',
+                message: `Tiket dieskalasikan ke spesialis ${specialist}. Alasan: "${reason}".`,
+                type: 'tech' as const,
               },
             ],
           }
@@ -460,10 +611,6 @@ export default function App() {
                     setEmployeeTab('my_tickets');
                     setMyTicketSubTab('on_desk');
                   }}
-                  onViewInTechnician={() => {
-                    setRole('TECHNICIAN');
-                    setTechnicianMenu('on_desk');
-                  }}
                 />
               )}
 
@@ -477,6 +624,7 @@ export default function App() {
                   onSubTabChange={(sub) => setMyTicketSubTab(sub)}
                   onResolveTicket={handleResolveTicket}
                   onReopenTicket={handleReopenTicket}
+                  onFinalCloseTicket={handleFinalCloseTicket}
                 />
               )}
 
@@ -550,6 +698,9 @@ export default function App() {
                   availableTickets={tickets}
                   onSelectTicket={(t) => setSelectedTicket(t)}
                   onCompleteAndSendToVerification={handleCompleteAndSendToVerification}
+                  onAddManualStep={handleAddManualStep}
+                  onStepJustification={handleStepJustification}
+                  onEscalateTicket={handleEscalateTicket}
                 />
               )}
 
@@ -565,7 +716,9 @@ export default function App() {
                   onReturnToQueue={() => {
                     setTechnicianMenu('queue');
                   }}
+                  onApproveITManager={handleApproveITManager}
                   onApproveClientVerification={(ticketId) => handleResolveTicket(ticketId, 5, 'Diverifikasi langsung melalui simulasi portal klien')}
+                  onFinalCloseTicket={handleFinalCloseTicket}
                 />
               )}
 
