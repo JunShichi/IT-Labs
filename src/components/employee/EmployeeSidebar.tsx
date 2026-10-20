@@ -4,6 +4,7 @@ interface EmployeeSidebarProps {
   currentTab: string; // 'dashboard' | 'create_ticket' | 'my_tickets' | 'ticket_history' | 'self_service'
   myTicketSubTab: 'on_desk' | 'in_progress' | 'resolved';
   onSelectTab: (tab: string, subTab?: 'on_desk' | 'in_progress' | 'resolved') => void;
+  onOpenDeviceSpecs?: () => void;
   counts: {
     totalMyTickets: number;
     onDesk: number;
@@ -17,6 +18,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
   currentTab,
   myTicketSubTab,
   onSelectTab,
+  onOpenDeviceSpecs,
   counts,
 }) => {
   return (
@@ -170,6 +172,8 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
             <span className="text-[10px] font-code text-[#89929b]">Panduan Masalah Harian</span>
           </div>
         </button>
+
+
       </nav>
     </aside>
   );

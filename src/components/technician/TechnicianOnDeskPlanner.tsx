@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Ticket, WorkflowStep } from '../../types/itsm';
 import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
+import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
 interface TechnicianOnDeskPlannerProps {
-  ticket: Ticket;
+  ticket: Ticket | null;
   onApproveWorkflow: (ticketToApprove?: Ticket) => void;
   onRejectWorkflow: () => void;
   onSelectTicket: (ticket: Ticket) => void;
@@ -17,16 +19,39 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
   onSelectTicket,
   availableTickets,
 }) => {
+  if (!ticket) {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto pb-10">
+        <div className="p-12 rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-3xl">inbox</span>
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+              Belum Ada Tiket dalam Antrean On-Desk
+            </h3>
+            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+              Database mock telah dibersihkan. Tiket baru yang dilaporkan oleh karyawan akan masuk ke antrean ini untuk pemeriksaan RCA dan persetujuan SOP rencana langkah kerja.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const currentRca = getTicketRCA(ticket);
-  const [steps, setSteps] = useState<WorkflowStep[]>(() => getTicketWorkflow(ticket));
+  const [steps, setSteps] = useState<WorkflowStep[]>(() =>
+    ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)
+  );
   const [isCompliantConfirmed, setIsCompliantConfirmed] = useState(true);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const [showSpecsModal, setShowSpecsModal] = useState(false);
 
   // Sync steps and RCA whenever selected ticket changes
   useEffect(() => {
-    setSteps(getTicketWorkflow(ticket));
-  }, [ticket.id]);
+    setSteps(ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket));
+  }, [ticket.id, ticket.workflowSteps]);
 
   // Filter all ON_DESK tickets. Ensure the selected ticket is included.
   const onDeskTickets = availableTickets.filter((t) => t.status === 'ON_DESK');
@@ -208,11 +233,92 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
                 <span className="block text-[11px] text-[#68dba9]">Status: Akun Aktif</span>
               </div>
               <div>
-                <span className="block text-[#89929b] text-[10px] uppercase font-semibold">Perangkat Terdaftar</span>
-                <span className="font-code text-[#dae2fd] truncate block">{ticket.device}</span>
-                <span className="block text-[11px] text-[#bfc7d2] truncate">{ticket.assetTag} • {ticket.ownership}</span>
+                <div className="flex items-center justify-between">
+                  <span className="block text-[#89929b] text-[10px] uppercase font-semibold">Unit Target</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSpecsModal(true)}
+                    className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-0.5 font-code cursor-pointer"
+                    title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">memory</span>
+                    Specs
+                  </button>
+                </div>
+                <span className="font-code text-[#dae2fd] truncate block font-medium">{ticket.device}</span>
+                <div className="flex items-center gap-1.5 mt-1">
+                  {ticket.isOtherDevice || ticket.ownership?.toLowerCase().includes('perangkat lain') || ticket.ownership?.toLowerCase().includes('bersama') ? (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#ffb74d]/20 text-[#ffb74d] border border-[#ffb74d]/40 font-bold">
+                      Perangkat Lain / Bersama
+                    </span>
+                  ) : ticket.isNonDeviceService || ticket.ownership?.toLowerCase().includes('non-perangkat') ? (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                      Layanan Sistem (Bukan Laptop)
+                    </span>
+                  ) : ticket.ownership?.toLowerCase().includes('pribadi') || ticket.ownership?.toLowerCase().includes('byod') ? (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3131c0]/30 text-[#c0c1ff] border border-[#c0c1ff]/40 font-bold">
+                      Laptop Pribadi (BYOD)
+                    </span>
+                  ) : (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 font-bold">
+                      Aset Inventaris Dinas
+                    </span>
+                  )}
+                  <span className="text-[10px] font-code text-[#89929b] truncate max-w-[100px]">{ticket.assetTag}</span>
+                </div>
               </div>
             </div>
+
+            {/* Context Badge: Perangkat Pribadi vs Perangkat Lain vs Non-Perangkat */}
+            {ticket.isOtherDevice || ticket.ownership?.toLowerCase().includes('perangkat lain') || ticket.ownership?.toLowerCase().includes('bersama') ? (
+              <div className="p-3 rounded-xl bg-[#ffb74d]/10 border border-[#ffb74d]/30 text-xs text-[#ffb74d] flex items-start gap-2.5">
+                <span className="material-symbols-outlined text-base mt-0.5 shrink-0">devices_other</span>
+                <div className="space-y-0.5">
+                  <span className="font-headline font-bold block text-[#dae2fd]">
+                    Konteks: Keluhan Mengenai Perangkat Lain / Fasilitas Bersama
+                  </span>
+                  <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
+                    Tiket ini <strong>bukan mengenai laptop pribadi karyawan</strong> ({ticket.submitterName}), melainkan mengenai unit bersama / fasilitas kantor (<em>{ticket.otherDeviceName || ticket.device}</em>). Telemetri dan toolkit teknisi disiapkan untuk unit target tersebut.
+                  </p>
+                </div>
+              </div>
+            ) : ticket.isNonDeviceService || ticket.ownership?.toLowerCase().includes('non-perangkat') ? (
+              <div className="p-3 rounded-xl bg-[#25a475]/10 border border-[#68dba9]/30 text-xs text-[#68dba9] flex items-start gap-2.5">
+                <span className="material-symbols-outlined text-base mt-0.5 shrink-0">verified_user</span>
+                <div className="space-y-0.5">
+                  <span className="font-headline font-bold block text-[#dae2fd]">
+                    Konteks: Layanan Sistem / Hak Akses Korporat
+                  </span>
+                  <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
+                    Tiket ini <strong>bukan kerusakan hardware</strong>. Perangkat laptop pribadi/dinas karyawan dalam kondisi operasional normal. Penanganan difokuskan pada konfigurasi akun, aplikasi, atau hak akses.
+                  </p>
+                </div>
+              </div>
+            ) : ticket.ownership?.toLowerCase().includes('pribadi') || ticket.ownership?.toLowerCase().includes('byod') ? (
+              <div className="p-3 rounded-xl bg-[#3131c0]/20 border border-[#c0c1ff]/30 text-xs text-[#c0c1ff] flex items-start gap-2.5">
+                <span className="material-symbols-outlined text-base mt-0.5 shrink-0">devices</span>
+                <div className="space-y-0.5">
+                  <span className="font-headline font-bold block text-[#dae2fd]">
+                    Konteks: Laptop / Perangkat Pribadi (BYOD) Pelapor
+                  </span>
+                  <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
+                    Keluhan terjadi pada laptop pribadi yang digunakan karyawan untuk bekerja. Telemetri hardware ({ticket.deviceSpecs?.toolName.split(' ')[0] || 'DxDiag'}) diambil dari perangkat aktif pelapor.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-[#3198dc]/10 border border-[#93ccff]/30 text-xs text-[#93ccff] flex items-start gap-2.5">
+                <span className="material-symbols-outlined text-base mt-0.5 shrink-0">computer</span>
+                <div className="space-y-0.5">
+                  <span className="font-headline font-bold block text-[#dae2fd]">
+                    Konteks: Aset Inventaris Kantor Resmi Pelapor
+                  </span>
+                  <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
+                    Unit terdaftar resmi dalam inventaris IT korporat pelapor. Telemetri DxDiag/hardware aktif terlampir.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {ticket.realityDescription || ticket.expectationDescription ? (
@@ -554,6 +660,14 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
           </div>
         </div>
       </div>
+
+      {/* Hardware Diagnostic & DxDiag Modal */}
+      <DeviceSpecificationModal
+        isOpen={showSpecsModal}
+        onClose={() => setShowSpecsModal(false)}
+        initialSpec={ticket.deviceSpecs || getDeviceSpecification(ticket.device)}
+        ticketReferenceCode={ticket.referenceCode}
+      />
     </div>
   );
 };

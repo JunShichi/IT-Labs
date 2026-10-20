@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Ticket } from '../../types/itsm';
+import { Ticket, UserRole } from '../../types/itsm';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -7,6 +7,7 @@ interface GlobalSearchModalProps {
   tickets: Ticket[];
   onSelectTicket: (ticket: Ticket) => void;
   onNavigateScreen: (screenId: string) => void;
+  currentRole?: UserRole;
 }
 
 export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
@@ -15,6 +16,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   tickets,
   onSelectTicket,
   onNavigateScreen,
+  currentRole,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -62,6 +64,15 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     { id: 'automation_scripts', label: 'Peralatan: Skrip Otomasi & Runbook TTY', icon: 'terminal', portal: 'Teknisi' },
     { id: 'sla_monitor', label: 'Peralatan: Pemantau SLA & Radar Risiko', icon: 'timer', portal: 'Teknisi' },
   ];
+
+  const targetPortal = currentRole === 'EMPLOYEE' ? 'Karyawan' : currentRole === 'TECHNICIAN' ? 'Teknisi' : null;
+  const filteredNavItems = quickNavItems
+    .filter((item) => (targetPortal ? item.portal === targetPortal : true))
+    .filter(
+      (item) =>
+        item.label.toLowerCase().includes(query.toLowerCase()) ||
+        item.portal.toLowerCase().includes(query.toLowerCase())
+    );
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-[#060e20]/80 backdrop-blur-md">
@@ -134,7 +145,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               Pintasan Modul & Layar
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {quickNavItems.map((item) => (
+              {filteredNavItems.map((item) => (
                 <button
                   key={item.id}
                   onClick={() => {

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Ticket, WorkflowStep } from '../../types/itsm';
 import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
+import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
 interface TechnicianExecutionViewProps {
-  ticket: Ticket;
+  ticket: Ticket | null;
   onCompleteAndSendToVerification: (bypassPrompt?: string) => void;
   onSelectTicket: (ticket: Ticket) => void;
   availableTickets: Ticket[];
@@ -21,9 +23,8 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   onStepJustification,
   onEscalateTicket,
 }) => {
-  const currentRca = getTicketRCA(ticket);
   const [steps, setSteps] = useState<WorkflowStep[]>(() =>
-    ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)
+    ticket ? (ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)) : []
   );
   const [enableBypass, setEnableBypass] = useState(true);
   const [bypassText, setBypassText] = useState(
@@ -43,15 +44,35 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   const [escalateSpecialist, setEscalateSpecialist] = useState('Network & Infrastructure Specialist');
   const [escalateReason, setEscalateReason] = useState('');
   const [escalateSuccessToast, setEscalateSuccessToast] = useState<string | null>(null);
+  const [showSpecsModal, setShowSpecsModal] = useState(false);
 
   // Per-step justification draft state
   const [stepJustificationInput, setStepJustificationInput] = useState<Record<number, string>>({});
   const [openJustifyStep, setOpenJustifyStep] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!ticket) return;
     setSteps(ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket));
     setStepTestRan(false);
-  }, [ticket.id, ticket.workflowSteps]);
+  }, [ticket?.id, ticket?.workflowSteps]);
+
+  if (!ticket) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[480px] p-8 text-center bg-slate-900/40 border border-slate-800 rounded-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-4 shadow-lg shadow-indigo-500/5">
+          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          </svg>
+        </div>
+        <h3 className="text-xl font-bold text-white mb-2">Tidak Ada Tiket yang Sedang Dikerjakan</h3>
+        <p className="text-sm text-slate-400 max-w-md">
+          Belum ada tiket aktif yang dipilih untuk eksekusi teknisi. Silakan buat tiket baru atau pilih tiket dari antrean.
+        </p>
+      </div>
+    );
+  }
+
+  const currentRca = getTicketRCA(ticket);
 
   // Filter all IN_PROGRESS tickets
   const inProgressTickets = availableTickets.filter((t) => t.status === 'IN_PROGRESS');
@@ -258,12 +279,51 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                   <span className="font-semibold text-[#dae2fd] truncate block">{ticket.submitterName} ({ticket.submitterDivision})</span>
                 </div>
               </div>
-              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#93ccff] text-base">computer</span>
-                <div>
-                  <span className="text-[#89929b] text-[10px] block">Endpoint Host</span>
-                  <span className="font-code text-[#dae2fd] truncate block">{ticket.device} • {ticket.assetTag}</span>
+              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined text-[#93ccff] text-base">
+                    {ticket.targetDeviceType === 'other_device' ? 'devices_other' : ticket.targetDeviceType === 'non_device_service' ? 'cloud_done' : 'computer'}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[#89929b] text-[10px] block">
+                        {ticket.targetDeviceType === 'other_device' ? 'Unit Target (Perangkat Lain)' : ticket.targetDeviceType === 'non_device_service' ? 'Layanan Sistem' : 'Endpoint Workstation'}
+                      </span>
+                      {ticket.targetDeviceType === 'other_device' && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40">
+                          Bukan Pribadi
+                        </span>
+                      )}
+                      {ticket.targetDeviceType === 'personal_byod' && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#d0bcff]/20 text-[#d0bcff] border border-[#d0bcff]/40">
+                          BYOD Pribadi
+                        </span>
+                      )}
+                      {ticket.targetDeviceType === 'personal_workstation' && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#82d3ff]/20 text-[#82d3ff] border border-[#82d3ff]/40">
+                          Aset Kantor
+                        </span>
+                      )}
+                      {ticket.targetDeviceType === 'non_device_service' && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#4edea3]/20 text-[#4edea3] border border-[#4edea3]/40">
+                          Non-Device
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-code text-[#dae2fd] truncate block">
+                      {ticket.otherDeviceName ? ticket.otherDeviceName : ticket.device} • {ticket.assetTag}
+                    </span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSpecsModal(true)}
+                  className="px-2 py-1 rounded bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/25 border border-[#93ccff]/30 text-[10px] font-code font-semibold flex items-center gap-1 shrink-0"
+                  title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                >
+                  <span className="material-symbols-outlined text-[13px]">memory</span>
+                  Specs
+                </button>
               </div>
               <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#c0c1ff] text-base">lan</span>
@@ -290,6 +350,39 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             <div className="text-[11px] text-[#89929b] mt-0.5">Sisa Waktu Penanganan L2</div>
           </div>
         </div>
+
+        {/* Device Context Notification Banner */}
+        {ticket.targetDeviceType === 'other_device' ? (
+          <div className="p-3 rounded-lg bg-[#ffb77c]/10 border border-[#ffb77c]/30 flex items-center gap-2.5 text-xs text-[#ffb77c]">
+            <span className="material-symbols-outlined text-lg shrink-0">devices_other</span>
+            <div>
+              <strong className="font-semibold block">Konteks Unit: Perangkat Bersama / Fasilitas Lain (Bukan Laptop Pribadi)</strong>
+              <span>
+                Unit bermasalah adalah <strong>{ticket.otherDeviceName || ticket.device}</strong> ({ticket.assetTag}). Diagnostik spesifikasi di atas merupakan telemetri perangkat target, bukan workstation pribadi pelapor ({ticket.submitterName}).
+              </span>
+            </div>
+          </div>
+        ) : ticket.targetDeviceType === 'non_device_service' ? (
+          <div className="p-3 rounded-lg bg-[#4edea3]/10 border border-[#4edea3]/30 flex items-center gap-2.5 text-xs text-[#4edea3]">
+            <span className="material-symbols-outlined text-lg shrink-0">check_circle</span>
+            <div>
+              <strong className="font-semibold block">Konteks Tiket: Layanan Sistem / Akun / Software Enterprise</strong>
+              <span>
+                Hardware workstation pelapor dalam kondisi normal. Penanganan difokuskan pada otorisasi, hak akses, atau sinkronisasi layanan cloud.
+              </span>
+            </div>
+          </div>
+        ) : ticket.targetDeviceType === 'personal_byod' ? (
+          <div className="p-3 rounded-lg bg-[#d0bcff]/10 border border-[#d0bcff]/30 flex items-center gap-2.5 text-xs text-[#d0bcff]">
+            <span className="material-symbols-outlined text-lg shrink-0">laptop_mac</span>
+            <div>
+              <strong className="font-semibold block">Konteks Unit: Laptop Pribadi Karyawan (BYOD)</strong>
+              <span>
+                Unit adalah laptop milik pribadi pelapor ({ticket.submitterName}). Data spesifikasi hardware diambil langsung dari telemetri perangkat pribadi pelapor.
+              </span>
+            </div>
+          </div>
+        ) : null}
 
         {/* Realita vs Ekspektasi Klien Display */}
         {(ticket.realityDescription || ticket.expectationDescription) && (
@@ -731,6 +824,14 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           </div>
         </div>
       </div>
+
+      {/* Hardware Diagnostic & DxDiag Modal */}
+      <DeviceSpecificationModal
+        isOpen={showSpecsModal}
+        onClose={() => setShowSpecsModal(false)}
+        initialSpec={ticket.deviceSpecs || getDeviceSpecification(ticket.device)}
+        ticketReferenceCode={ticket.referenceCode}
+      />
     </div>
   );
 };

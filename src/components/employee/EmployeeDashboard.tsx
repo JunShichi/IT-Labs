@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Ticket } from '../../types/itsm';
+import { Ticket, DeviceSpecification } from '../../types/itsm';
+import { DeviceSpecificationWidget } from '../common/DeviceSpecificationWidget';
+import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
 interface EmployeeDashboardProps {
   tickets: Ticket[];
@@ -16,6 +18,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [tableFilter, setTableFilter] = useState<'all' | 'in_progress' | 'waiting' | 'resolved'>('all');
+  const [inspectedTicket, setInspectedTicket] = useState<Ticket | null>(null);
+
+  const handleOpenSpec = (t?: Ticket) => {
+    if (t) {
+      setInspectedTicket(t);
+    }
+    const el = document.getElementById('device-specs-dashboard-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
 
   const inProgressAndActive = tickets.filter(
     (t) => t.status === 'IN_PROGRESS' || t.status === 'UNDER_VERIFICATION'
@@ -28,8 +41,25 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     title: t.title,
     desc: t.description,
     nodeA: {
-      name: t.device,
-      icon: t.device.toLowerCase().includes('laptop') || t.device.toLowerCase().includes('pc') ? 'laptop_mac' : t.device.toLowerCase().includes('printer') ? 'print' : t.device.toLowerCase().includes('router') || t.device.toLowerCase().includes('wifi') ? 'router' : 'devices',
+      name: t.otherDeviceName ? t.otherDeviceName : t.device,
+      icon: t.targetDeviceType === 'other_device'
+        ? 'devices_other'
+        : t.targetDeviceType === 'non_device_service'
+        ? 'cloud_done'
+        : t.device.toLowerCase().includes('laptop') || t.device.toLowerCase().includes('pc')
+        ? 'laptop_mac'
+        : t.device.toLowerCase().includes('printer')
+        ? 'print'
+        : t.device.toLowerCase().includes('router') || t.device.toLowerCase().includes('wifi')
+        ? 'router'
+        : 'devices',
+      contextBadge: t.targetDeviceType === 'other_device'
+        ? 'Perangkat Lain'
+        : t.targetDeviceType === 'personal_byod'
+        ? 'BYOD Pribadi'
+        : t.targetDeviceType === 'non_device_service'
+        ? 'Layanan Sistem'
+        : 'Aset Dinas',
     },
     channel: t.currentStepLabel || 'Pengerjaan Spesialis IT Lab',
     nodeB: { name: t.benchStation || 'Lab Klinik IT', icon: 'build' },
@@ -40,29 +70,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     logs: t.logs.map((l) => ({ time: l.time, tag: l.tag, text: l.message })),
   }));
 
-  const slides = dynamicSlides.length > 0 ? dynamicSlides : [
-    {
-      code: '#INC-84920',
-      badge: 'P1 Kritis',
-      status: 'Investigasi Aktif',
-      title: 'Koneksi Database SAP S/4HANA Finance Terputus (Timeout 504)',
-      desc: 'Cluster instance database gagal merespons request pool batch approval anggaran divisi Finance.',
-      nodeA: { name: 'DB-S4-PRD-02', icon: 'dns' },
-      channel: 'Port 3389 Failover',
-      nodeB: { name: 'VPC Gateway', icon: 'router' },
-      stageLabel: 'Tahap 3 dari 5: Investigasi Listener & Socket DB',
-      progress: 60,
-      tech: 'Dimas Anggara (DBA IT NOC)',
-      targetSla: '< 45 Menit',
-      logs: [
-        { time: '08:35:10', tag: '[SYSTEM]', text: 'Insiden dibuat otomatis via portal mandiri finance (Severity: Critical).' },
-        { time: '08:37:42', tag: '[AI-TRIAGE]', text: 'Auto-probe SAP gateway response timeout 504 pada host DB-S4-PRD-02.' },
-      ]
-    }
-  ];
-
+  const slides = dynamicSlides;
   const safeActiveSlide = Math.min(activeSlide, Math.max(0, slides.length - 1));
-  const currentSlideData = slides[safeActiveSlide] || slides[0];
+  const currentSlideData = slides[safeActiveSlide];
+
+  const criticalActiveCount = tickets.filter(
+    (t) => (t.status === 'IN_PROGRESS' || t.status === 'ON_DESK') && t.priority === 'P1'
+  ).length;
 
   const filteredTickets = tickets.filter((t) => {
     if (tableFilter === 'in_progress') return t.status === 'IN_PROGRESS';
@@ -73,6 +87,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* INLINE TELEMETRY & DEVICE SPECIFICATION WIDGET (DI ATAS MONITORING & STATUS TIKET IT) */}
+      <div id="device-specs-dashboard-section" className="pt-1">
+        <DeviceSpecificationWidget
+          currentTicket={inspectedTicket || (inProgressAndActive.length > 0 ? inProgressAndActive[safeActiveSlide] : null)}
+          title="Telemetri & Spesifikasi Perangkat Karyawan"
+          subtitle="Data spesifikasi teknis dan diagnostik hardware terintegrasi langsung di dashboard tanpa overlay pop-up."
+          collapsible={true}
+          defaultExpanded={true}
+        />
+      </div>
+
       {/* Top Status & Shortcuts Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3">
@@ -82,10 +107,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="font-headline font-bold text-xl text-[#dae2fd]">Monitoring & Status Tiket IT</h2>
-              <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 px-2 py-0.5 rounded text-[11px] font-code font-semibold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-ping"></span>
-                1 Tiket Kritis Aktif
-              </span>
+              {criticalActiveCount > 0 ? (
+                <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 px-2 py-0.5 rounded text-[11px] font-code font-semibold flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-ping"></span>
+                  {criticalActiveCount} Tiket Kritis Aktif
+                </span>
+              ) : (
+                <span className="bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 px-2 py-0.5 rounded text-[11px] font-code font-semibold flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span>
+                  Semua Sistem Normal
+                </span>
+              )}
             </div>
             <p className="font-body text-xs text-[#bfc7d2]">
               Pantau progres penanganan langsung, telemetri perbaikan teknisi real-time, dan status SLA.
@@ -96,14 +128,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={onOpenCreateTicket}
-            className="flex items-center gap-2 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-3.5 py-2 rounded-lg font-headline text-xs font-bold transition-all shadow-md active:scale-95"
+            className="flex items-center gap-2 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-3.5 py-2 rounded-lg font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">add_circle</span>
             <span>+ Buat Tiket Baru</span>
           </button>
           <button
             onClick={onRefresh}
-            className="flex items-center gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-3 py-2 rounded-lg text-[#dae2fd] text-xs font-label transition-colors"
+            className="flex items-center gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-3 py-2 rounded-lg text-[#dae2fd] text-xs font-label transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[17px] text-[#68dba9]">refresh</span>
             <span>Segarkan Status</span>
@@ -111,217 +143,249 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         </div>
       </div>
 
-      {/* Hero Carousel: Tiket Aktif Sedang Ditangani */}
-      <div className="bg-[#171f33] rounded-2xl border border-[#93ccff]/40 shadow-xl p-5 lg:p-6 relative overflow-hidden space-y-5">
-        <div className="absolute -right-16 -top-16 w-64 h-64 bg-[#3198dc]/10 rounded-full blur-3xl pointer-events-none"></div>
-
-        {/* Carousel Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3f4850]/40 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff]">
-              <span className="material-symbols-outlined text-[19px]">engineering</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd]">Tiket Aktif Sedang Ditangani</h3>
-                <span className="bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 px-2 py-0.5 rounded-full text-[11px] font-code font-semibold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
-                  3 Penanganan Berjalan
-                </span>
-              </div>
-              <p className="font-body text-xs text-[#89929b]">
-                Pantau tahapan teknis, ilustrasi progres, dan logger live real-time teknisi.
-              </p>
-            </div>
+      {/* Hero Carousel: Tiket Aktif Sedang Ditangani or Empty State */}
+      {dynamicSlides.length === 0 ? (
+        <div className="bg-[#171f33] rounded-2xl border border-[#3f4850]/40 p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-3xl">task_alt</span>
           </div>
-
-          <div className="flex items-center gap-3">
-            <span className="font-code text-xs text-[#93ccff] bg-[#222a3d] px-2.5 py-1 rounded border border-[#3f4850]/40 font-medium">
-              Tiket {activeSlide + 1} dari {slides.length} Sedang Ditangani
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
-                className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
-                title="Tiket Sebelumnya"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-              </button>
-              <button
-                onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
-                className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
-                title="Tiket Selanjutnya"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-              </button>
-            </div>
+          <div className="space-y-1">
+            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+              Tidak Ada Tiket yang Sedang Aktif Ditangani
+            </h3>
+            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+              Database mock telah dibersihkan. Buat tiket baru melalui tombol di bawah untuk menguji alur triage otomatis, monitoring telemetri, dan workbench teknisi.
+            </p>
+          </div>
+          <div className="pt-2">
+            <button
+              onClick={onOpenCreateTicket}
+              className="inline-flex items-center gap-2 bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white px-4 py-2 rounded-xl font-headline text-xs font-bold transition-all shadow-md active:scale-95"
+            >
+              <span className="material-symbols-outlined text-sm">add_circle</span>
+              <span>+ Buat Tiket Pertama Saya</span>
+            </button>
           </div>
         </div>
+      ) : (
+        <div className="bg-[#171f33] rounded-2xl border border-[#93ccff]/40 shadow-xl p-5 lg:p-6 relative overflow-hidden space-y-5">
+          <div className="absolute -right-16 -top-16 w-64 h-64 bg-[#3198dc]/10 rounded-full blur-3xl pointer-events-none"></div>
 
-        {/* Slide Content: Left Diagram + Right Logger */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Left: Card Diagram & Progress (6 cols) */}
-          <div className="lg:col-span-6 bg-[#131b2e] border border-[#3f4850]/40 rounded-xl p-4 flex flex-col justify-between space-y-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-code text-xs text-[#93ccff] bg-[#93ccff]/15 border border-[#93ccff]/30 px-2 py-0.5 rounded font-bold">
-                  {currentSlideData.code}
-                </span>
-                <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 font-label text-xs px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px]">priority_high</span>
-                  {currentSlideData.badge}
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#222a3d] border border-[#3f4850]/40 font-code text-[11px] text-[#68dba9]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
-                  {currentSlideData.status}
-                </span>
+          {/* Carousel Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3f4850]/40 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff]">
+                <span className="material-symbols-outlined text-[19px]">engineering</span>
               </div>
-              <h4 className="font-headline font-bold text-sm text-[#dae2fd]">{currentSlideData.title}</h4>
-              <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">{currentSlideData.desc}</p>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-headline font-bold text-sm text-[#dae2fd]">Tiket Aktif Sedang Ditangani</h3>
+                  <span className="bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 px-2 py-0.5 rounded-full text-[11px] font-code font-semibold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
+                    {dynamicSlides.length} Penanganan Berjalan
+                  </span>
+                </div>
+                <p className="font-body text-xs text-[#89929b]">
+                  Pantau tahapan teknis, ilustrasi progres, dan logger live real-time teknisi.
+                </p>
+              </div>
             </div>
 
-            {/* Diagnostic Topology Flow Graphic */}
-            <div className="bg-[#060e20]/90 border border-[#3f4850]/40 rounded-xl p-3.5 space-y-3">
-              <div className="flex items-center justify-between gap-3 py-2 px-1 relative">
-                {/* Node A */}
-                <div className="flex flex-col items-center gap-1 text-center">
-                  <div className="w-12 h-12 rounded-xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] shadow-sm">
-                    <span className="material-symbols-outlined text-[24px]">{currentSlideData.nodeA.icon}</span>
-                  </div>
-                  <span className="font-code text-[10px] text-[#89929b] truncate max-w-[100px]">
-                    {currentSlideData.nodeA.name}
-                  </span>
-                </div>
-
-                {/* Connecting Bus Line */}
-                <div className="flex-1 flex flex-col items-center px-2">
-                  <div className="flex items-center gap-1 text-[#68dba9] font-code text-[11px] font-semibold mb-1">
-                    <span className="material-symbols-outlined text-[15px] animate-pulse">lan</span>
-                    <span>{currentSlideData.channel}</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#222a3d] rounded-full overflow-hidden relative">
-                    <div
-                      className="bg-gradient-to-r from-[#3198dc] to-[#68dba9] h-full rounded-full transition-all duration-500"
-                      style={{ width: `${currentSlideData.progress}%` }}
-                    ></div>
-                  </div>
-                </div>
-
-                {/* Node B */}
-                <div className="flex flex-col items-center gap-1 text-center">
-                  <div className="w-12 h-12 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 flex items-center justify-center text-[#68dba9] shadow-sm">
-                    <span className="material-symbols-outlined text-[24px]">{currentSlideData.nodeB.icon}</span>
-                  </div>
-                  <span className="font-code text-[10px] text-[#68dba9] font-semibold truncate max-w-[100px]">
-                    {currentSlideData.nodeB.name}
-                  </span>
-                </div>
-              </div>
-
-              {/* Progress Stepper & Technician Info */}
-              <div className="space-y-1.5 border-t border-[#3f4850]/30 pt-2.5">
-                <div className="flex items-center justify-between font-label text-xs">
-                  <span className="text-[#dae2fd] font-semibold flex items-center gap-1.5 truncate">
-                    <span className="material-symbols-outlined text-[#93ccff] text-[15px]">route</span>
-                    {currentSlideData.stageLabel}
-                  </span>
-                  <span className="font-code text-xs text-[#68dba9] font-bold shrink-0">
-                    {currentSlideData.progress}% Selesai
-                  </span>
-                </div>
-                <div className="w-full bg-[#2d3449] h-2 rounded-full overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-[#93ccff] to-[#68dba9] h-full rounded-full transition-all duration-300"
-                    style={{ width: `${currentSlideData.progress}%` }}
-                  ></div>
-                </div>
-                <div className="flex items-center justify-between text-[#89929b] font-code text-[11px] pt-0.5">
-                  <span>Teknisi: {currentSlideData.tech}</span>
-                  <span className="text-[#93ccff] font-medium">{currentSlideData.targetSla}</span>
-                </div>
+            <div className="flex items-center gap-3">
+              <span className="font-code text-xs text-[#93ccff] bg-[#222a3d] px-2.5 py-1 rounded border border-[#3f4850]/40 font-medium">
+                Tiket {activeSlide + 1} dari {slides.length} Sedang Ditangani
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
+                  className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
+                  title="Tiket Sebelumnya"
+                >
+                  <span className="material-symbols-outlined text-[18px]">chevron_left</span>
+                </button>
+                <button
+                  onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
+                  className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
+                  title="Tiket Selanjutnya"
+                >
+                  <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Right: Live Telemetry Logger (6 cols) */}
-          <div className="lg:col-span-6 bg-[#060e20] border border-[#3f4850]/40 rounded-xl p-4 flex flex-col justify-between space-y-2">
-            <div className="flex items-center justify-between pb-2 border-b border-[#3f4850]/30">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#68dba9] pulse-dot"></span>
-                <span className="font-code text-xs text-[#dae2fd] font-bold uppercase tracking-wider">
-                  Live Telemetry & Logger Penanganan
-                </span>
-              </div>
-              <span className="font-code text-[10px] text-[#89929b]">Stream: NOC Gateway</span>
-            </div>
-
-            {/* Terminal Log Stream */}
-            <div className="font-code text-[12px] space-y-2 h-56 overflow-y-auto pr-1">
-              {currentSlideData.logs.map((log, idx) => (
-                <div
-                  key={idx}
-                  className={`flex items-start gap-2 ${
-                    log.tag === '[LIVE NOW]'
-                      ? 'text-[#68dba9] bg-[#25a475]/10 p-2 rounded border border-[#68dba9]/30'
-                      : 'text-[#89929b]'
-                  }`}
-                >
-                  <span className="text-[#3f4850] select-none shrink-0 font-mono">{log.time}</span>
-                  <span
-                    className={`font-bold shrink-0 ${
-                      log.tag === '[SYSTEM]'
-                        ? 'text-[#93ccff]'
-                        : log.tag === '[AI-TRIAGE]'
-                        ? 'text-[#68dba9]'
-                        : log.tag === '[DISPATCH]'
-                        ? 'text-[#c0c1ff]'
-                        : log.tag === '[TEKNISI]'
-                        ? 'text-[#93ccff]'
-                        : 'text-[#68dba9]'
-                    }`}
-                  >
-                    {log.tag}
-                  </span>
-                  <span className={log.tag === '[LIVE NOW]' ? 'text-[#dae2fd] font-medium' : ''}>{log.text}</span>
+          {/* Slide Content: Left Diagram + Right Logger */}
+          {currentSlideData && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              {/* Left: Card Diagram & Progress (6 cols) */}
+              <div className="lg:col-span-6 bg-[#131b2e] border border-[#3f4850]/40 rounded-xl p-4 flex flex-col justify-between space-y-4">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-code text-xs text-[#93ccff] bg-[#93ccff]/15 border border-[#93ccff]/30 px-2 py-0.5 rounded font-bold">
+                      {currentSlideData.code}
+                    </span>
+                    <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 font-label text-xs px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[13px]">priority_high</span>
+                      {currentSlideData.badge}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#222a3d] border border-[#3f4850]/40 font-code text-[11px] text-[#68dba9]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
+                      {currentSlideData.status}
+                    </span>
+                  </div>
+                  <h4 className="font-headline font-bold text-sm text-[#dae2fd]">{currentSlideData.title}</h4>
+                  <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">{currentSlideData.desc}</p>
                 </div>
+
+                {/* Diagnostic Topology Flow Graphic */}
+                <div className="bg-[#060e20]/90 border border-[#3f4850]/40 rounded-xl p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-3 py-2 px-1 relative">
+                    {/* Node A */}
+                    <div className="flex flex-col items-center gap-1 text-center">
+                      <span className="text-[9px] font-code px-1.5 py-0.2 rounded font-bold bg-[#222a3d] border border-[#3f4850]/50 text-[#bfc7d2]">
+                        {currentSlideData.nodeA.contextBadge}
+                      </span>
+                      <div className="w-12 h-12 rounded-xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] shadow-sm">
+                        <span className="material-symbols-outlined text-[24px]">{currentSlideData.nodeA.icon}</span>
+                      </div>
+                      <span className="font-code text-[10px] text-[#dae2fd] truncate max-w-[110px] font-medium" title={currentSlideData.nodeA.name}>
+                        {currentSlideData.nodeA.name}
+                      </span>
+                    </div>
+
+                    {/* Connecting Bus Line */}
+                    <div className="flex-1 flex flex-col items-center px-2">
+                      <div className="flex items-center gap-1 text-[#68dba9] font-code text-[11px] font-semibold mb-1">
+                        <span className="material-symbols-outlined text-[15px] animate-pulse">lan</span>
+                        <span>{currentSlideData.channel}</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-[#222a3d] rounded-full overflow-hidden relative">
+                        <div
+                          className="bg-gradient-to-r from-[#3198dc] to-[#68dba9] h-full rounded-full transition-all duration-500"
+                          style={{ width: `${currentSlideData.progress}%` }}
+                        ></div>
+                      </div>
+                    </div>
+
+                    {/* Node B */}
+                    <div className="flex flex-col items-center gap-1 text-center">
+                      <div className="w-12 h-12 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 flex items-center justify-center text-[#68dba9] shadow-sm">
+                        <span className="material-symbols-outlined text-[24px]">{currentSlideData.nodeB.icon}</span>
+                      </div>
+                      <span className="font-code text-[10px] text-[#68dba9] font-semibold truncate max-w-[100px]">
+                        {currentSlideData.nodeB.name}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Progress Stepper & Technician Info */}
+                  <div className="space-y-1.5 border-t border-[#3f4850]/30 pt-2.5">
+                    <div className="flex items-center justify-between font-label text-xs">
+                      <span className="text-[#dae2fd] font-semibold flex items-center gap-1.5 truncate">
+                        <span className="material-symbols-outlined text-[#93ccff] text-[15px]">route</span>
+                        {currentSlideData.stageLabel}
+                      </span>
+                      <span className="font-code text-xs text-[#68dba9] font-bold shrink-0">
+                        {currentSlideData.progress}% Selesai
+                      </span>
+                    </div>
+                    <div className="w-full bg-[#2d3449] h-2 rounded-full overflow-hidden">
+                      <div
+                        className="bg-gradient-to-r from-[#93ccff] to-[#68dba9] h-full rounded-full transition-all duration-300"
+                        style={{ width: `${currentSlideData.progress}%` }}
+                      ></div>
+                    </div>
+                    <div className="flex items-center justify-between text-[#89929b] font-code text-[11px] pt-0.5">
+                      <span>Teknisi: {currentSlideData.tech}</span>
+                      <span className="text-[#93ccff] font-medium">{currentSlideData.targetSla}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Live Telemetry Logger (6 cols) */}
+              <div className="lg:col-span-6 bg-[#060e20] border border-[#3f4850]/40 rounded-xl p-4 flex flex-col justify-between space-y-2">
+                <div className="flex items-center justify-between pb-2 border-b border-[#3f4850]/30">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#68dba9] pulse-dot"></span>
+                    <span className="font-code text-xs text-[#dae2fd] font-bold uppercase tracking-wider">
+                      Live Telemetry & Logger Penanganan
+                    </span>
+                  </div>
+                  <span className="font-code text-[10px] text-[#89929b]">Stream: NOC Gateway</span>
+                </div>
+
+                {/* Terminal Log Stream */}
+                <div className="font-code text-[12px] space-y-2 h-56 overflow-y-auto pr-1">
+                  {currentSlideData.logs.map((log, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex items-start gap-2 ${
+                        log.tag === '[LIVE NOW]'
+                          ? 'text-[#68dba9] bg-[#25a475]/10 p-2 rounded border border-[#68dba9]/30'
+                          : 'text-[#89929b]'
+                      }`}
+                    >
+                      <span className="text-[#3f4850] select-none shrink-0 font-mono">{log.time}</span>
+                      <span
+                        className={`font-bold shrink-0 ${
+                          log.tag === '[SYSTEM]'
+                            ? 'text-[#93ccff]'
+                            : log.tag === '[AI-TRIAGE]'
+                            ? 'text-[#68dba9]'
+                            : log.tag === '[DISPATCH]'
+                            ? 'text-[#c0c1ff]'
+                            : log.tag === '[TEKNISI]'
+                            ? 'text-[#93ccff]'
+                            : 'text-[#68dba9]'
+                        }`}
+                      >
+                        {log.tag}
+                      </span>
+                      <span className={log.tag === '[LIVE NOW]' ? 'text-[#dae2fd] font-medium' : ''}>{log.text}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Carousel Pagination & Quick Action */}
+          <div className="flex items-center justify-between pt-2 border-t border-[#3f4850]/30">
+            <div className="flex items-center gap-2">
+              {slides.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setActiveSlide(i)}
+                  className={`h-2 rounded-full transition-all duration-200 ${
+                    activeSlide === i ? 'w-6 bg-[#93ccff]' : 'w-2 bg-[#2d3449] hover:bg-[#89929b]'
+                  }`}
+                  title={`Lihat Tiket ${slides[i].code}`}
+                />
               ))}
             </div>
-          </div>
-        </div>
 
-        {/* Carousel Pagination & Quick Action */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#3f4850]/30">
-          <div className="flex items-center gap-2">
-            {slides.map((_, i) => (
+            <div className="flex items-center gap-2">
+              {currentSlideData && (
+                <button
+                  onClick={() => alert(`Membuka live chat dengan ${currentSlideData.tech}`)}
+                  className="flex items-center gap-1.5 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-3 py-1.5 rounded-lg font-headline text-xs font-bold transition-all shadow-sm"
+                >
+                  <span className="material-symbols-outlined text-[16px]">chat</span>
+                  <span>Chat Teknisi Aktif</span>
+                </button>
+              )}
               <button
-                key={i}
-                onClick={() => setActiveSlide(i)}
-                className={`h-2 rounded-full transition-all duration-200 ${
-                  activeSlide === i ? 'w-6 bg-[#93ccff]' : 'w-2 bg-[#2d3449] hover:bg-[#89929b]'
-                }`}
-                title={`Lihat Tiket ${slides[i].code}`}
-              />
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => alert(`Membuka live chat dengan ${currentSlideData.tech}`)}
-              className="flex items-center gap-1.5 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-3 py-1.5 rounded-lg font-headline text-xs font-bold transition-all shadow-sm"
-            >
-              <span className="material-symbols-outlined text-[16px]">chat</span>
-              <span>Chat Teknisi Aktif</span>
-            </button>
-            <button
-              onClick={() => alert('Logger berhasil disinkronisasi ke telemetry server terkini.')}
-              className="flex items-center gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-3 py-1.5 rounded-lg text-[#dae2fd] font-code text-xs transition-all"
-            >
-              <span className="material-symbols-outlined text-[16px] text-[#68dba9]">sync</span>
-              <span>Sinkronisasi Logger</span>
-            </button>
+                onClick={() => alert('Logger berhasil disinkronisasi ke telemetry server terkini.')}
+                className="flex items-center gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-3 py-1.5 rounded-lg text-[#dae2fd] font-code text-xs transition-all"
+              >
+                <span className="material-symbols-outlined text-[16px] text-[#68dba9]">sync</span>
+                <span>Sinkronisasi Logger</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Bottom Table: Tiket Saya */}
       <section className="space-y-3 pt-2">
@@ -391,6 +455,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               <tr className="bg-[#131b2e] border-b border-[#3f4850]/40 font-code text-[11px] text-[#89929b]">
                 <th className="py-3 px-4">NOMOR TIKET</th>
                 <th className="py-3 px-4">RINGKASAN MASALAH</th>
+                <th className="py-3 px-4">PERANGKAT & DIAGNOSTIK</th>
                 <th className="py-3 px-4">KATEGORI & TANGGAL</th>
                 <th className="py-3 px-4">STATUS PENANGANAN</th>
                 <th className="py-3 px-4">TEKNISI DITUGASKAN</th>
@@ -398,7 +463,18 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3f4850]/30">
-              {filteredTickets.map((t) => (
+              {filteredTickets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-[#89929b]">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <span className="material-symbols-outlined text-3xl text-[#3f4850]">inbox</span>
+                      <p className="text-xs text-[#bfc7d2] font-medium">Belum ada tiket yang terdaftar.</p>
+                      <p className="text-[11px] text-[#89929b]">Klik "+ Buat Tiket Baru" di atas untuk memulai simulasi pengujian dengan input Anda sendiri.</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredTickets.map((t) => (
                 <tr
                   key={t.id}
                   className="hover:bg-[#222a3d]/50 transition-colors group cursor-pointer"
@@ -426,6 +502,46 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                       }`}
                     >
                       Prioritas: {t.priorityLabel} • SLA {t.slaTargetMinutes}m
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    {/* Device Ownership / Target Type Chip */}
+                    {t.targetDeviceType === 'other_device' ? (
+                      <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40 mb-1">
+                        Perangkat Lain
+                      </span>
+                    ) : t.targetDeviceType === 'personal_byod' ? (
+                      <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#d0bcff]/20 text-[#d0bcff] border border-[#d0bcff]/40 mb-1">
+                        Laptop Pribadi (BYOD)
+                      </span>
+                    ) : t.targetDeviceType === 'non_device_service' ? (
+                      <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#4edea3]/20 text-[#4edea3] border border-[#4edea3]/40 mb-1">
+                        Layanan Sistem
+                      </span>
+                    ) : (
+                      <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#82d3ff]/15 text-[#82d3ff] border border-[#82d3ff]/30 mb-1">
+                        Aset Kantor
+                      </span>
+                    )}
+                    <div className="text-xs text-[#dae2fd] font-medium truncate max-w-[170px]">
+                      {t.otherDeviceName ? t.otherDeviceName : t.device}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <span className="font-code text-[10px] text-[#89929b] bg-[#222a3d] px-1.5 py-0.5 rounded border border-[#3f4850]/40">
+                        {t.assetTag}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenSpec(t);
+                        }}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-code text-[#93ccff] hover:underline bg-[#3198dc]/15 px-1.5 py-0.5 rounded border border-[#93ccff]/30 cursor-pointer"
+                        title="Buka Diagnostik Hardware (DxDiag / CPU-Z / System Info / Neofetch)"
+                      >
+                        <span className="material-symbols-outlined text-[11px]">memory</span>
+                        <span>{t.deviceSpecs?.toolName.split(' ')[0] || (t.device.toLowerCase().includes('android') ? 'CPU-Z' : t.device.toLowerCase().includes('mac') || t.device.toLowerCase().includes('apple') ? 'Mac' : t.device.toLowerCase().includes('iphone') ? 'iOS' : t.device.toLowerCase().includes('linux') ? 'Linux' : 'DxDiag')}</span>
+                      </button>
                     </div>
                   </td>
                   <td className="py-3.5 px-4">
@@ -469,7 +585,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                     <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => onSelectTicket(t)}
-                        className="inline-flex items-center gap-1 bg-[#3198dc]/20 hover:bg-[#3198dc] text-[#93ccff] hover:text-white border border-[#93ccff]/30 px-2.5 py-1 rounded text-[11px] font-headline font-semibold transition-all"
+                        className="inline-flex items-center gap-1 bg-[#3198dc]/20 hover:bg-[#3198dc] text-[#93ccff] hover:text-white border border-[#93ccff]/30 px-2.5 py-1 rounded text-[11px] font-headline font-semibold transition-all cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[13px]">visibility</span>
                         <span>Detail</span>
@@ -477,7 +593,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>

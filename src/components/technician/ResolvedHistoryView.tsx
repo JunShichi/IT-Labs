@@ -34,143 +34,8 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [selectedResolvedItem, setSelectedResolvedItem] = useState<ResolvedItem | null>(null);
 
-  const RESOLVED_DUMMY_DATA: ResolvedItem[] = [
-    {
-      id: 'res-0842',
-      referenceCode: '#INC-2025-0842',
-      title: 'Gagal Terhubung ke SAP Finance via GlobalProtect VPN',
-      description: 'Intermediate SSL certificate expired pada gateway Palo Alto subnet 10.24.12.0/24.',
-      category: 'Jaringan & VPN',
-      device: 'ThinkPad P1 Gen 5',
-      assetTag: 'NB-FIN-089.corp',
-      submitterName: 'Siti Rahma, S.E.',
-      submitterDivision: 'FinOps HQ-Jakarta',
-      technicianName: 'Reza Pratama',
-      technicianRole: 'Tech L2 • Network Specialist',
-      technicianAvatar: 'RP',
-      completedDate: 'Hari ini, 10:45 WIB',
-      mttr: '42 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Agus Subekti (IT SecOps Lead) • Digitally Signed',
-      clientSignOff: 'Siti Rahma (FinOps) • Approved via Portal',
-      remediationSummary: 'Pembaruan intermediate Root CA bundle, flush DNS cache, dan re-bind virtual adapter TCP/IP.',
-      evidenceCount: 4,
-    },
-    {
-      id: 'res-0835',
-      referenceCode: '#TKT-2023-0835',
-      title: 'BSOD Memory Management & Thermal Repaste Workstation',
-      description: 'Blue-screen berulang saat kompilasi batch database dan thermal throttling 98°C.',
-      category: 'Hardware & Lab',
-      device: 'ThinkPad P1 Gen 5',
-      assetTag: 'ITL-NBK-2023-0492',
-      submitterName: 'Rian Anggoro',
-      submitterDivision: 'FinOps (EMP-88204)',
-      technicianName: 'Dimas Prasetyo',
-      technicianRole: 'Senior Hardware Lab Technician',
-      technicianAvatar: 'DP',
-      completedDate: '24 Okt 2025, 11:45 WIB',
-      mttr: '1 Jam 25 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Hendra Wijaya (Hardware Lead) • Signed',
-      clientSignOff: 'Rian Anggoro (FinOps) • Verified',
-      remediationSummary: 'Pembersihan heatsink ganda, repasting Arctic MX-6, dan lolos stress test 3DMark 20-loop 99.4%.',
-      evidenceCount: 3,
-    },
-    {
-      id: 'res-0795',
-      referenceCode: '#TKT-2023-0795',
-      title: 'Koneksi VPN Korporat Drop & Token Error',
-      description: 'Sertifikat SSL VPN diperbarui pada profile OpenVPN client, reset adaptor TAP.',
-      category: 'Jaringan & Keamanan',
-      device: 'ThinkPad P1 Gen 5',
-      assetTag: 'ITL-NBK-2023-0492',
-      submitterName: 'Rian Anggoro',
-      submitterDivision: 'FinOps (EMP-88204)',
-      technicianName: 'Sarah Amelia',
-      technicianRole: 'Network Sec Ops',
-      technicianAvatar: 'SA',
-      completedDate: '24 Okt 2025, 09:30 WIB',
-      mttr: '35 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Agus Subekti (IT SecOps Lead) • Signed',
-      clientSignOff: 'Rian Anggoro (FinOps) • Verified',
-      remediationSummary: 'Re-import user certificate cert8.db dan penyesuaian MTU adaptor jaringan 1420.',
-      evidenceCount: 2,
-    },
-    {
-      id: 'res-0761',
-      referenceCode: '#TKT-2023-0761',
-      title: 'Instalasi Software Tableau Desktop License',
-      description: 'Aktivasi lisensi korporat Tableau Desktop dan setting ODBC connector database reporting.',
-      category: 'Software Korporat',
-      device: 'PC Desktop FinOps Workstation',
-      assetTag: 'ITL-DT-2022-1088',
-      submitterName: 'Rian Anggoro',
-      submitterDivision: 'FinOps (EMP-88204)',
-      technicianName: 'Budi Santoso',
-      technicianRole: 'Client Software Support',
-      technicianAvatar: 'BS',
-      completedDate: '22 Okt 2025, 14:10 WIB',
-      mttr: '50 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Lina Marlina (Application Manager) • Signed',
-      clientSignOff: 'Rian Anggoro (FinOps) • Verified',
-      remediationSummary: 'Deployment lisensi via MDM Intune dan konfirmasi konektivitas PostgreSQL warehouse.',
-      evidenceCount: 2,
-    },
-    {
-      id: 'res-0740',
-      referenceCode: '#INC-2025-0740',
-      title: 'Database Connection Pool Exhaustion S4-PRD',
-      description: 'Lonjakan koneksi tak tertutup (unclosed leaked sockets) dari worker batch akhir bulan.',
-      category: 'Database & Server',
-      device: 'DB-S4-PRD Cluster Node 1',
-      assetTag: 'SRV-SAP-DB01',
-      submitterName: 'Bambang Irawan',
-      submitterDivision: 'Accounting & Payroll',
-      technicianName: 'Reza Pratama',
-      technicianRole: 'Tech L2 • Database Specialist',
-      technicianAvatar: 'RP',
-      completedDate: '21 Okt 2025, 23:15 WIB',
-      mttr: '28 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Agus Subekti (IT Lead) • Signed',
-      clientSignOff: 'Bambang Irawan (Accounting) • Approved',
-      remediationSummary: 'Eksekusi kill idle queries > 300s, optimasi max_connections pool, dan restart pgbouncer.',
-      evidenceCount: 5,
-    },
-    {
-      id: 'res-0712',
-      referenceCode: '#TKT-2023-0712',
-      title: 'Penggantian Baterai Laptop Drop Swollen Case',
-      description: 'Baterai internal mengalami swelling 18% dan health degraded di bawah 65%.',
-      category: 'Hardware & Lab',
-      device: 'Dell Latitude 7420',
-      assetTag: 'NB-FIN-044.corp',
-      submitterName: 'Nadia Safitri',
-      submitterDivision: 'Internal Audit',
-      technicianName: 'Dimas Prasetyo',
-      technicianRole: 'Senior Hardware Lab Technician',
-      technicianAvatar: 'DP',
-      completedDate: '19 Okt 2025, 15:30 WIB',
-      mttr: '1 Jam 10 Menit',
-      slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'Hendra Wijaya (Hardware Lead) • Signed',
-      clientSignOff: 'Nadia Safitri (Audit) • Approved',
-      remediationSummary: 'Penggantian modul baterai OEM 63Wh dan kalibrasi power controller Dell Command.',
-      evidenceCount: 3,
-    },
-  ];
-
   const dynamicResolved: ResolvedItem[] = (tickets || [])
-    .filter((t) => (t.status === 'RESOLVED' || t.status === 'CLOSED') && !RESOLVED_DUMMY_DATA.some((r) => r.referenceCode === t.referenceCode))
+    .filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED')
     .map((t) => ({
       id: t.id,
       referenceCode: t.referenceCode,
@@ -184,17 +49,19 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
       technicianName: t.technicianName,
       technicianRole: t.technicianRole,
       technicianAvatar: t.technicianAvatar || 'IT',
-      completedDate: t.createdAt,
+      completedDate: t.closedAt || t.createdAt,
       mttr: '< 2 Jam',
       slaStatus: 'TEPAT_WAKTU',
-      rating: 5,
-      managerSignOff: 'IT Manager Approved (Digital Sign)',
+      rating: t.clientRating || 5,
+      managerSignOff: t.verificationTier1Approved ? 'IT Operations Manager (QC Approved)' : 'QC In Review',
       clientSignOff: `${t.submitterName} (Verified via Portal)`,
-      remediationSummary: 'Remediasi teknis berhasil dieksekusi dan diverifikasi sesuai SLA.',
-      evidenceCount: 2,
+      remediationSummary: t.workflowSteps && t.workflowSteps.length > 0
+        ? t.workflowSteps.map((s) => s.title).join('; ')
+        : 'Remediasi teknis berhasil dieksekusi dan diverifikasi sesuai SLA.',
+      evidenceCount: t.evidenceFiles ? t.evidenceFiles.length : 1,
     }));
 
-  const allResolvedItems = [...dynamicResolved, ...RESOLVED_DUMMY_DATA];
+  const allResolvedItems = dynamicResolved;
 
   const filteredItems = allResolvedItems.filter((item) => {
     const matchQuery =
@@ -253,7 +120,7 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
             <span>TOTAL TERSELESAIKAN</span>
             <span className="material-symbols-outlined text-sm text-[#68dba9]">check_circle</span>
           </div>
-          <div className="font-headline font-bold text-2xl text-[#dae2fd]">28 Kasus</div>
+          <div className="font-headline font-bold text-2xl text-[#dae2fd]">{allResolvedItems.length} Kasus</div>
           <div className="text-[11px] font-code text-[#68dba9] flex items-center gap-1">
             <span>✓ 100% 2-Tier Sign-off</span>
           </div>
@@ -342,7 +209,18 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
             </tr>
           </thead>
           <tbody className="divide-y divide-[#3f4850]/30">
-            {filteredItems.map((item) => (
+            {filteredItems.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#89929b]">
+                  <div className="flex flex-col items-center justify-center space-y-2">
+                    <span className="material-symbols-outlined text-3xl text-[#3f4850]">task_alt</span>
+                    <p className="text-xs text-[#bfc7d2] font-medium">Belum ada riwayat tiket yang diselesaikan.</p>
+                    <p className="text-[11px] text-[#89929b]">Tiket yang selesai diverifikasi dan ditutup akan tercatat otomatis di sini.</p>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              filteredItems.map((item) => (
               <tr key={item.id} className="hover:bg-[#222a3d]/50 transition-colors">
                 {/* Kode Tiket */}
                 <td className="py-3.5 px-4 font-code text-xs font-bold text-[#93ccff] whitespace-nowrap">
@@ -414,7 +292,7 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
                   </button>
                 </td>
               </tr>
-            ))}
+            )))}
           </tbody>
         </table>
       </div>

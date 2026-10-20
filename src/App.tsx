@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { UserRole, Ticket, TicketPriority, UserProfile, WorkflowStep } from './types/itsm';
+import { UserRole, Ticket, TicketPriority, UserProfile, WorkflowStep, DeviceSpecification } from './types/itsm';
 import { INITIAL_TICKETS } from './data/mockData';
 import { TopHeader } from './components/common/TopHeader';
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
 import { LogoutOverlayModal } from './components/common/LogoutOverlayModal';
+import { DeviceSpecificationModal } from './components/common/DeviceSpecificationModal';
 import { LoginGateway } from './components/auth/LoginGateway';
 import { getTicketWorkflow, getTicketRCA } from './utils/workflowEngine';
 
@@ -17,6 +18,7 @@ import { EmployeeTicketHistoryView } from './components/employee/EmployeeTicketH
 
 // Technician Workspace Components
 import { TechnicianSidebar } from './components/technician/TechnicianSidebar';
+import { TechnicianDashboard } from './components/technician/TechnicianDashboard';
 import { TechnicianOnDeskPlanner } from './components/technician/TechnicianOnDeskPlanner';
 import { TechnicianExecutionView } from './components/technician/TechnicianExecutionView';
 import { TechnicianVerificationView } from './components/technician/TechnicianVerificationView';
@@ -26,15 +28,29 @@ import { ServiceCatalogView } from './components/technician/ServiceCatalogView';
 import { AutomationScriptsView } from './components/technician/AutomationScriptsView';
 import { SLAMonitorView } from './components/technician/SLAMonitorView';
 import { AuditLogsView } from './components/technician/AuditLogsView';
+import { getDeviceSpecification } from './utils/deviceSpecsHelper';
 
-const STORAGE_KEY = 'bantu_teman_itsm_tickets_v7';
+const STORAGE_KEY = 'bantu_teman_itsm_tickets_clean_v1';
 
 function loadInitialTickets(): Ticket[] {
   try {
+    const legacyKeys = [
+      'bantu_teman_itsm_tickets_v1',
+      'bantu_teman_itsm_tickets_v2',
+      'bantu_teman_itsm_tickets_v3',
+      'bantu_teman_itsm_tickets_v4',
+      'bantu_teman_itsm_tickets_v5',
+      'bantu_teman_itsm_tickets_v6',
+      'bantu_teman_itsm_tickets_v7',
+    ];
+    legacyKeys.forEach(k => {
+      try { localStorage.removeItem(k); } catch (e) {}
+    });
+
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
@@ -56,9 +72,9 @@ export default function App() {
     avatar: 'RP',
   });
   const [tickets, setTickets] = useState<Ticket[]>(loadInitialTickets);
-  const [selectedTicket, setSelectedTicket] = useState<Ticket>(() => {
+  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(() => {
     const initialList = loadInitialTickets();
-    return initialList[0] || INITIAL_TICKETS[0];
+    return initialList.length > 0 ? initialList[0] : null;
   });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -92,6 +108,28 @@ export default function App() {
   // Technician State: Default next flow adalah Antrean Tiket (Note 3)
   const [technicianMenu, setTechnicianMenu] = useState<string>('queue');
 
+  // Global Hardware Diagnostic Modal State
+  const [globalSpecsModalOpen, setGlobalSpecsModalOpen] = useState(false);
+  const [globalSpecsData, setGlobalSpecsData] = useState<DeviceSpecification | undefined>(undefined);
+  const [globalSpecsRefCode, setGlobalSpecsRefCode] = useState<string | undefined>(undefined);
+
+  const handleOpenGlobalSpecs = (t?: Ticket) => {
+    if (t) {
+      setGlobalSpecsData(t.deviceSpecs || getDeviceSpecification(t.device, t.assetTag));
+      setGlobalSpecsRefCode(t.referenceCode);
+    } else {
+      setGlobalSpecsData(
+        getDeviceSpecification(
+          role === 'EMPLOYEE'
+            ? 'Laptop ASUS ROG Strix G16 (Windows 11 Enterprise)'
+            : 'Laptop ThinkPad T14 (Windows 11 Pro)'
+        )
+      );
+      setGlobalSpecsRefCode(undefined);
+    }
+    setGlobalSpecsModalOpen(true);
+  };
+
   // Handle new ticket submission from employee
   const handleTicketCreated = (data: {
     referenceCode: string;
@@ -104,6 +142,11 @@ export default function App() {
     description: string;
     realityDescription?: string;
     expectationDescription?: string;
+    deviceSpecs?: DeviceSpecification;
+    targetDeviceType?: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service';
+    otherDeviceName?: string;
+    isOtherDevice?: boolean;
+    isNonDeviceService?: boolean;
   }) => {
     const priorityLabels: Record<TicketPriority, string> = {
       P1: 'P1 Kritis',
@@ -150,17 +193,23 @@ export default function App() {
       ],
       verificationTier1Approved: false,
       verificationTier2Approved: false,
+      targetDeviceType: data.targetDeviceType,
+      otherDeviceName: data.otherDeviceName,
+      isOtherDevice: data.isOtherDevice,
+      isNonDeviceService: data.isNonDeviceService,
     };
 
     const initialPartial: Ticket = newTicketBase as unknown as Ticket;
     const generatedWorkflow = getTicketWorkflow(initialPartial);
     const generatedRCA = getTicketRCA(initialPartial);
+    const generatedSpecs = getDeviceSpecification(data.device, data.assetTag);
 
     const newTicket: Ticket = {
       ...newTicketBase,
       workflowSteps: generatedWorkflow,
       rcaAnalysis: generatedRCA,
       aiConfidence: generatedRCA.confidence,
+      deviceSpecs: data.deviceSpecs || generatedSpecs,
     };
 
     const nextTickets = [newTicket, ...tickets];
@@ -173,6 +222,7 @@ export default function App() {
   // Workflow handlers for Technician
   const handleApproveWorkflow = (ticketToApprove?: Ticket) => {
     const target = ticketToApprove || selectedTicket;
+    if (!target) return;
     const nextTickets = tickets.map((t) =>
       t.id === target.id
         ? {
@@ -199,6 +249,7 @@ export default function App() {
   };
 
   const handleCompleteAndSendToVerification = (bypassPrompt?: string) => {
+    if (!selectedTicket) return;
     const nextTickets = tickets.map((t) =>
       t.id === selectedTicket.id
         ? {
@@ -240,7 +291,7 @@ export default function App() {
     );
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -269,7 +320,7 @@ export default function App() {
     );
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -298,7 +349,7 @@ export default function App() {
     );
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -326,7 +377,7 @@ export default function App() {
     });
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -362,7 +413,7 @@ export default function App() {
     });
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -389,7 +440,7 @@ export default function App() {
     );
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -417,7 +468,7 @@ export default function App() {
     );
     updateTicketsState(nextTickets);
     const updated = nextTickets.find((t) => t.id === ticketId);
-    if (updated && selectedTicket.id === ticketId) {
+    if (updated && selectedTicket?.id === ticketId) {
       setSelectedTicket(updated);
     }
   };
@@ -474,30 +525,6 @@ export default function App() {
         currentRole={role}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenLogout={() => setIsLogoutModalOpen(true)}
-        onSwitchRole={(newRole) => {
-          setRole(newRole);
-          if (newRole === 'EMPLOYEE') {
-            setCurrentUser({
-              name: 'Rian Anggoro',
-              email: 'rian.anggoro@kantor.co.id',
-              nik: 'EMP-88204',
-              role: 'EMPLOYEE',
-              division: 'FinOps',
-              avatar: 'RA',
-            });
-            setEmployeeTab('dashboard');
-          } else {
-            setCurrentUser({
-              name: 'Reza Pratama',
-              email: 'technician.reza@kantor.co.id',
-              nik: 'TECH-99104',
-              role: 'TECHNICIAN',
-              division: 'IT Operations Desk',
-              avatar: 'RP',
-            });
-            setTechnicianMenu('queue');
-          }
-        }}
         userProfile={currentUser}
       />
 
@@ -518,6 +545,7 @@ export default function App() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         tickets={tickets}
+        currentRole={role}
         onSelectTicket={(t) => {
           setSelectedTicket(t);
           if (role === 'EMPLOYEE') {
@@ -579,6 +607,7 @@ export default function App() {
                 setEmployeeTab(tab as any);
                 if (sub) setMyTicketSubTab(sub);
               }}
+              onOpenDeviceSpecs={() => handleOpenGlobalSpecs()}
               counts={employeeCounts}
             />
 
@@ -676,6 +705,7 @@ export default function App() {
               currentMenu={technicianMenu}
               onSelectMenu={(menuId) => setTechnicianMenu(menuId)}
               onTriggerDiagnostic={() => setTechnicianMenu('ai_diagnostic')}
+              onOpenDeviceSpecs={() => handleOpenGlobalSpecs()}
               counts={technicianCounts}
             />
 
@@ -722,91 +752,25 @@ export default function App() {
                 />
               )}
 
-              {/* Alur Penanganan: Antrean Tiket Global */}
+              {/* Alur Penanganan: Dashboard Teknisi (Incident Ops & Telemetry) */}
               {technicianMenu === 'queue' && (
-                <div className="space-y-6 max-w-7xl mx-auto">
-                  <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-                    <div>
-                      <h2 className="font-headline font-bold text-xl text-[#dae2fd]">
-                        Antrean Tiket Global (Incident Queue)
-                      </h2>
-                      <p className="font-body text-xs text-[#bfc7d2]">
-                        {tickets.length} insiden aktif dalam sistem. Triage otomatis diprioritaskan berdasarkan ambang batas SLA.
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setTechnicianMenu('on_desk')}
-                      className="px-4 py-2 rounded-xl bg-[#93ccff] text-[#003351] font-headline text-xs font-bold hover:bg-[#3198dc] hover:text-white transition-all shadow-md active:scale-95"
-                    >
-                      Buka Triage Tiket Teratas →
-                    </button>
-                  </div>
-
-                  <div className="overflow-x-auto rounded-2xl border border-[#3f4850]/40 bg-[#171f33]">
-                    <table className="w-full text-left border-collapse font-body text-xs">
-                      <thead>
-                        <tr className="bg-[#131b2e] border-b border-[#3f4850]/40 font-code text-[11px] text-[#89929b]">
-                          <th className="py-3 px-4">KODE TIKET</th>
-                          <th className="py-3 px-4">RINGKASAN INSIDEN</th>
-                          <th className="py-3 px-4">PELAPOR & DIVISI</th>
-                          <th className="py-3 px-4">PRIORITAS</th>
-                          <th className="py-3 px-4">STATUS ALUR</th>
-                          <th className="py-3 px-4 text-right">AKSI CEPAT</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#3f4850]/30">
-                        {tickets.map((t) => (
-                          <tr key={t.id} className={`hover:bg-[#222a3d]/50 transition-colors ${t.createdAt.includes('Baru Saja') ? 'bg-[#3198dc]/10' : ''}`}>
-                            <td className="py-3.5 px-4 font-code text-xs font-bold text-[#93ccff]">
-                              <div className="flex items-center gap-1.5">
-                                <span>{t.referenceCode}</span>
-                                {t.createdAt.includes('Baru Saja') && (
-                                  <span className="px-1.5 py-0.2 rounded text-[9px] bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold uppercase animate-pulse">
-                                    Baru
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[10px] text-[#89929b] font-normal">{t.createdAt}</div>
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="font-headline font-semibold text-xs text-[#dae2fd]">{t.title}</div>
-                              <div className="text-[11px] text-[#89929b] truncate max-w-md">{t.description}</div>
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="font-semibold text-xs text-[#dae2fd]">{t.submitterName}</div>
-                              <div className="font-code text-[10px] text-[#89929b]">{t.submitterDivision}</div>
-                            </td>
-                            <td className="py-3.5 px-4 font-code text-xs">
-                              <span
-                                className={`px-2 py-0.5 rounded font-bold ${
-                                  t.priority === 'P1'
-                                    ? 'bg-[#93000a]/40 text-[#ffb4ab] border border-[#ffb4ab]/40'
-                                    : 'bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40'
-                                }`}
-                              >
-                                {t.priorityLabel}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 font-code text-xs text-[#68dba9] font-medium">
-                              {t.statusLabel}
-                            </td>
-                            <td className="py-3.5 px-4 text-right">
-                              <button
-                                onClick={() => {
-                                  setSelectedTicket(t);
-                                  setTechnicianMenu(t.status === 'UNDER_VERIFICATION' ? 'verification' : t.status === 'IN_PROGRESS' ? 'in_progress' : 'on_desk');
-                                }}
-                                className="px-3 py-1 rounded-lg bg-[#3198dc]/20 hover:bg-[#3198dc] text-[#93ccff] hover:text-white border border-[#93ccff]/30 text-xs font-headline font-semibold transition-all"
-                              >
-                                Buka Sesi →
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <TechnicianDashboard
+                  tickets={tickets}
+                  onSelectTicket={(t) => {
+                    setSelectedTicket(t);
+                    setTechnicianMenu(
+                      t.status === 'UNDER_VERIFICATION'
+                        ? 'verification'
+                        : t.status === 'IN_PROGRESS'
+                        ? 'in_progress'
+                        : 'on_desk'
+                    );
+                  }}
+                  onOpenCreateTicket={() => {
+                    setRole('EMPLOYEE');
+                    setEmployeeTab('create_ticket');
+                  }}
+                />
               )}
 
               {/* Riwayat Selesai (Dummy Table & Review Modal - Note 5) */}
@@ -842,6 +806,14 @@ export default function App() {
           </>
         )}
       </div>
+
+      {/* 4. Global Hardware Diagnostic Modal */}
+      <DeviceSpecificationModal
+        isOpen={globalSpecsModalOpen}
+        onClose={() => setGlobalSpecsModalOpen(false)}
+        initialSpec={globalSpecsData}
+        ticketReferenceCode={globalSpecsRefCode}
+      />
     </div>
   );
 }

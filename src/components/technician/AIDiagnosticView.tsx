@@ -2,13 +2,27 @@ import React, { useState } from 'react';
 import { Ticket } from '../../types/itsm';
 
 interface AIDiagnosticViewProps {
-  ticket: Ticket;
+  ticket: Ticket | null;
   onApplySolution: () => void;
 }
 
 export const AIDiagnosticView: React.FC<AIDiagnosticViewProps> = ({ ticket, onApplySolution }) => {
   const [isApplying, setIsApplying] = useState(false);
   const [applied, setApplied] = useState(false);
+
+  if (!ticket) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[480px] p-8 text-center bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-4 shadow-lg shadow-cyan-500/5">
+          <span className="material-symbols-outlined text-3xl">biotech</span>
+        </div>
+        <h3 className="text-xl font-bold text-white mb-2">Tidak Ada Tiket yang Dianalisis</h3>
+        <p className="text-sm text-slate-400 max-w-md">
+          Belum ada tiket yang dipilih untuk menjalankan Diagnostik AI Multi-Vektor. Silakan buat tiket baru atau pilih tiket dari antrean.
+        </p>
+      </div>
+    );
+  }
 
   const handleApply = () => {
     setIsApplying(true);

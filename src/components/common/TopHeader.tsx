@@ -4,7 +4,6 @@ interface TopHeaderProps {
   currentRole: UserRole;
   onOpenSearch: () => void;
   onOpenLogout: () => void;
-  onSwitchRole?: (newRole: UserRole) => void;
   userProfile?: UserProfile;
   unreadCount?: number;
 }
@@ -13,7 +12,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   currentRole,
   onOpenSearch,
   onOpenLogout,
-  onSwitchRole,
   userProfile,
   unreadCount = 2,
 }) => {
@@ -35,20 +33,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <h1 className="font-headline font-bold text-base text-[#dae2fd] tracking-tight leading-none">
               Klinik IT / IT Labs
             </h1>
-            <button
-              type="button"
-              onClick={() => onSwitchRole?.(isEmployee ? 'TECHNICIAN' : 'EMPLOYEE')}
-              className={`px-2.5 py-0.5 rounded-md text-[11px] font-code font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95 ${
+            <div
+              className={`px-2.5 py-0.5 rounded-md text-[11px] font-code font-bold border flex items-center gap-1.5 shadow-sm select-none ${
                 isEmployee
-                  ? 'bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/30 border-[#93ccff]/40'
-                  : 'bg-[#25a475]/15 text-[#68dba9] hover:bg-[#25a475]/30 border-[#68dba9]/40'
+                  ? 'bg-[#3198dc]/15 text-[#93ccff] border-[#93ccff]/40'
+                  : 'bg-[#25a475]/15 text-[#68dba9] border-[#68dba9]/40'
               }`}
-              title={isEmployee ? 'Klik untuk beralih ke Workspace Teknisi' : 'Klik untuk beralih ke Portal Karyawan'}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
               <span>{isEmployee ? 'Portal Karyawan' : 'Workspace Teknisi'}</span>
-              <span className="text-[10px] opacity-70 font-normal">⇄ Beralih</span>
-            </button>
+            </div>
           </div>
           <p className="font-code text-[11px] text-[#89929b] mt-0.5 leading-none">
             by Bantu Teman ITSM • v2.4 Clinical Ops
@@ -78,7 +72,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         <button
           className="relative p-2 rounded-lg bg-[#060e20]/60 hover:bg-[#222a3d] border border-[#3f4850]/40 text-[#dae2fd] transition-colors cursor-pointer"
           title="Notifikasi Masuk"
-          onClick={() => alert('Notifikasi: 1 Tiket Kritis (#INC-2025-0842) mendekati batas SLA 14 menit.')}
+          onClick={() => alert('Tidak ada notifikasi sistem baru.')}
         >
           <span className="material-symbols-outlined text-[19px]">notifications</span>
           {unreadCount > 0 && (

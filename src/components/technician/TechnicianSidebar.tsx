@@ -4,6 +4,7 @@ interface TechnicianSidebarProps {
   currentMenu: string; // 'queue' | 'on_desk' | 'in_progress' | 'verification' | 'resolved_history' | 'ai_diagnostic' | 'service_catalog' | 'automation_scripts' | 'sla_monitor' | 'audit_logs'
   onSelectMenu: (menuId: string) => void;
   onTriggerDiagnostic?: () => void;
+  onOpenDeviceSpecs?: () => void;
   counts: {
     queue: number;
     onDesk: number;
@@ -16,6 +17,7 @@ interface TechnicianSidebarProps {
 export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
   currentMenu,
   onSelectMenu,
+  onOpenDeviceSpecs,
   counts,
 }) => {
   const [toolsOpen, setToolsOpen] = useState(true);
@@ -25,22 +27,30 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
       <div className="space-y-3">
         {/* Menu Navigasi Alur Penanganan Tiket Langsung di Kiri Atas (Tanpa tombol Diagnostik redundan di atas) */}
         <nav className="space-y-1">
-          {/* 1. Antrean Tiket (Incident Queue) */}
+          {/* 1. Dashboard (Incident Ops & Telemetry) */}
           <button
             onClick={() => onSelectMenu('queue')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-all cursor-pointer ${
               currentMenu === 'queue'
-                ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff]'
+                ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff] shadow-sm'
                 : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#131b2e]'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px]">inbox</span>
-              <span>Antrean Tiket</span>
+              <span className="material-symbols-outlined text-[19px]">space_dashboard</span>
+              <div className="flex flex-col leading-tight">
+                <span>Dashboard</span>
+                <span className="text-[10px] font-code text-[#89929b]">Antrean & Metrik Insiden</span>
+              </div>
             </div>
-            <span className="font-code text-[11px] bg-[#171f33] text-[#bfc7d2] px-1.5 py-0.2 rounded border border-[#3f4850]/30">
-              {counts.queue}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {currentMenu === 'queue' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-ping mr-1"></span>
+              )}
+              <span className="font-code text-[11px] bg-[#171f33] text-[#bfc7d2] px-1.5 py-0.2 rounded border border-[#3f4850]/30">
+                {counts.queue}
+              </span>
+            </div>
           </button>
 
           {/* 2. Tiket On Desk */}
@@ -206,6 +216,8 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
                 <span className="material-symbols-outlined text-[16px]">history</span>
                 <span>Log Audit</span>
               </button>
+
+
             </div>
           )}
         </div>

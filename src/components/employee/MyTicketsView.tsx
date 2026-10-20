@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Ticket } from '../../types/itsm';
+import { Ticket, DeviceSpecification } from '../../types/itsm';
+import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
 interface MyTicketsViewProps {
   initialSubTab?: 'on_desk' | 'in_progress' | 'resolved';
@@ -45,6 +47,15 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   const [sameDeviceChoice, setSameDeviceChoice] = useState<'same_issue' | 'diff_issue'>('same_issue');
   const [reopenDetail, setReopenDetail] = useState('');
   const [showResolveSuccess, setShowResolveSuccess] = useState(false);
+  const [specModalOpen, setSpecModalOpen] = useState(false);
+  const [activeSpec, setActiveSpec] = useState<DeviceSpecification | undefined>(undefined);
+  const [activeRefCode, setActiveRefCode] = useState<string | undefined>(undefined);
+
+  const handleOpenSpec = (t: Ticket) => {
+    setActiveSpec(t.deviceSpecs || getDeviceSpecification(t.device, t.assetTag));
+    setActiveRefCode(t.referenceCode);
+    setSpecModalOpen(true);
+  };
 
   // Dynamic ticket filtering from actual tickets prop
   const onDeskTickets = tickets.filter((t) => t.status === 'ON_DESK');
@@ -220,72 +231,108 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
             </div>
           </div>
 
-          {/* On-Desk Table */}
-          <div className="overflow-x-auto rounded-xl border border-[#3f4850]/40 bg-[#171f33] shadow-sm">
-            <table className="w-full text-left border-collapse font-body text-xs">
-              <thead>
-                <tr className="border-b border-[#3f4850]/50 bg-[#131b2e] font-code text-[11px] text-[#89929b]">
-                  <th className="py-3 px-4 font-semibold">ID TIKET & TANGGAL</th>
-                  <th className="py-3 px-4 font-semibold">JUDUL KENDALA & RINGKASAN</th>
-                  <th className="py-3 px-4 font-semibold">KATEGORI BANTUAN</th>
-                  <th className="py-3 px-4 font-semibold">PERANGKAT & ASSET TAG</th>
-                  <th className="py-3 px-4 font-semibold">URGENSI & SLA</th>
-                  <th className="py-3 px-4 font-semibold">STATUS ON DESK</th>
-                  <th className="py-3 px-4 font-semibold text-right">AKSI</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#3f4850]/30">
-                {onDeskTickets.map((t) => (
-                  <tr key={t.id} className="hover:bg-[#222a3d]/50 transition-colors group">
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="font-code font-bold text-xs text-[#93ccff]">{t.referenceCode}</span>
-                      <div className="text-[10px] text-[#89929b] font-code">{t.createdAt}</div>
-                    </td>
-                    <td className="py-3.5 px-4 min-w-[240px]">
-                      <p className="font-headline font-semibold text-[#dae2fd] text-xs group-hover:text-[#93ccff] transition-colors">
-                        {t.title}
-                      </p>
-                      <p className="text-[11px] text-[#bfc7d2] line-clamp-1">{t.description}</p>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#222a3d] border border-[#3f4850]/50 text-[11px] font-label text-[#dae2fd]">
-                        <span className="material-symbols-outlined text-xs text-[#93ccff]">memory</span>
-                        {t.category}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="text-xs font-semibold text-[#dae2fd]">{t.device}</div>
-                      <span className="font-code text-[10px] text-[#bfc7d2] bg-[#222a3d] px-1.5 py-0.5 rounded border border-[#3f4850]/40">
-                        {t.assetTag}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#93000a]/20 border border-[#ffb4ab]/30 text-[#ffb4ab] font-code text-[11px] font-semibold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]"></span>
-                        {t.priorityLabel} [&lt; {t.slaTargetMinutes}m]
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] font-label text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff] animate-pulse"></span>
-                        Menunggu Penugasan
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => onSelectTicket(t)}
-                          className="px-2.5 py-1 rounded bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] text-xs font-medium transition-colors"
-                        >
-                          Lihat Detail
-                        </button>
-                      </div>
-                    </td>
+          {/* On-Desk Table or Empty State */}
+          {onDeskTickets.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+                <span className="material-symbols-outlined text-3xl">inbox</span>
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+                  Belum Ada Tiket dalam Antrean On-Desk
+                </h3>
+                <p className="font-body text-xs text-[#bfc7d2] max-w-lg mx-auto">
+                  Seluruh tiket yang Anda buat akan masuk ke antrean awal ini sebelum ditugaskan dan dikerjakan oleh teknisi IT Helpdesk.
+                </p>
+              </div>
+              <div className="flex justify-center pt-2">
+                <button
+                  onClick={onOpenCreateTicket}
+                  className="px-4 py-2 rounded-xl bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white font-headline text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">add_task</span>
+                  <span>+ Buat Tiket Baru Sekarang</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#3f4850]/40 bg-[#171f33] shadow-sm">
+              <table className="w-full text-left border-collapse font-body text-xs">
+                <thead>
+                  <tr className="border-b border-[#3f4850]/50 bg-[#131b2e] font-code text-[11px] text-[#89929b]">
+                    <th className="py-3 px-4 font-semibold">ID TIKET & TANGGAL</th>
+                    <th className="py-3 px-4 font-semibold">JUDUL KENDALA & RINGKASAN</th>
+                    <th className="py-3 px-4 font-semibold">KATEGORI BANTUAN</th>
+                    <th className="py-3 px-4 font-semibold">PERANGKAT & ASSET TAG</th>
+                    <th className="py-3 px-4 font-semibold">URGENSI & SLA</th>
+                    <th className="py-3 px-4 font-semibold">STATUS ON DESK</th>
+                    <th className="py-3 px-4 font-semibold text-right">AKSI</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#3f4850]/30">
+                  {onDeskTickets.map((t) => (
+                    <tr key={t.id} className="hover:bg-[#222a3d]/50 transition-colors group">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="font-code font-bold text-xs text-[#93ccff]">{t.referenceCode}</span>
+                        <div className="text-[10px] text-[#89929b] font-code">{t.createdAt}</div>
+                      </td>
+                      <td className="py-3.5 px-4 min-w-[240px]">
+                        <p className="font-headline font-semibold text-[#dae2fd] text-xs group-hover:text-[#93ccff] transition-colors">
+                          {t.title}
+                        </p>
+                        <p className="text-[11px] text-[#bfc7d2] line-clamp-1">{t.description}</p>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#222a3d] border border-[#3f4850]/50 text-[11px] font-label text-[#dae2fd]">
+                          <span className="material-symbols-outlined text-xs text-[#93ccff]">memory</span>
+                          {t.category}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="text-xs font-semibold text-[#dae2fd]">{t.device}</div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className="font-code text-[10px] text-[#bfc7d2] bg-[#222a3d] px-1.5 py-0.5 rounded border border-[#3f4850]/40">
+                            {t.assetTag}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSpec(t)}
+                            className="inline-flex items-center gap-0.5 text-[10px] font-code text-[#93ccff] hover:underline bg-[#3198dc]/15 px-1.5 py-0.5 rounded border border-[#93ccff]/30 cursor-pointer"
+                            title="Buka Diagnostik Hardware (DxDiag / CPU-Z / System Info / Neofetch)"
+                          >
+                            <span className="material-symbols-outlined text-[11px]">memory</span>
+                            <span>{t.deviceSpecs?.toolName.split(' ')[0] || (t.device.toLowerCase().includes('android') ? 'CPU-Z' : t.device.toLowerCase().includes('mac') || t.device.toLowerCase().includes('apple') ? 'Mac' : t.device.toLowerCase().includes('iphone') ? 'iOS' : t.device.toLowerCase().includes('linux') ? 'Linux' : 'DxDiag')}</span>
+                          </button>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#93000a]/20 border border-[#ffb4ab]/30 text-[#ffb4ab] font-code text-[11px] font-semibold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab]"></span>
+                          {t.priorityLabel} [&lt; {t.slaTargetMinutes}m]
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] font-label text-[11px]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff] animate-pulse"></span>
+                          Menunggu Penugasan
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => onSelectTicket(t)}
+                            className="px-2.5 py-1 rounded bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] text-xs font-medium transition-colors"
+                          >
+                            Lihat Detail
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 
@@ -424,8 +471,17 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                             {activeInProgressTicket.referenceCode}
                           </span>
                           <span className="text-[#3f4850]">•</span>
-                          <span className="font-code text-xs text-[#bfc7d2] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                            S/N: {activeInProgressTicket.assetTag} ({activeInProgressTicket.device})
+                          <span className="font-code text-xs text-[#bfc7d2] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/40 inline-flex items-center gap-1.5">
+                            <span>S/N: {activeInProgressTicket.assetTag} ({activeInProgressTicket.device})</span>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSpec(activeInProgressTicket)}
+                              className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-0.5 font-code ml-1 bg-[#3198dc]/20 px-1.5 py-0.5 rounded border border-[#93ccff]/30 cursor-pointer"
+                              title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                            >
+                              <span className="material-symbols-outlined text-[12px]">memory</span>
+                              <span>{activeInProgressTicket.deviceSpecs?.toolName.split(' ')[0] || (activeInProgressTicket.device.toLowerCase().includes('android') ? 'CPU-Z' : activeInProgressTicket.device.toLowerCase().includes('mac') ? 'Mac' : activeInProgressTicket.device.toLowerCase().includes('iphone') ? 'iOS' : activeInProgressTicket.device.toLowerCase().includes('linux') ? 'Linux' : 'DxDiag')}</span>
+                            </button>
                           </span>
                           <span className="text-[#3f4850]">•</span>
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#93000a]/30 border border-[#ffb4ab]/40 text-[#ffb4ab] font-code text-xs font-bold">
@@ -887,8 +943,17 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                               ? 'STATUS: SERVIS TUNTAS • MENUNGGU VERIFIKASI KLIEN'
                               : 'STATUS: SELESAI & TERVERIFIKASI RESMI'}
                           </span>
-                          <span className="font-code text-xs text-[#bfc7d2] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/30">
-                            {activeResolvedTicket.device} • S/N: {activeResolvedTicket.assetTag}
+                          <span className="font-code text-xs text-[#bfc7d2] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/30 inline-flex items-center gap-1.5">
+                            <span>{activeResolvedTicket.device} • S/N: {activeResolvedTicket.assetTag}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSpec(activeResolvedTicket)}
+                              className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-0.5 font-code ml-1 bg-[#3198dc]/20 px-1.5 py-0.5 rounded border border-[#93ccff]/30 cursor-pointer"
+                              title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                            >
+                              <span className="material-symbols-outlined text-[12px]">memory</span>
+                              <span>{activeResolvedTicket.deviceSpecs?.toolName.split(' ')[0] || (activeResolvedTicket.device.toLowerCase().includes('android') ? 'CPU-Z' : activeResolvedTicket.device.toLowerCase().includes('mac') ? 'Mac' : activeResolvedTicket.device.toLowerCase().includes('iphone') ? 'iOS' : activeResolvedTicket.device.toLowerCase().includes('linux') ? 'Linux' : 'DxDiag')}</span>
+                            </button>
                           </span>
                           <span className="font-code text-xs text-[#bfc7d2] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/30">
                             Lokasi: {activeResolvedTicket.location || 'FinOps Lt. 3 Meja 12-A'}
@@ -1285,6 +1350,14 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
           )}
         </section>
       )}
+
+      {/* Hardware Diagnostic & DxDiag Modal */}
+      <DeviceSpecificationModal
+        isOpen={specModalOpen}
+        onClose={() => setSpecModalOpen(false)}
+        initialSpec={activeSpec}
+        ticketReferenceCode={activeRefCode}
+      />
     </div>
   );
 };

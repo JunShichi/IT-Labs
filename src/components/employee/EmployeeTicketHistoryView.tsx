@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Ticket } from '../../types/itsm';
+import { Ticket, DeviceSpecification } from '../../types/itsm';
+import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
 interface EmployeeTicketHistoryViewProps {
   tickets: Ticket[];
@@ -25,106 +27,56 @@ interface CompletedTicketRecord {
   managerSignOff: string;
   remediationSummary: string;
   evidenceItems: { name: string; size: string; type: string }[];
+  deviceSpecs?: DeviceSpecification;
 }
 
 export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps> = ({
+  tickets = [],
   onOpenCreateTicket,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('ALL');
   const [selectedTicketDetail, setSelectedTicketDetail] = useState<CompletedTicketRecord | null>(null);
+  const [specModalOpen, setSpecModalOpen] = useState(false);
+  const [activeSpec, setActiveSpec] = useState<DeviceSpecification | undefined>(undefined);
+  const [activeRefCode, setActiveRefCode] = useState<string | undefined>(undefined);
 
-  const COMPLETED_EMPLOYEE_TICKETS: CompletedTicketRecord[] = [
-    {
-      id: 'emp-tkt-0835',
-      referenceCode: '#TKT-2023-0835',
-      title: 'BSOD Memory Management & Thermal Repaste Workstation',
-      description: 'Perangkat ThinkPad P1 Gen 5 mengalami restart otomatis dan blue screen saat eksekusi model reporting. Telah dilakukan thermal overhaul.',
-      category: 'Hardware & Lab',
-      device: 'Laptop ThinkPad P1 Gen 5',
-      assetTag: 'ITL-NBK-2023-0492',
-      technicianName: 'Dimas Prasetyo',
-      technicianRole: 'Senior Hardware Lab Technician',
-      technicianAvatar: 'DP',
-      completedAt: '24 Okt 2025, 11:45 WIB',
-      duration: '1 Jam 25 Menit',
-      rating: 5,
-      ratingReview: 'Unit kembali senyap, suhu stabil di bawah 65°C saat render CAD. Pengerjaan sangat cepat!',
-      managerSignOff: 'Hendra Wijaya (Hardware Lead) • QC Approved',
-      remediationSummary: 'Pembersihan debu heatsink ganda, repasting Arctic MX-6, pengencangan baut eDP, dan uji stabilitas 3DMark 20-loop stability pass 99.4%.',
-      evidenceItems: [
-        { name: '3DMark_Stress_Pass_Report.pdf', size: '1.4 MB', type: 'pdf' },
-        { name: 'foto_heatsink_repaste.png', size: '820 KB', type: 'image' },
-        { name: 'telemetri_suhu_58c.csv', size: '12 KB', type: 'data' },
-      ],
-    },
-    {
-      id: 'emp-tkt-0795',
-      referenceCode: '#TKT-2023-0795',
-      title: 'Koneksi VPN Korporat Drop & Token Error',
-      description: 'Koneksi tunnel GlobalProtect VPN terputus saat WFH. Diperbarui profil sertifikat digital dan MTU adaptor.',
-      category: 'Jaringan & Keamanan',
-      device: 'Laptop ThinkPad P1 Gen 5',
-      assetTag: 'ITL-NBK-2023-0492',
-      technicianName: 'Sarah Amelia',
-      technicianRole: 'Network Sec Ops',
-      technicianAvatar: 'SA',
-      completedAt: '24 Okt 2025, 09:30 WIB',
-      duration: '35 Menit',
-      rating: 5,
-      ratingReview: 'Koneksi VPN kini lancar dan tidak lagi sering timeout saat akses shared folder.',
-      managerSignOff: 'Agus Subekti (IT SecOps Lead) • Digitally Signed',
-      remediationSummary: 'Re-bind sertifikat TLS intermediate pada endpoint klien, reset socket Winsock TCP/IP, dan setting MTU 1420.',
-      evidenceItems: [
-        { name: 'vpn_tunnel_handshake.log', size: '45 KB', type: 'log' },
-        { name: 'cert_fingerprint.log', size: '14 KB', type: 'log' },
-      ],
-    },
-    {
-      id: 'emp-tkt-0761',
-      referenceCode: '#TKT-2023-0761',
-      title: 'Instalasi Software Tableau Desktop License',
-      description: 'Permintaan aktivasi lisensi Tableau Desktop FinOps dan konfigurasi ODBC connector data warehouse.',
-      category: 'Software Korporat',
-      device: 'PC Desktop FinOps Workstation',
-      assetTag: 'ITL-DT-2022-1088',
-      technicianName: 'Budi Santoso',
-      technicianRole: 'Client Software Support',
-      technicianAvatar: 'BS',
-      completedAt: '22 Okt 2025, 14:10 WIB',
-      duration: '50 Menit',
-      rating: 5,
-      ratingReview: 'Lisensi aktif dan database query terhubung normal.',
-      managerSignOff: 'Lina Marlina (Application Manager) • Signed',
-      remediationSummary: 'Provisioning lisensi resmi korporat melalui Microsoft Intune portal dan pembuatan DSN ODBC Postgres.',
-      evidenceItems: [
-        { name: 'license_activation_receipt.pdf', size: '110 KB', type: 'pdf' },
-      ],
-    },
-    {
-      id: 'emp-tkt-0690',
-      referenceCode: '#TKT-2023-0690',
-      title: 'Penggantian Kabel DisplayPort & Dual Monitor Setup',
-      description: 'Layar monitor kedua berkedip saat resolusi diatur ke 4K 60Hz. Diganti kabel bersertifikasi VESA.',
-      category: 'Hardware & Lab',
-      device: 'Dell UltraSharp 27"',
-      assetTag: 'MON-DELL-27-BYOD',
-      technicianName: 'Dimas Prasetyo',
-      technicianRole: 'Senior Hardware Lab Technician',
-      technicianAvatar: 'DP',
-      completedAt: '15 Okt 2025, 16:20 WIB',
-      duration: '40 Menit',
-      rating: 5,
-      ratingReview: 'Monitor berjalan stabil tanpa kedip sama sekali. Terima kasih Mas Dimas!',
-      managerSignOff: 'Hendra Wijaya (Hardware Lead) • Signed',
-      remediationSummary: 'Penggantian kabel display ke DisplayPort 1.4 braided dan update firmware dock Thunderbolt 4.',
-      evidenceItems: [
-        { name: 'display_handshake_edid.log', size: '18 KB', type: 'log' },
-      ],
-    },
-  ];
+  const handleOpenSpec = (device: string, assetTag: string, refCode?: string, specs?: DeviceSpecification) => {
+    setActiveSpec(specs || getDeviceSpecification(device, assetTag));
+    setActiveRefCode(refCode);
+    setSpecModalOpen(true);
+  };
 
-  const filteredTickets = COMPLETED_EMPLOYEE_TICKETS.filter((t) => {
+  const completedTickets: CompletedTicketRecord[] = (tickets || [])
+    .filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED')
+    .map((t) => ({
+      id: t.id,
+      referenceCode: t.referenceCode,
+      title: t.title,
+      description: t.description,
+      category: t.category,
+      device: t.device,
+      assetTag: t.assetTag,
+      technicianName: t.technicianName,
+      technicianRole: t.technicianRole,
+      technicianAvatar: t.technicianAvatar || 'IT',
+      completedAt: t.closedAt || t.createdAt,
+      duration: '< 1 Jam',
+      rating: t.clientRating || 5,
+      ratingReview: t.clientFeedback || 'Pengerjaan teknis tuntas dan terverifikasi oleh klien.',
+      managerSignOff: t.verificationTier1Approved ? 'Hendra Gunawan (IT Manager) • QC Approved' : 'QC Verified',
+      remediationSummary: t.workflowSteps && t.workflowSteps.length > 0
+        ? t.workflowSteps.map((s) => s.title).join('; ')
+        : 'Seluruh tahapan remediasi telah dieksekusi dan diverifikasi.',
+      evidenceItems: (t.evidenceFiles || []).map((f) => ({
+        name: f.name,
+        size: f.size,
+        type: f.type,
+      })),
+      deviceSpecs: t.deviceSpecs || getDeviceSpecification(t.device, t.assetTag),
+    }));
+
+  const filteredTickets = completedTickets.filter((t) => {
     const matchQuery =
       t.referenceCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
       t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -202,7 +154,31 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
 
       {/* 3. Cards Grid: Finished Tickets */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredTickets.map((item) => (
+        {filteredTickets.length === 0 ? (
+          <div className="col-span-full p-8 rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+              <span className="material-symbols-outlined text-3xl">history</span>
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+                Belum Ada Riwayat Tiket Selesai
+              </h3>
+              <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+                Tiket yang telah berhasil ditangani oleh teknisi dan Anda verifikasi secara final akan tersimpan rapi dalam arsip riwayat ini.
+              </p>
+            </div>
+            <div className="pt-2">
+              <button
+                onClick={onOpenCreateTicket}
+                className="px-4 py-2 rounded-xl bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white font-headline text-xs font-bold transition-all shadow-md inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-sm">add_task</span>
+                <span>+ Buat Tiket Baru Sekarang</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          filteredTickets.map((item) => (
           <div
             key={item.id}
             className="p-5 rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-all flex flex-col justify-between space-y-4 shadow-lg group"
@@ -235,7 +211,21 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
             {/* Middle: Asset & Tech Info */}
             <div className="p-3 rounded-xl bg-[#060e20]/80 border border-[#3f4850]/30 grid grid-cols-2 gap-2 text-[11px] font-code">
               <div>
-                <span className="text-[#89929b] block text-[10px]">PERANGKAT</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#89929b] block text-[10px]">PERANGKAT</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenSpec(item.device, item.assetTag, item.referenceCode, item.deviceSpecs);
+                    }}
+                    className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-0.5 cursor-pointer font-code"
+                    title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                  >
+                    <span className="material-symbols-outlined text-[12px]">memory</span>
+                    <span>{item.deviceSpecs?.toolName.split(' ')[0] || (item.device.toLowerCase().includes('android') ? 'CPU-Z' : item.device.toLowerCase().includes('mac') ? 'Mac' : item.device.toLowerCase().includes('iphone') ? 'iOS' : item.device.toLowerCase().includes('linux') ? 'Linux' : 'DxDiag')}</span>
+                  </button>
+                </div>
                 <span className="text-[#dae2fd] font-medium truncate block">{item.device}</span>
                 <span className="text-[10px] text-[#89929b]">{item.assetTag}</span>
               </div>
@@ -263,7 +253,7 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
               </button>
             </div>
           </div>
-        ))}
+        )))}
       </div>
 
       {/* 4. Interactive Review Modal */}
@@ -311,7 +301,18 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
               {/* Asset & Tech Banner */}
               <div className="p-4 rounded-xl bg-[#060e20]/80 border border-[#3f4850]/40 grid grid-cols-2 sm:grid-cols-4 gap-3 font-code text-[11px]">
                 <div>
-                  <span className="text-[#89929b] block text-[10px]">PERANGKAT</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#89929b] block text-[10px]">PERANGKAT</span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSpec(selectedTicketDetail.device, selectedTicketDetail.assetTag, selectedTicketDetail.referenceCode, selectedTicketDetail.deviceSpecs)}
+                      className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-0.5 cursor-pointer font-code"
+                      title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+                    >
+                      <span className="material-symbols-outlined text-[12px]">memory</span>
+                      <span>Specs</span>
+                    </button>
+                  </div>
                   <span className="text-[#dae2fd] font-semibold block">{selectedTicketDetail.device}</span>
                   <span className="text-[10px] text-[#89929b]">{selectedTicketDetail.assetTag}</span>
                 </div>
@@ -417,6 +418,14 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
           </div>
         </div>
       )}
+
+      {/* Hardware Diagnostic & DxDiag Modal */}
+      <DeviceSpecificationModal
+        isOpen={specModalOpen}
+        onClose={() => setSpecModalOpen(false)}
+        initialSpec={activeSpec}
+        ticketReferenceCode={activeRefCode}
+      />
     </div>
   );
 };

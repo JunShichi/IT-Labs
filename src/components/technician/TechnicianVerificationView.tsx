@@ -3,7 +3,7 @@ import { Ticket } from '../../types/itsm';
 import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
 
 interface TechnicianVerificationViewProps {
-  ticket: Ticket;
+  ticket: Ticket | null;
   onSendReminderToClient: () => void;
   onReturnToQueue: () => void;
   onSelectTicket: (ticket: Ticket) => void;
@@ -24,6 +24,22 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
   onFinalCloseTicket,
 }) => {
   const [showToast, setShowToast] = useState(false);
+
+  if (!ticket) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[480px] p-8 text-center bg-slate-900/40 border border-slate-800 rounded-2xl">
+        <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-4 shadow-lg shadow-emerald-500/5">
+          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h3 className="text-xl font-bold text-white mb-2">Tidak Ada Tiket dalam Tahap Verifikasi</h3>
+        <p className="text-sm text-slate-400 max-w-md">
+          Belum ada tiket yang berada dalam tahap verifikasi 2 langkah (IT Manager & Klien).
+        </p>
+      </div>
+    );
+  }
 
   // Filter all UNDER_VERIFICATION tickets
   const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');

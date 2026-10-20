@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { TicketPriority } from '../../types/itsm';
+import React, { useState, useEffect } from 'react';
+import { TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor } from '../../types/itsm';
+import {
+  getDeviceSpecification,
+  detectClientDeviceEnvironment,
+  detectDeviceResolutionMode,
+  FORM_FACTOR_OPTIONS,
+  extractHardwareSerialOrImei,
+} from '../../utils/deviceSpecsHelper';
+import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 
 interface CreateTicketFormProps {
   onSubmitSuccess: (ticketData: {
@@ -13,38 +21,124 @@ interface CreateTicketFormProps {
     description: string;
     realityDescription?: string;
     expectationDescription?: string;
+    deviceSpecs?: DeviceSpecification;
+    targetDeviceType?: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service';
+    otherDeviceName?: string;
+    isOtherDevice?: boolean;
+    isNonDeviceService?: boolean;
   }) => void;
   onCancel: () => void;
 }
 
 export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSuccess, onCancel }) => {
+  // Status resolusi layar viewport
+  const [viewportWidth, setViewportWidth] = useState<number>(
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  const [viewportHeight, setViewportHeight] = useState<number>(
+    typeof window !== 'undefined' ? window.innerHeight : 800
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      setViewportWidth(window.innerWidth);
+      setViewportHeight(window.innerHeight);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const resolutionMode = detectDeviceResolutionMode(viewportWidth);
+  const clientEnv = detectClientDeviceEnvironment(viewportWidth);
+
+  // Inisialisasi form factor dinamis dari resolusi / user-agent
+  const initialFormFactor: 'laptop' | 'pc' | 'smartphone' | 'tablet' =
+    clientEnv.recommendedFormFactor === 'pc'
+      ? 'pc'
+      : clientEnv.recommendedFormFactor === 'tablet'
+      ? 'tablet'
+      : clientEnv.recommendedFormFactor === 'smartphone'
+      ? 'smartphone'
+      : 'laptop';
+
+  // State pemilihan form factor dinamis (Laptop / PC / Handphone / Tablet)
+  const [activeFormFactor, setActiveFormFactor] = useState<'laptop' | 'pc' | 'smartphone' | 'tablet'>(initialFormFactor);
+  const [activePlatform, setActivePlatform] = useState<DevicePlatform>(() => clientEnv.recommendedPlatform);
+  
+  // Slot pemilihan perangkat: 'active_detected' (kiri/unit aktif) | 'printer' | 'router'
+  const [selectedDeviceSlot, setSelectedDeviceSlot] = useState<'active_detected' | 'printer' | 'router'>('active_detected');
+
   const [category, setCategory] = useState<'hardware_network' | 'software' | 'access_account' | 'support_user'>('hardware_network');
-  const [device, setDevice] = useState('Laptop / PC');
-  const [ownership, setOwnership] = useState<'company_asset' | 'byod' | 'facility_public'>('company_asset');
-  const [assetTag, setAssetTag] = useState('ITL-NBK-2023-0492');
-  const [title, setTitle] = useState('Layar flickering dan blackout acak saat terhubung ke monitor eksternal HDMI di Ruang Rapat B');
-  const [realityDescription, setRealityDescription] = useState(
-    'Setiap kali mencolokkan kabel HDMI monitor Dell di Ruang Rapat B (Lantai 2), layar utama laptop langsung berkedip hitam (flicker) selama 3-5 detik lalu tampilan di proyektor membeku. Masalah mulai terjadi pagi ini setelah update otomatis Windows selesai. Sudah mencoba restart 2 kali dan ganti kabel HDMI cadangan namun kendala serupa tetap berulang.'
-  );
-  const [expectationDescription, setExpectationDescription] = useState(
-    'Laptop dapat menampilkan display ke monitor eksternal/proyektor secara stabil tanpa flickering atau blackout, resolusi output 1080p 60Hz lancar untuk presentasi tim.'
-  );
-  const [urgency, setUrgency] = useState<TicketPriority>('P2');
+  const [ownership, setOwnership] = useState<'company_asset' | 'byod' | 'other_device'>('company_asset');
+  const [otherDeviceName, setOtherDeviceName] = useState('');
+  const [otherDevicePlatform, setOtherDevicePlatform] = useState<DevicePlatform>('other');
+
+  // Status Registrasi Tag Inventaris Kantor (khusus company_asset): 'registered' | 'pending_registration'
+  const [tagRegStatus, setTagRegStatus] = useState<'registered' | 'pending_registration'>('registered');
+  const [customAssetTag, setCustomAssetTag] = useState<string>(() => FORM_FACTOR_OPTIONS[initialFormFactor].defaultAssetTag);
+
+  const [title, setTitle] = useState('');
+  const [realityDescription, setRealityDescription] = useState('');
+  const [expectationDescription, setExpectationDescription] = useState('');
+  const [urgency, setUrgency] = useState<TicketPriority>('P3');
+  const [attachedFile, setAttachedFile] = useState<{ name: string; size: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selfResolved, setSelfResolved] = useState(false);
+  const [showSpecModal, setShowSpecModal] = useState(false);
+  const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
 
   // Kategori Perangkat & Konektivitas menentukan visibilitas pemilihan perangkat dan status kepemilikan aset
   const isHardwareCategory = category === 'hardware_network';
 
-  const deviceList = [
-    { name: 'Laptop / PC', icon: 'laptop_chromebook' },
-    { name: 'Printer', icon: 'print' },
-    { name: 'Router / Wifi', icon: 'router' },
-    { name: 'Monitor / TV', icon: 'tv' },
-    { name: 'Smartphone', icon: 'tablet_mac' },
-    { name: 'Speaker / Mic', icon: 'speaker' },
-    { name: 'Proyektor', icon: 'videocam' },
-  ];
+  // Handler saat beralih form factor dinamis (Laptop, PC, Handphone, Tablet)
+  const handleSelectFormFactor = (ff: 'laptop' | 'pc' | 'smartphone' | 'tablet') => {
+    setActiveFormFactor(ff);
+    const defPlat = FORM_FACTOR_OPTIONS[ff].defaultPlatform;
+    setActivePlatform(defPlat);
+    if (tagRegStatus === 'registered') {
+      setCustomAssetTag(FORM_FACTOR_OPTIONS[ff].defaultAssetTag);
+    }
+  };
+
+  // Handler saat beralih varian OS / Platform
+  const handleSelectPlatformVariant = (plat: DevicePlatform) => {
+    setActivePlatform(plat);
+  };
+
+  // Copy helper untuk S/N atau IMEI
+  const handleCopyText = (val: string) => {
+    navigator.clipboard.writeText(val);
+    setCopiedNotification(val);
+    setTimeout(() => setCopiedNotification(null), 2500);
+  };
+
+  // Spesifikasi aktif perangkat yang terdeteksi
+  const activeDetectedSpec = getDeviceSpecification(activePlatform);
+  const activeHardwareIdentity = extractHardwareSerialOrImei(activeDetectedSpec);
+
+  // Perangkat aktif yang sedang dimuat
+  const getDynamicDeviceName = () => {
+    if (selectedDeviceSlot === 'printer') return 'Printer Jaringan Multi-fungsi';
+    if (selectedDeviceSlot === 'router') return 'Router & Core Switch Jaringan';
+    const foundPlatform = FORM_FACTOR_OPTIONS[activeFormFactor].platforms.find((p) => p.platform === activePlatform);
+    return foundPlatform ? foundPlatform.modelName : activeDetectedSpec.modelName;
+  };
+
+  const currentDeviceName = getDynamicDeviceName();
+  const device = currentDeviceName;
+  const assetTag = tagRegStatus === 'pending_registration' ? '[MENUNGGU REGISTRASI IT MANAGER]' : customAssetTag;
+
+  const detectedSpec: DeviceSpecification =
+    selectedDeviceSlot === 'printer'
+      ? getDeviceSpecification('Printer Jaringan', customAssetTag)
+      : selectedDeviceSlot === 'router'
+      ? getDeviceSpecification('Router & Core Switch', customAssetTag)
+      : ownership === 'other_device'
+      ? getDeviceSpecification(
+          otherDevicePlatform === 'other' ? (otherDeviceName || 'Perangkat Bersama') : otherDevicePlatform,
+          customAssetTag
+        )
+      : activeDetectedSpec;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,27 +156,76 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
           ? 'Manajemen Akun & Akses'
           : 'Konsultasi & Layanan IT';
 
+      let deviceContextNote = '';
+      let targetDeviceType: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service' = 'personal_workstation';
+      let finalDeviceName = currentDeviceName;
+      let finalAssetTag = customAssetTag;
+      let resolvedSpecs = detectedSpec;
+      const hwIdentity = extractHardwareSerialOrImei(resolvedSpecs);
+
+      if (!isHardwareCategory) {
+        targetDeviceType = 'non_device_service';
+        finalDeviceName = 'Layanan Non-Perangkat (Akses/Software)';
+        finalAssetTag = 'N/A (Layanan Non-Perangkat)';
+        deviceContextNote = `[KONTEKS LINGKUP LAYANAN]:\n• Status: Layanan Sistem / Akun / Software Korporat (Bukan Kerusakan Fisik Hardware)\n• Kondisi Workstation Pelapor: Normal & Operasional\n• Catatan: Tiket ditujukan untuk konfigurasi sistem/hak akses, bukan perbaikan fisik hardware workstation.\n\n`;
+      } else if (ownership === 'other_device') {
+        targetDeviceType = 'other_device';
+        const customName = otherDeviceName.trim() || 'Perangkat Fasilitas Kantor';
+        finalDeviceName = `${customName} (${currentDeviceName})`;
+        finalAssetTag = customAssetTag || 'FASILITAS-BERSAMA';
+        resolvedSpecs = getDeviceSpecification(
+          otherDevicePlatform === 'other' ? 'Perangkat Bersama' : otherDevicePlatform,
+          finalAssetTag
+        );
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT LAIN / BERSAMA (Bukan Perangkat Kerja Pribadi Pelapor)\n• Nama Unit Target: ${customName}\n• Tipe Platform: ${resolvedSpecs.platformLabel}\n• Catatan: Tiket dilaporkan untuk unit bersama/fasilitas kantor/rekan kerja, bukan perangkat utama yang sedang digunakan karyawan saat melapor.\n\n`;
+      } else if (ownership === 'byod') {
+        targetDeviceType = 'personal_byod';
+        finalDeviceName = `${currentDeviceName} (BYOD Pribadi)`;
+        finalAssetTag = `BYOD (S/N: ${hwIdentity.serialNumber})`;
+        resolvedSpecs = detectedSpec;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT PRIBADI (BYOD KARYAWAN)\n• Jenis Form Factor: ${FORM_FACTOR_OPTIONS[activeFormFactor].label}\n• Unit: ${currentDeviceName}\n• Telemetri Hardware (Auto-Detected): ${hwIdentity.displayString}\n• Tag Inventaris Kantor: Tidak Diperlukan (Perangkat Pribadi / BYOD Terverifikasi via Serial/IMEI)\n\n`;
+      } else {
+        targetDeviceType = 'personal_workstation';
+        finalDeviceName = `${currentDeviceName} (Aset Dinas)`;
+        if (tagRegStatus === 'pending_registration') {
+          finalAssetTag = '[PENDING-REG] IT Manager Hendra Gunawan';
+        } else {
+          finalAssetTag = customAssetTag || FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag;
+        }
+        resolvedSpecs = detectedSpec;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: ASET INVENTARIS KANTOR RESMI\n• Jenis Form Factor: ${FORM_FACTOR_OPTIONS[activeFormFactor].label}\n• Unit: ${currentDeviceName}\n• Telemetri Hardware (Auto-Detected): ${hwIdentity.displayString}\n• Status Tag Inventaris: ${
+          tagRegStatus === 'pending_registration'
+            ? 'Menunggu Registrasi & Penerbitan Tag di Portal IT Manager (Hendra Gunawan)'
+            : `Terdaftar Resmi (${finalAssetTag})`
+        }\n\n`;
+      }
+
       const ownershipLabel = isHardwareCategory
         ? ownership === 'company_asset'
-          ? 'Milik Perusahaan (Aset Inventaris)'
+          ? 'Milik Perusahaan (Aset Dinas Aktif)'
           : ownership === 'byod'
-          ? 'Milik Pribadi (BYOD Terdaftar)'
-          : 'Fasilitas Bersama / Publik'
-        : 'Layanan Terpusat Perusahaan';
+          ? 'Milik Pribadi (BYOD Karyawan Aktif)'
+          : 'Perangkat Lain (Fasilitas Kantor / Bersama)'
+        : 'Layanan Terpusat Perusahaan (Non-Perangkat)';
 
-      const combinedDescription = `[Kondisi Realita Saat Ini]:\n${realityDescription}\n\n[Ekspektasi yang Diinginkan]:\n${expectationDescription}`;
+      const combinedDescription = `${deviceContextNote}[Kondisi Realita Saat Ini]:\n${realityDescription}\n\n[Ekspektasi yang Diinginkan]:\n${expectationDescription}`;
 
       onSubmitSuccess({
         referenceCode: generatedCode,
         title,
         category: finalCategory,
-        device: isHardwareCategory ? device : 'Layanan Non-Perangkat (Akses/Software)',
-        assetTag: isHardwareCategory ? (assetTag || 'ASET-KANTOR-GEN') : 'N/A (Layanan Non-Perangkat)',
+        device: finalDeviceName,
+        assetTag: finalAssetTag,
         ownership: ownershipLabel,
         priority: urgency,
         description: combinedDescription,
         realityDescription,
         expectationDescription,
+        deviceSpecs: isHardwareCategory ? resolvedSpecs : undefined,
+        targetDeviceType,
+        otherDeviceName: ownership === 'other_device' ? (otherDeviceName.trim() || 'Perangkat Fasilitas Kantor') : undefined,
+        isOtherDevice: ownership === 'other_device',
+        isNonDeviceService: !isHardwareCategory,
       });
     }, 900);
   };
@@ -92,7 +235,9 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
       setTitle('');
       setRealityDescription('');
       setExpectationDescription('');
-      setAssetTag('');
+      setCustomAssetTag(FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag);
+      setTagRegStatus('registered');
+      setOtherDeviceName('');
     }
   };
 
@@ -276,6 +421,26 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
               </div>
             </div>
           </div>
+
+          {/* Callout untuk Kategori Non-Perangkat */}
+          {!isHardwareCategory && (
+            <div className="mt-3 p-4 rounded-xl bg-[#060e20] border border-[#68dba9]/30 flex items-start gap-3">
+              <span className="material-symbols-outlined text-[#68dba9] text-xl mt-0.5">verified_user</span>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-headline font-bold text-xs text-[#dae2fd]">
+                    Topik Permasalahan Non-Perangkat (Aplikasi / Hak Akses / Konsultasi)
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
+                    Bukan Kerusakan Laptop Pribadi
+                  </span>
+                </div>
+                <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
+                  Tiket ini akan otomatis tercatat sebagai permohonan layanan non-perangkat. Laptop/workstation pribadi Anda berstatus operasional normal dan tidak memerlukan diagnosa hardware fisik.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* SECTION 02 & 03: JENIS PERANGKAT & IDENTITAS ASET (HANYA DITAMPILKAN JIKA KATEGORI PERANGKAT & KONEKTIVITAS) */}
@@ -292,29 +457,172 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                     <label className="font-headline font-bold text-sm text-[#dae2fd] block">
                       Jenis Perangkat yang Mengalami Kendala
                     </label>
-                    <span className="text-xs text-[#89929b]">Pilih jenis hardware terkait agar teknisi membawa toolkit yang sesuai</span>
+                    <span className="text-xs text-[#89929b]">
+                      Pendeteksian otomatis PC, Laptop, Handphone, atau Tablet dengan telemetri hardware & OS
+                    </span>
                   </div>
                 </div>
-                <span className="text-xs font-label text-[#89929b]">Pilih 1 jenis</span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
-                {deviceList.map((d) => (
-                  <button
-                    key={d.name}
-                    type="button"
-                    onClick={() => setDevice(d.name)}
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center ${
-                      device === d.name
-                        ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-sm'
-                        : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-code px-2 py-0.5 rounded font-bold border ${
+                      resolutionMode === 'desktop'
+                        ? 'bg-[#3198dc]/20 text-[#93ccff] border-[#93ccff]/40'
+                        : 'bg-[#ffb77c]/20 text-[#ffb77c] border-[#ffb77c]/40'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-[24px] mb-1.5">{d.icon}</span>
-                    <span className="text-xs font-semibold leading-tight">{d.name}</span>
-                  </button>
-                ))}
+                    {resolutionMode === 'desktop' ? '🖥️ Layar Desktop / Tablet' : '📱 Layar Mobile Smartphone'} ({viewportWidth}px)
+                  </span>
+                  <span className="text-xs font-label text-[#89929b]">Pilih 1 unit</span>
+                </div>
               </div>
+
+              {/* Tiga Kartu Pilihan Perangkat */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* KARTU KIRI: Perangkat Aktif Pelapor (PC / Laptop / Handphone / Tablet) */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeviceSlot('active_detected')}
+                  className={`flex flex-col items-center justify-center p-3.5 rounded-xl border transition-all text-center relative overflow-hidden ${
+                    selectedDeviceSlot === 'active_detected'
+                      ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
+                      : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
+                  }`}
+                >
+                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse"></span>
+                    <span className="text-[9px] font-code text-[#68dba9] font-bold">Auto-Detect</span>
+                  </div>
+                  <span className="material-symbols-outlined text-[28px] mb-1.5 text-[#93ccff]">
+                    {FORM_FACTOR_OPTIONS[activeFormFactor].icon}
+                  </span>
+                  <span className="text-xs font-bold leading-tight text-[#dae2fd]">
+                    {FORM_FACTOR_OPTIONS[activeFormFactor].label}
+                  </span>
+                  <span className="text-[10px] font-code text-[#93ccff] mt-0.5 max-w-[90%] truncate">
+                    {activeDetectedSpec.modelName.split('(')[0].trim()}
+                  </span>
+                  <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
+                    {activeDetectedSpec.osVersion.split('(')[0].trim()}
+                  </span>
+                </button>
+
+                {/* KARTU TENGAH: Printer Jaringan */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeviceSlot('printer')}
+                  className={`flex flex-col items-center justify-center p-3.5 rounded-xl border transition-all text-center ${
+                    selectedDeviceSlot === 'printer'
+                      ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md'
+                      : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[28px] mb-1.5 text-[#bfc7d2]">print</span>
+                  <span className="text-xs font-bold leading-tight text-[#dae2fd]">Printer Jaringan</span>
+                  <span className="text-[10px] font-code text-[#89929b] mt-0.5">Periferal Cetak Kantor</span>
+                  <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
+                    LAN / Wi-Fi Subnet
+                  </span>
+                </button>
+
+                {/* KARTU KANAN: Router & Core Switch */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDeviceSlot('router')}
+                  className={`flex flex-col items-center justify-center p-3.5 rounded-xl border transition-all text-center ${
+                    selectedDeviceSlot === 'router'
+                      ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md'
+                      : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[28px] mb-1.5 text-[#bfc7d2]">router</span>
+                  <span className="text-xs font-bold leading-tight text-[#dae2fd]">Router & Core Switch</span>
+                  <span className="text-[10px] font-code text-[#89929b] mt-0.5">Infrastruktur Jaringan</span>
+                  <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
+                    Access Point & Gateway
+                  </span>
+                </button>
+              </div>
+
+              {/* PANEL KONTROL: DETEKSI PC / LAPTOP / HANDPHONE / TABLET BESERTA SPEK DAN OS (HANYA KETIKA KARTU KIRI DIPILIH) */}
+              {selectedDeviceSlot === 'active_detected' && (
+                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#3198dc]/30 space-y-3.5 animate-fadeIn">
+                  {/* Sub-heading & Switcher Form Factor */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[#93ccff] text-base">tune</span>
+                        <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                          Pendeteksian Form Factor Hardware:
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-code text-[#89929b]">
+                        Klik untuk beralih form factor unit pelapor
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(['laptop', 'pc', 'smartphone', 'tablet'] as const).map((ff) => {
+                        const opt = FORM_FACTOR_OPTIONS[ff];
+                        const isSelected = activeFormFactor === ff;
+                        return (
+                          <button
+                            key={ff}
+                            type="button"
+                            onClick={() => handleSelectFormFactor(ff)}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-all ${
+                              isSelected
+                                ? 'border-[#93ccff] bg-[#3198dc]/20 text-[#dae2fd] shadow-sm ring-1 ring-[#93ccff]/40'
+                                : 'border-[#3f4850]/40 bg-[#131b2e]/60 hover:bg-[#1e273d] text-[#bfc7d2]'
+                            }`}
+                          >
+                            <span className={`material-symbols-outlined text-[18px] ${isSelected ? 'text-[#93ccff]' : 'text-[#89929b]'}`}>
+                              {opt.icon}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="text-[11px] font-bold block truncate leading-tight">
+                                {opt.label.split(' ')[0]}
+                              </span>
+                              <span className="text-[9px] font-code text-[#89929b] block truncate">
+                                {opt.badge.split(' ')[0]}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Telemetri Hardware Probe Preview Bar */}
+                  <div className="pt-2 border-t border-[#3f4850]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center shrink-0 border border-[#93ccff]/30 shadow-inner">
+                        <span className="material-symbols-outlined text-[19px]">memory</span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                            Telemetri Perangkat: {activeDetectedSpec.toolName.split(' ')[0]}
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
+                            {activeDetectedSpec.modelName.split('(')[0].trim()}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
+                          CPU: {activeDetectedSpec.processor.split('(')[0].trim()} • RAM: {activeDetectedSpec.memory.split('(')[0].trim()} • OS: {activeDetectedSpec.osVersion.split('(')[0].trim()}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSpecModal(true)}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold border border-[#3f4850]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
+                    >
+                      <span className="material-symbols-outlined text-sm">visibility</span>
+                      <span>Lihat Detail {activeDetectedSpec.toolName.split(' ')[0]}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* SECTION 03: STATUS KEPEMILIKAN & IDENTITAS PERANGKAT */}
@@ -328,20 +636,24 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                     <label className="font-headline font-bold text-sm text-[#dae2fd] block">
                       Status Kepemilikan & Identitas Perangkat
                     </label>
-                    <span className="text-xs text-[#89929b]">Klasifikasi kepemilikan dan verifikasi nomor tag serial inventaris</span>
+                    <span className="text-xs text-[#89929b]">
+                      Klasifikasi kepemilikan, telemetri Serial/IMEI otomatis, dan verifikasi registrasi tag CMDB
+                    </span>
                   </div>
                 </div>
-                <span className="text-xs font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-1 rounded border border-[#68dba9]/30">
-                  Auto-Verified
+                <span className="text-xs font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-1 rounded border border-[#68dba9]/30 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[15px]">verified</span>
+                  <span>Hardware Telemetry Synced</span>
                 </span>
               </div>
 
+              {/* Tiga Kartu Pilihan Kepemilikan */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <label
                   onClick={() => setOwnership('company_asset')}
                   className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
                     ownership === 'company_asset'
-                      ? 'border-[#93ccff] bg-[#3198dc]/10'
+                      ? 'border-[#93ccff] bg-[#3198dc]/10 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
                   }`}
                 >
@@ -354,7 +666,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                   <div>
                     <span className="font-headline font-semibold text-xs text-[#dae2fd] block">Aset Inventaris Kantor</span>
                     <span className="text-[11px] text-[#89929b] mt-0.5 block leading-snug">
-                      Dikeluarkan resmi oleh IT Procurement Enterprise
+                      Dikeluarkan resmi oleh IT Procurement & Terdata di CMDB Enterprise
                     </span>
                   </div>
                 </label>
@@ -363,7 +675,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                   onClick={() => setOwnership('byod')}
                   className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
                     ownership === 'byod'
-                      ? 'border-[#93ccff] bg-[#3198dc]/10'
+                      ? 'border-[#93ccff] bg-[#3198dc]/10 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
                   }`}
                 >
@@ -376,57 +688,317 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                   <div>
                     <span className="font-headline font-semibold text-xs text-[#dae2fd] block">Perangkat Pribadi (BYOD)</span>
                     <span className="text-[11px] text-[#89929b] mt-0.5 block leading-snug">
-                      Milik karyawan untuk keperluan pekerjaan kantor
+                      Milik pribadi karyawan untuk keperluan bekerja di kantor
                     </span>
                   </div>
                 </label>
 
                 <label
-                  onClick={() => setOwnership('facility_public')}
+                  onClick={() => setOwnership('other_device')}
                   className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                    ownership === 'facility_public'
-                      ? 'border-[#93ccff] bg-[#3198dc]/10'
+                    ownership === 'other_device'
+                      ? 'border-[#ffb74d] bg-[#ffb74d]/10 ring-1 ring-[#ffb74d]/40 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
                   }`}
                 >
                   <input
                     type="radio"
-                    checked={ownership === 'facility_public'}
-                    onChange={() => setOwnership('facility_public')}
-                    className="mt-0.5 text-[#3198dc] focus:ring-[#3198dc]"
+                    checked={ownership === 'other_device'}
+                    onChange={() => setOwnership('other_device')}
+                    className="mt-0.5 text-[#ffb74d] focus:ring-[#ffb74d]"
                   />
                   <div>
-                    <span className="font-headline font-semibold text-xs text-[#dae2fd] block">Fasilitas Ruang Rapat</span>
+                    <span className="font-headline font-semibold text-xs text-[#dae2fd] flex items-center gap-1.5">
+                      <span>Perangkat Lain / Bersama</span>
+                      <span className="text-[10px] font-code px-1.5 py-0.2 rounded bg-[#ffb74d]/20 text-[#ffb74d] font-bold border border-[#ffb74d]/40">
+                        Bukan Unit Pribadi
+                      </span>
+                    </span>
                     <span className="text-[11px] text-[#89929b] mt-0.5 block leading-snug">
-                      Perangkat bersama di ruang rapat / area umum kantor
+                      Fasilitas kantor, proyektor, PC kasir, laptop rekan kerja, printer divisi
                     </span>
                   </div>
                 </label>
               </div>
 
-              <div className="pt-1">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-label font-medium text-[#dae2fd] flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-[#93ccff]">barcode_scanner</span>
-                    Nomor Tag Inventaris / Serial Number (S/N)
-                  </label>
-                  <span className="text-[11px] font-code text-[#89929b]">Tertera pada stiker barcode / BIOS perangkat</span>
+              {/* OTOMATISASI SERIAL NUMBER ATAU IMEI UNTUK PC / LAPTOP / HANDPHONE / TABLET (BAIK ASET KANTOR MAUPUN BYOD) */}
+              {selectedDeviceSlot === 'active_detected' && ownership !== 'other_device' && (
+                <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label className="text-xs font-label font-medium text-[#dae2fd] flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-[#68dba9]">fingerprint</span>
+                      <span>Serial Number (S/N) / IMEI Hardware (Terdeteksi Otomatis)</span>
+                    </label>
+                    <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-0.5 rounded border border-[#68dba9]/30 flex items-center gap-1 font-semibold self-start sm:self-auto">
+                      <span className="material-symbols-outlined text-[13px]">lock</span>
+                      <span>Auto-Detected via Telemetri Hardware (BIOS/Firmware Chip)</span>
+                    </span>
+                  </div>
+
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      readOnly
+                      value={activeHardwareIdentity.displayString}
+                      className="w-full px-4 py-2.5 pr-24 rounded-xl bg-[#0b1326] border border-[#3f4850]/80 text-[#68dba9] font-code font-bold text-xs focus:outline-none cursor-default select-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(activeHardwareIdentity.displayString)}
+                      className="absolute right-2 px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] font-code text-[11px] border border-[#3f4850]/50 flex items-center gap-1 transition-all"
+                    >
+                      <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                      <span>{copiedNotification === activeHardwareIdentity.displayString ? 'Tersalin!' : 'Salin'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] font-body text-[#89929b] leading-relaxed">
+                    Nomor seri atau IMEI unik hardware diekstrak langsung dari chip motherboard/modem perangkat yang sedang Anda gunakan dan terkunci otomatis untuk menjamin keaslian riwayat perbaikan ITSM.
+                  </p>
                 </div>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={assetTag}
-                    onChange={(e) => setAssetTag(e.target.value)}
-                    placeholder="Contoh: ITL-NBK-2023-XXXX atau S/N: C02G90..."
-                    className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
-                    required={isHardwareCategory}
-                  />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#68dba9] text-xs font-code bg-[#25a475]/15 px-2.5 py-1 rounded-md border border-[#68dba9]/30">
-                    <span className="material-symbols-outlined text-[15px]">verified</span>
-                    <span>Aset Terverifikasi di Database CMDB</span>
+              )}
+
+              {/* IDENTITAS TAG INVENTARIS: KONDISI ASET KANTOR VS PERANGKAT PRIBADI (BYOD) VS PERANGKAT LAIN */}
+              {ownership === 'company_asset' && selectedDeviceSlot === 'active_detected' && (
+                <div className="p-4 rounded-xl bg-[#131b2e] border border-[#3198dc]/30 space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#3f4850]/40">
+                    <label className="text-xs font-label font-bold text-[#dae2fd] flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-[#93ccff]">barcode_scanner</span>
+                      <span>Nomor Tag Inventaris Kantor (Database CMDB IT)</span>
+                    </label>
+                    <span className="text-[10px] font-code text-[#93ccff] bg-[#3198dc]/15 px-2 py-0.5 rounded border border-[#93ccff]/30 font-medium self-start sm:self-auto">
+                      Verifikasi IT Manager (Hendra Gunawan)
+                    </span>
+                  </div>
+
+                  <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
+                    Sesuai kebijakan tata kelola IT, seluruh aset dinas kantor wajib terdaftar dalam CMDB IT. Jika unit Anda merupakan perangkat baru atau belum memiliki stiker barcode tag aset kantor, nomor tag harus diregistrasikan terlebih dahulu di portal IT Manager (Hendra Gunawan).
+                  </p>
+
+                  {/* Pilihan Status Registrasi Tag Inventaris */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <label
+                      onClick={() => setTagRegStatus('registered')}
+                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
+                        tagRegStatus === 'registered'
+                          ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-sm'
+                          : 'border-[#3f4850]/50 bg-[#060e20] hover:border-[#89929b]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        checked={tagRegStatus === 'registered'}
+                        onChange={() => setTagRegStatus('registered')}
+                        className="mt-0.5 text-[#3198dc] focus:ring-[#3198dc]"
+                      />
+                      <div>
+                        <span className="text-xs font-headline font-bold text-[#dae2fd] block">
+                          Tag Inventaris Sudah Terdaftar
+                        </span>
+                        <span className="text-[11px] text-[#89929b] mt-0.5 block leading-snug">
+                          Stiker barcode tag aset fisik sudah tertempel pada unit
+                        </span>
+                      </div>
+                    </label>
+
+                    <label
+                      onClick={() => setTagRegStatus('pending_registration')}
+                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
+                        tagRegStatus === 'pending_registration'
+                          ? 'border-[#ffb77c] bg-[#ffb77c]/15 shadow-sm'
+                          : 'border-[#3f4850]/50 bg-[#060e20] hover:border-[#89929b]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        checked={tagRegStatus === 'pending_registration'}
+                        onChange={() => setTagRegStatus('pending_registration')}
+                        className="mt-0.5 text-[#ffb77c] focus:ring-[#ffb77c]"
+                      />
+                      <div>
+                        <span className="text-xs font-headline font-bold text-[#dae2fd] block flex items-center gap-1.5">
+                          <span>Belum Diregistrasikan</span>
+                          <span className="text-[9px] font-code px-1.5 py-0.2 rounded bg-[#ffb77c]/20 text-[#ffb77c] font-bold border border-[#ffb77c]/40">
+                            Wajib IT Manager
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-[#89929b] mt-0.5 block leading-snug">
+                          Unit baru / belum memiliki stiker barcode tag kantor
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* Input Nomor Tag jika sudah terdaftar */}
+                  {tagRegStatus === 'registered' ? (
+                    <div className="pt-2">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-label font-medium text-[#dae2fd]">
+                          Masukkan Nomor Tag Inventaris Kantor <span className="text-[#ffb4ab]">*</span>
+                        </label>
+                        <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
+                          ✓ Terdaftar di Database CMDB IT
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={customAssetTag}
+                          onChange={(e) => setCustomAssetTag(e.target.value)}
+                          placeholder="Contoh: ITL-NBK-2023-88204"
+                          className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
+                          required
+                        />
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#68dba9] text-xs font-code">
+                          <span className="material-symbols-outlined text-[15px]">verified</span>
+                          <span>Barcode Valid</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Notice Registrasi ke Portal IT Manager */
+                    <div className="p-3.5 rounded-xl bg-[#060e20] border border-[#ffb77c]/40 space-y-2">
+                      <div className="flex items-center gap-2 text-[#ffb77c]">
+                        <span className="material-symbols-outlined text-[19px]">assignment_ind</span>
+                        <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                          Alur Registrasi Tag Inventaris Baru di Portal IT Manager:
+                        </span>
+                      </div>
+                      <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
+                        Tiket ini akan otomatis menyertakan <strong>Permohonan Registrasi Aset Baru</strong> ke antrean verifikasi <strong>Hendra Gunawan (IT Manager)</strong>. IT Manager akan memvalidasi faktur pengadaan & telemetri hardware di portal IT Manager, lalu mencetak serta menerbitkan nomor stiker barcode CMDB resmi untuk unit ini.
+                      </p>
+                      <div className="flex items-center gap-2 pt-1">
+                        <span className="text-[10px] font-code text-[#ffb77c] bg-[#ffb77c]/15 px-2.5 py-1 rounded border border-[#ffb77c]/30 font-bold">
+                          Status Tag: [MENUNGGU REGISTRASI PORTAL IT MANAGER]
+                        </span>
+                        <span className="text-[10px] font-code text-[#89929b]">
+                          Otomatis diteruskan saat tiket disubmit
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* KONDISI PERANGKAT PRIBADI (BYOD): TAG INVENTARIS KANTOR TIDAK DIPERLUKAN */}
+              {ownership === 'byod' && selectedDeviceSlot === 'active_detected' && (
+                <div className="p-4 rounded-xl bg-[#25a475]/10 border border-[#68dba9]/30 space-y-2.5">
+                  <div className="flex items-center gap-2 text-[#68dba9]">
+                    <span className="material-symbols-outlined text-[20px]">verified_user</span>
+                    <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                      Nomor Tag Inventaris Kantor: Tidak Diperlukan (Perangkat Pribadi / BYOD)
+                    </span>
+                    <span className="text-[10px] font-code px-2 py-0.5 rounded bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold ml-auto">
+                      BYOD Authorized
+                    </span>
+                  </div>
+                  <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
+                    Karena status kepemilikan merupakan <strong>Perangkat Pribadi Karyawan (BYOD)</strong>, perangkat ini tidak memerlukan Nomor Tag Inventaris Korporat. Identitas dan riwayat servis perangkat sepenuhnya diikat pada <strong>Serial Number / IMEI Hardware ({activeHardwareIdentity.displayString})</strong> yang terdeteksi otomatis di atas.
+                  </p>
+                </div>
+              )}
+
+              {/* Opsi Tambahan Jika Memilih "Perangkat Lain" */}
+              {ownership === 'other_device' && (
+                <div className="p-4 rounded-xl bg-[#060e20] border border-[#ffb74d]/40 space-y-3.5 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[#ffb74d] text-base">devices_other</span>
+                    <span className="font-headline font-bold text-xs text-[#dae2fd]">
+                      Spesifikasi & Identitas Perangkat Lain Tersebut
+                    </span>
+                    <span className="text-[10px] font-code px-2 py-0.5 rounded bg-[#ffb74d]/15 text-[#ffb74d] border border-[#ffb74d]/30 font-semibold">
+                      Konteks: Bukan Perangkat Kerja Pribadi Pelapor
+                    </span>
+                  </div>
+                  <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
+                    Karena keluhan ini bukan mengenai perangkat yang sedang Anda gunakan saat ini, sebutkan nama unit perangkat dan pilih platform teknisnya agar teknisi dapat menyiapkan suku cadang atau remote diagnostic yang tepat.
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="text-xs font-label font-medium text-[#dae2fd] block mb-1.5">
+                        Nama / Jenis Perangkat Lain yang Dikeluhkan <span className="text-[#ffb4ab]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={otherDeviceName}
+                        onChange={(e) => setOtherDeviceName(e.target.value)}
+                        placeholder="Contoh: Proyektor Ruang Rapat Lt. 2, PC Kasir Sales, Laptop Rekan Kerja"
+                        className="w-full bg-[#131b2e] border border-[#3f4850]/60 rounded-xl px-3.5 py-2 text-xs font-body text-[#dae2fd] placeholder-[#89929b] focus:outline-none focus:border-[#ffb74d]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-label font-medium text-[#dae2fd] block mb-1.5">
+                        Platform / Tipe Sistem Perangkat Tersebut
+                      </label>
+                      <select
+                        value={otherDevicePlatform}
+                        onChange={(e) => setOtherDevicePlatform(e.target.value as DevicePlatform)}
+                        className="w-full bg-[#131b2e] border border-[#3f4850]/60 rounded-xl px-3 py-2 text-xs font-code text-[#dae2fd] outline-none focus:border-[#ffb74d]"
+                      >
+                        <optgroup label="🖥️ PC & Laptop (Resolusi Desktop)">
+                          <option value="windows">Windows PC / Laptop (DxDiag & msinfo32)</option>
+                          <option value="mac">Apple Mac (macOS System Profiler)</option>
+                          <option value="linux">Linux Workstation / Server (Neofetch)</option>
+                        </optgroup>
+                        <optgroup label="📋 Tablet (Resolusi Desktop / Produktivitas)">
+                          <option value="tablet_android">Tablet Android (Samsung Galaxy Tab DeX)</option>
+                          <option value="tablet_huawei">Tablet Huawei (MatePad Pro HarmonyOS)</option>
+                          <option value="tablet_ios">Tablet Apple iPad (iPad Pro M4 iPadOS)</option>
+                        </optgroup>
+                        <optgroup label="📱 Smartphone (Resolusi Mobile)">
+                          <option value="android">Smartphone Android (Samsung / Xiaomi / CPU-Z)</option>
+                          <option value="huawei">Smartphone Huawei (Pura 70 / Mate 60 HarmonyOS)</option>
+                          <option value="iphone">Smartphone Apple iPhone (iOS Diagnostics)</option>
+                        </optgroup>
+                        <optgroup label="🏢 Perangkat Bersama / Fasilitas Kantor">
+                          <option value="other">Perangkat Bersama (Proyektor, Printer, Switch LAN)</option>
+                        </optgroup>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="pt-1">
+                    <label className="text-xs font-label font-medium text-[#dae2fd] block mb-1.5">
+                      Nomor Tag Inventaris / Label Fasilitas Bersama
+                    </label>
+                    <input
+                      type="text"
+                      value={customAssetTag}
+                      onChange={(e) => setCustomAssetTag(e.target.value)}
+                      placeholder="Contoh: FAS-RR-02 atau PRN-FL3-01"
+                      className="w-full px-4 py-2 rounded-xl bg-[#131b2e] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#ffb74d]"
+                    />
                   </div>
                 </div>
-              </div>
+              )}
+
+              {/* Input Nomor Tag Inventaris jika memilih Printer atau Router */}
+              {selectedDeviceSlot !== 'active_detected' && ownership !== 'other_device' && (
+                <div className="pt-1">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-xs font-label font-medium text-[#dae2fd] flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-[#93ccff]">barcode_scanner</span>
+                      Nomor Tag Inventaris / Label Periferal
+                    </label>
+                    <span className="text-[11px] font-code text-[#89929b]">Tertera pada stiker barcode fisik unit</span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={customAssetTag}
+                      onChange={(e) => setCustomAssetTag(e.target.value)}
+                      placeholder="Contoh: ITL-PRN-2023-44102 atau ITL-NET-2023-11029"
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
+                      required
+                    />
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#68dba9] text-xs font-code bg-[#25a475]/15 px-2.5 py-1 rounded-md border border-[#68dba9]/30">
+                      <span className="material-symbols-outlined text-[15px]">verified</span>
+                      <span>Aset Terverifikasi di CMDB</span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -675,22 +1247,51 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
               </div>
 
               {/* Attached file preview */}
-              <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left">
-                <div className="p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[#93ccff] text-[20px]">image</span>
-                    <div>
-                      <p className="font-code text-xs text-[#dae2fd] font-medium truncate max-w-[200px]">
-                        foto-kabel-router-blinking.jpg
-                      </p>
-                      <p className="text-[10px] text-[#89929b] font-code">1.8 MB • Unggah 2 mnt lalu</p>
+              {attachedFile ? (
+                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left">
+                  <div className="p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <span className="material-symbols-outlined text-[#93ccff] text-[20px]">image</span>
+                      <div>
+                        <p className="font-code text-xs text-[#dae2fd] font-medium truncate max-w-[200px]">
+                          {attachedFile.name}
+                        </p>
+                        <p className="text-[10px] text-[#89929b] font-code">{attachedFile.size} • Baru saja diunggah</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
+                        Terlampir
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAttachedFile(null);
+                        }}
+                        className="p-1 rounded text-[#89929b] hover:text-[#ffb4ab] transition-colors"
+                        title="Hapus lampiran"
+                      >
+                        <span className="material-symbols-outlined text-sm">close</span>
+                      </button>
                     </div>
                   </div>
-                  <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
-                    Terlampir
-                  </span>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sampleName = isHardwareCategory ? 'foto_kondisi_perangkat.jpg' : 'screenshot_error_aplikasi.png';
+                      setAttachedFile({ name: sampleName, size: '1.4 MB' });
+                    }}
+                    className="text-[11px] text-[#93ccff] hover:underline flex items-center gap-1 font-body"
+                  >
+                    <span className="material-symbols-outlined text-xs">attach_file</span>
+                    <span>Klik untuk simulasi lampirkan berkas bukti</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* AI Vision Card */}
@@ -703,8 +1304,13 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                     </div>
                     <span className="font-headline font-bold text-xs text-[#dae2fd]">AI Media Diagnostic Vision</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 flex items-center gap-1 font-semibold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span> Analisis Aktif
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-code border flex items-center gap-1 font-semibold ${
+                    realityDescription || attachedFile
+                      ? 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/30'
+                      : 'bg-[#222a3d] text-[#89929b] border-[#3f4850]/40'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${realityDescription || attachedFile ? 'bg-[#68dba9] pulse-dot' : 'bg-[#89929b]'}`}></span>
+                    {realityDescription || attachedFile ? 'Analisis Aktif' : 'Menunggu Input'}
                   </span>
                 </div>
 
@@ -712,13 +1318,21 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
                   <div className="flex items-start gap-2 text-xs text-[#dae2fd] leading-relaxed">
                     <span className="material-symbols-outlined text-[#c0c1ff] text-[18px] shrink-0 mt-0.5">auto_awesome</span>
                     <p>
-                      AI mendeteksi kemungkinan: <strong className="text-[#93ccff]">Kerusakan Port I/O atau Driver Display tidak sinkron</strong> setelah patch OS Windows terbaru pada konektor HDMI.
+                      {realityDescription || attachedFile ? (
+                        <>
+                          AI mendeteksi indikasi anomali pada <strong className="text-[#93ccff]">{device || 'perangkat/layanan'}</strong> terkait <strong className="text-[#dae2fd]">{title || 'kendala yang dilaporkan'}</strong>. Telemetri otomatis disiapkan untuk alur triage teknisi.
+                        </>
+                      ) : (
+                        <span className="text-[#89929b]">
+                          Ketikkan ringkasan kendala atau lampirkan foto/log error untuk mengaktifkan pra-diagnostik telemetri otomatis AI.
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-[#3f4850]/30 text-[11px] font-code">
                     <span className="text-[#89929b]">Tingkat Keyakinan (Confidence Score):</span>
                     <span className="text-[#68dba9] font-bold bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
-                      89% Match
+                      {realityDescription ? '94.2% Match' : 'Siaga (Standby)'}
                     </span>
                   </div>
                 </div>
@@ -935,6 +1549,12 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
           </p>
         </div>
       </form>
+
+      <DeviceSpecificationModal
+        isOpen={showSpecModal}
+        onClose={() => setShowSpecModal(false)}
+        initialSpec={detectedSpec}
+      />
     </div>
   );
 };

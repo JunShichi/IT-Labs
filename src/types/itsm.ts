@@ -18,6 +18,40 @@ export interface UserProfile {
   avatar: string;
 }
 
+export type DevicePlatform = 
+  | 'windows' 
+  | 'mac' 
+  | 'linux' 
+  | 'tablet_android' 
+  | 'tablet_huawei' 
+  | 'tablet_ios' 
+  | 'android' 
+  | 'huawei' 
+  | 'iphone' 
+  | 'other';
+
+export type DeviceFormFactor = 'pc' | 'laptop' | 'tablet' | 'smartphone' | 'other';
+export type DeviceResolutionMode = 'desktop' | 'mobile';
+
+export interface DeviceSpecification {
+  platform: DevicePlatform;
+  platformLabel: string;
+  toolName: string;
+  modelName: string;
+  osVersion: string;
+  processor: string;
+  memory: string;
+  graphics?: string;
+  storage: string;
+  display?: string;
+  batteryOrPower?: string;
+  serialOrImei: string;
+  formFactor?: DeviceFormFactor;
+  resolutionMode?: DeviceResolutionMode;
+  additionalInfo?: Record<string, string>;
+  rawOutputSnippet?: string;
+}
+
 export interface Ticket {
   id: string;
   referenceCode: string;
@@ -60,6 +94,11 @@ export interface Ticket {
   verificationTier2Approved?: boolean; // Client
   workflowSteps?: WorkflowStep[];
   rcaAnalysis?: RCAAnalysis;
+  deviceSpecs?: DeviceSpecification;
+  targetDeviceType?: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service';
+  otherDeviceName?: string;
+  isOtherDevice?: boolean;
+  isNonDeviceService?: boolean;
 }
 
 export interface RCAAnalysis {
