@@ -14,6 +14,61 @@ export interface EmployeeRecord {
 
 const INITIAL_EMPLOYEES: EmployeeRecord[] = [
   {
+    nik: 'HC-00105',
+    name: 'Ibu Ratna Paramitha',
+    email: 'ratna.paramitha@kantor.co.id',
+    division: 'Human Capital & General Affairs',
+    role: 'Head of Human Capital & General Affairs',
+    googleStatus: '2FA_ENFORCED',
+    deviceAssetTag: 'LENOVO-X1C-G11',
+    avatar: 'RP',
+    joinDate: '15 Feb 2020',
+  },
+  {
+    nik: 'GA-55409',
+    name: 'Dewi Lestari',
+    email: 'dewi.lestari@kantor.co.id',
+    division: 'Human Capital & General Affairs',
+    role: 'Staf General Affairs & Asset Management',
+    googleStatus: '2FA_ENFORCED',
+    deviceAssetTag: 'ITL-NBK-2023-88204',
+    avatar: 'DL',
+    joinDate: '20 Nov 2022',
+  },
+  {
+    nik: 'GA-33105',
+    name: 'Budi Santoso',
+    email: 'budi.santoso@kantor.co.id',
+    division: 'Human Capital & General Affairs',
+    role: 'Staf General Affairs & Logistik Fasilitas',
+    googleStatus: 'ACTIVE',
+    deviceAssetTag: 'DELL-LAT-5420-104',
+    avatar: 'BS',
+    joinDate: '15 Jul 2023',
+  },
+  {
+    nik: 'EMP-77102',
+    name: 'Siti Nurhaliza',
+    email: 'siti.nurhaliza@kantor.co.id',
+    division: 'Human Capital & HR',
+    role: 'HR People & Talent Specialist',
+    googleStatus: 'ACTIVE',
+    deviceAssetTag: 'LNV-T14-2023-088',
+    avatar: 'SN',
+    joinDate: '01 Mar 2022',
+  },
+  {
+    nik: 'GA-22108',
+    name: 'Ahmad Fauzi',
+    email: 'ahmad.fauzi@kantor.co.id',
+    division: 'Human Capital & General Affairs',
+    role: 'Staf Pengadaan & Inventaris GA',
+    googleStatus: 'ACTIVE',
+    deviceAssetTag: 'HP-PB-440-209',
+    avatar: 'AF',
+    joinDate: '04 Mei 2024',
+  },
+  {
     nik: 'EMP-88204',
     name: 'Rian Anggoro',
     email: 'rian.anggoro@kantor.co.id',
@@ -23,50 +78,6 @@ const INITIAL_EMPLOYEES: EmployeeRecord[] = [
     deviceAssetTag: 'ROG-G16-2024-001',
     avatar: 'RA',
     joinDate: '12 Jan 2023',
-  },
-  {
-    nik: 'EMP-77102',
-    name: 'Siti Nurhaliza',
-    email: 'siti.nurhaliza@kantor.co.id',
-    division: 'Human Capital & HR',
-    role: 'HR Generalist',
-    googleStatus: 'ACTIVE',
-    deviceAssetTag: 'LNV-T14-2023-088',
-    avatar: 'SN',
-    joinDate: '01 Mar 2022',
-  },
-  {
-    nik: 'EMP-99301',
-    name: 'Budi Santoso',
-    email: 'budi.santoso@kantor.co.id',
-    division: 'Supply Chain & Logistik',
-    role: 'Karyawan (End-User)',
-    googleStatus: 'ACTIVE',
-    deviceAssetTag: 'DELL-LAT-5420-104',
-    avatar: 'BS',
-    joinDate: '15 Jul 2023',
-  },
-  {
-    nik: 'EMP-66405',
-    name: 'Dewi Lestari',
-    email: 'dewi.lestari@kantor.co.id',
-    division: 'Marketing & Brand',
-    role: 'Admin Divisi (Finance)',
-    googleStatus: '2FA_ENFORCED',
-    deviceAssetTag: 'MAC-AIR-M2-042',
-    avatar: 'DL',
-    joinDate: '20 Nov 2022',
-  },
-  {
-    nik: 'EMP-55209',
-    name: 'Ahmad Fauzi',
-    email: 'ahmad.fauzi@kantor.co.id',
-    division: 'General Affairs & GA',
-    role: 'Karyawan (End-User)',
-    googleStatus: 'ACTIVE',
-    deviceAssetTag: 'HP-PB-440-209',
-    avatar: 'AF',
-    joinDate: '04 Mei 2024',
   },
   {
     nik: 'TECH-99104',
@@ -127,18 +138,24 @@ const INITIAL_EMPLOYEES: EmployeeRecord[] = [
 
 const ROLE_OPTIONS = [
   'Karyawan (End-User)',
+  'Head of Human Capital & General Affairs',
+  'Staf General Affairs & Asset Management',
+  'Staf General Affairs & Logistik Fasilitas',
+  'Staf Pengadaan & Inventaris GA',
+  'HR People & Talent Specialist',
+  'HR Generalist',
   'Staf IT - Teknisi L1 (Helpdesk)',
   'Staf IT - Teknisi L2 (Hardware & Network)',
   'IT Operations Manager',
   'Admin Divisi (Finance)',
-  'HR Generalist',
 ];
 
-const STORAGE_KEY = 'bantu_teman_employee_database_v1';
+const STORAGE_KEY = 'bantu_teman_employee_database_v2';
 
 export const EmployeeDatabaseView: React.FC = () => {
   const [employees, setEmployees] = useState<EmployeeRecord[]>(() => {
     try {
+      try { localStorage.removeItem('bantu_teman_employee_database_v1'); } catch (e) {}
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -667,7 +684,7 @@ export const EmployeeDatabaseView: React.FC = () => {
                 </div>
               ) : (
                 <p className="text-[#bfc7d2] leading-relaxed">
-                  Fitur ini akan mengimpor seluruh akun karyawan yang terdaftar di Google Admin Console ke dalam database ITSM Klinik IT. NIK dan departemen akan disinkronkan otomatis sesuai atribut profil Google Workspace.
+                  Fitur ini akan mengimpor seluruh akun karyawan yang terdaftar di Google Admin Console ke dalam database ITSM IT Labs. NIK dan departemen akan disinkronkan otomatis sesuai atribut profil Google Workspace.
                 </p>
               )}
 

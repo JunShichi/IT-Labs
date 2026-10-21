@@ -225,9 +225,13 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
               <span className="font-label text-xs text-[#89929b] block mb-1">Workflow Steps</span>
               <div className="flex items-baseline space-x-1 font-code">
                 <span className="font-headline text-lg font-bold text-[#93ccff]">
-                  {Math.max(1, (ticket.workflowSteps || getTicketWorkflow(ticket)).length - 1)}/{(ticket.workflowSteps || getTicketWorkflow(ticket)).length}
+                  {(ticket.workflowSteps || getTicketWorkflow(ticket)).filter(s => s.status === 'COMPLETED' || s.status === 'BYPASSED').length}/{(ticket.workflowSteps || getTicketWorkflow(ticket)).length}
                 </span>
-                <span className="text-xs text-[#bfc7d2]">+ 1 Bypass</span>
+                {(ticket.workflowSteps || getTicketWorkflow(ticket)).some(s => s.status === 'BYPASSED') && (
+                  <span className="text-xs text-[#ffb77c]">
+                    + {(ticket.workflowSteps || getTicketWorkflow(ticket)).filter(s => s.status === 'BYPASSED').length} Bypass
+                  </span>
+                )}
               </div>
               <span className="text-[11px] text-[#93ccff] font-code block mt-1">Valid Justified</span>
             </div>
@@ -239,40 +243,40 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
               Log Langkah Penanganan AI & Manual
             </span>
             <div className="space-y-1.5 font-body text-xs">
-              {(ticket.workflowSteps || getTicketWorkflow(ticket)).map((st, sIdx, allSt) => {
-                const isLast = sIdx === allSt.length - 1;
-                if (!isLast) {
+              {(ticket.workflowSteps || getTicketWorkflow(ticket)).map((st) => {
+                const isBypassed = st.status === 'BYPASSED';
+                if (isBypassed) {
                   return (
-                    <div key={st.stepNumber} className="flex items-start justify-between bg-[#131b2e] p-2.5 rounded-lg border border-[#3f4850]/30">
+                    <div key={st.stepNumber} className="flex items-start justify-between bg-[#222a3d] p-2.5 rounded-lg border border-[#ffb77c]/40">
                       <div className="flex items-start space-x-2">
-                        <span className="material-symbols-outlined text-[#68dba9] text-base mt-0.5">check_circle</span>
+                        <span className="material-symbols-outlined text-[#ffb77c] text-base mt-0.5">alt_route</span>
                         <div>
-                          <span className="font-semibold text-[#dae2fd]">Langkah {st.stepNumber}: {st.title}</span>
-                          <p className="text-[11px] text-[#89929b] font-code">{st.logSnippet || st.description}</p>
+                          <div className="flex items-center space-x-2">
+                            <span className="font-semibold text-[#dae2fd]">Langkah {st.stepNumber}: {st.title}</span>
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#ffb77c]/20 text-[#ffb77c] font-semibold border border-[#ffb77c]/30">
+                              BYPASS DISETUJUI
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#bfc7d2]">
+                            {st.logSnippet || 'Langkah dilewati melalui Justification Prompt setelah konfirmasi verbal stabilitas sistem dari pelapor.'}
+                          </p>
                         </div>
                       </div>
-                      <span className="font-code text-[11px] text-[#68dba9]">{st.timestamp || 'Verified'}</span>
+                      <span className="font-code text-[11px] text-[#ffb77c]">Bypass Valid</span>
                     </div>
                   );
                 }
 
                 return (
-                  <div key={st.stepNumber} className="flex items-start justify-between bg-[#222a3d] p-2.5 rounded-lg border border-[#93ccff]/40">
+                  <div key={st.stepNumber} className="flex items-start justify-between bg-[#131b2e] p-2.5 rounded-lg border border-[#3f4850]/30">
                     <div className="flex items-start space-x-2">
-                      <span className="material-symbols-outlined text-[#93ccff] text-base mt-0.5">alt_route</span>
+                      <span className="material-symbols-outlined text-[#68dba9] text-base mt-0.5">check_circle</span>
                       <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="font-semibold text-[#dae2fd]">Langkah {st.stepNumber}: {st.title}</span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] font-semibold">
-                            BYPASS DISETUJUI
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#bfc7d2]">
-                          Langkah dilewati melalui Justification Prompt setelah konfirmasi verbal stabilitas sistem dari pelapor.
-                        </p>
+                        <span className="font-semibold text-[#dae2fd]">Langkah {st.stepNumber}: {st.title}</span>
+                        <p className="text-[11px] text-[#89929b] font-code">{st.logSnippet || st.description}</p>
                       </div>
                     </div>
-                    <span className="font-code text-[11px] text-[#93ccff]">Terverifikasi</span>
+                    <span className="font-code text-[11px] text-[#68dba9]">{st.timestamp || 'Verified'}</span>
                   </div>
                 );
               })}
@@ -293,16 +297,20 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
 
             <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40 space-y-2">
               <p className="text-xs leading-relaxed text-[#dae2fd] font-body italic">
-                "Klien telah mengonfirmasi langsung via panggilan ekstensi internal bahwa aplikasi SAP Finance sudah dapat diakses dengan lancar pasca sinkronisasi CA-bundle gateway PaloAlto."
+                {ticket.category.toLowerCase().includes('hardware') || ticket.title.toLowerCase().includes('thermal')
+                  ? '"Pembersihan debu blower kipas dan aplikasi thermal paste Arctic MX-6 telah tuntas. Uji beban AIDA64 15 menit PASS dengan temperatur stabil 62.4°C."'
+                  : `"Klien telah mengonfirmasi bahwa kendala pada ${ticket.device} telah teratasi pasca tindakan teknisi ${ticket.technicianName}."`}
               </p>
               <div className="pt-2 border-t border-[#3f4850]/30 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-code text-[#bfc7d2]">
                 <div>
                   <span className="text-[#89929b] block text-[10px]">ID Tiket & Eksekusi:</span>
-                  <span>INC-2025-0842 • Task #4 Skipped</span>
+                  <span>{ticket.referenceCode} • SOP All Steps Verified</span>
                 </div>
                 <div>
                   <span className="text-[#89929b] block text-[10px]">Otorisasi Manajerial:</span>
-                  <span className="text-[#68dba9]">Approved by Hendra G. (16:25 WIB)</span>
+                  <span className={ticket.verificationTier1Approved ? 'text-[#68dba9]' : 'text-[#a882ff]'}>
+                    {ticket.verificationTier1Approved ? 'Approved by Hendra G. (IT Manager)' : 'Menunggu Review IT Manager'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -310,17 +318,17 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-lg bg-[#222a3d] border border-[#3f4850]/30 flex items-center justify-between">
                 <div>
-                  <div className="font-semibold text-[#dae2fd]">Rian Anggoro</div>
-                  <div className="text-[10px] text-[#89929b] font-code">Tech L2 (ID: TECH-772)</div>
+                  <div className="font-semibold text-[#dae2fd]">{ticket.technicianName}</div>
+                  <div className="text-[10px] text-[#89929b] font-code">{ticket.technicianRole}</div>
                 </div>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-code bg-[#25a475]/20 text-[#68dba9]">Verified</span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#222a3d] border border-[#3f4850]/30 flex items-center justify-between">
                 <div>
-                  <div className="font-semibold text-[#dae2fd]">Voice PBX Ext #304</div>
-                  <div className="text-[10px] text-[#89929b] font-code">Rec: #PBX-9982-REC.flac</div>
+                  <div className="font-semibold text-[#dae2fd]">{ticket.submitterName}</div>
+                  <div className="text-[10px] text-[#89929b] font-code">{ticket.submitterDivision}</div>
                 </div>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-code bg-[#3198dc]/20 text-[#93ccff]">Logged</span>
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-code bg-[#3198dc]/20 text-[#93ccff]">Pelapor</span>
               </div>
             </div>
           </div>
@@ -415,7 +423,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
               <div className="p-2 rounded bg-[#131b2e] border border-[#3f4850]/30 font-body text-[#bfc7d2] flex items-start space-x-2">
                 <span className="material-symbols-outlined text-xs text-[#89929b] mt-0.5">chat_bubble_outline</span>
                 <p>
-                  <strong className="text-[#dae2fd]">Rian Anggoro → Siti Rahma:</strong> "Sertifikat root telah diperbarui dan tunnel VPN aktif. Mohon uji coba akses modul SAP Finance Anda pada portal klien."
+                  <strong className="text-[#dae2fd]">{ticket.technicianName} → {ticket.submitterName}:</strong> "Penanganan unit {ticket.device} telah tuntas dan SOP disetujui IT Manager. Mohon tinjau hasil pengerjaan pada portal klien."
                 </p>
               </div>
             </div>
@@ -447,7 +455,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                 <div className="flex items-start justify-between">
                   <div className="flex items-center space-x-2">
                     <div className="w-6 h-6 rounded-full bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center font-bold text-xs">
-                      ✓
+                      {ticket.verificationTier1Approved ? '✓' : '1'}
                     </div>
                     <div>
                       <div className="font-headline font-bold text-xs text-[#dae2fd]">
@@ -456,12 +464,18 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                       <div className="text-[11px] text-[#89929b]">Bpk. Hendra Gunawan · IT Operations Manager</div>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] font-bold">
-                    Disetujui
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-code font-bold ${
+                    ticket.verificationTier1Approved
+                      ? 'bg-[#25a475]/20 text-[#68dba9]'
+                      : 'bg-[#a882ff]/20 text-[#c0a2ff]'
+                  }`}>
+                    {ticket.verificationTier1Approved ? 'Disetujui' : 'Menunggu Review'}
                   </span>
                 </div>
                 <div className="text-[11px] text-[#68dba9] font-code pl-8">
-                  Bypass skrip disetujui & konfigurasi gateway divalidasi pukul 16:25 WIB
+                  {ticket.verificationTier1Approved
+                    ? 'Kepatuhan SOP & kelengkapan telemetri disetujui IT Manager.'
+                    : 'Checklist to-do list & bukti telemetri siap ditinjau di Portal IT Manager.'}
                 </div>
               </div>
 
@@ -470,21 +484,23 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                 <div className="flex items-start justify-between">
                   <div className="flex items-center space-x-2">
                     <div className="w-6 h-6 rounded-full bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center font-bold text-xs">
-                      2
+                      {ticket.verificationTier2Approved ? '✓' : '2'}
                     </div>
                     <div>
                       <div className="font-headline font-bold text-xs text-[#dae2fd]">
                         Tahap 2: Verifikasi & Konfirmasi Klien
                       </div>
-                      <div className="text-[11px] text-[#89929b]">Siti Rahma, S.E. · Manajer Keuangan (FinOps)</div>
+                      <div className="text-[11px] text-[#89929b]">{ticket.submitterName} · {ticket.submitterDivision}</div>
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] font-semibold animate-pulse">
-                    Menunggu Klien
+                    {ticket.verificationTier2Approved ? 'Dikonfirmasi Klien' : 'Menunggu Klien'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#bfc7d2] pl-8 leading-relaxed">
-                  Tiket telah dialirkan ke portal klien setelah IT Manager memberikan persetujuan. Menunggu konfirmasi kelancaran akses SAP Finance.
+                  {ticket.verificationTier2Approved
+                    ? `Klien (${ticket.submitterName}) telah mengonfirmasi penyelesaian kendala dengan rating ${ticket.clientRating || 5}/5 bintang.`
+                    : `Tiket telah dialirkan ke portal klien. Menunggu konfirmasi kelancaran dan kestabilan perangkat oleh ${ticket.submitterName}.`}
                 </p>
               </div>
             </div>
@@ -499,7 +515,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                   <h4 className="font-headline font-bold text-xs text-[#dae2fd]">
                     Sinkronisasi Portal Klien (Tahap 2)
                   </h4>
-                  <p className="font-body text-[11px] text-[#89929b]">Simulasi tampilan langsung pada layar Siti Rahma</p>
+                  <p className="font-body text-[11px] text-[#89929b]">Simulasi tampilan langsung pada layar {ticket.submitterName}</p>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#222a3d] text-[#93ccff] border border-[#3f4850]/40 flex items-center gap-1 font-semibold">
@@ -588,74 +604,42 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
 
             {/* 2x2 Mini Grid */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div
-                onClick={() => alert('Pratinjau Terminal TLS Handshake 1.3 PASS')}
-                className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#68dba9] text-base">terminal</span>
-                  <span className="font-code text-[9px] text-[#89929b]">240 KB</span>
+              {(ticket.evidenceFiles && ticket.evidenceFiles.length > 0 ? ticket.evidenceFiles : [
+                { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
+                { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
+                { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
+                { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
+              ]).slice(0, 4).map((file, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => alert(`Pratinjau berkas bukti: ${file.name} (${file.size})`)}
+                  className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="material-symbols-outlined text-[#68dba9] text-base">
+                      {file.type === 'image' ? 'image' : file.type === 'log' ? 'terminal' : 'description'}
+                    </span>
+                    <span className="font-code text-[9px] text-[#89929b]">{file.size}</span>
+                  </div>
+                  <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#93ccff] truncate" title={file.name}>
+                    {file.name}
+                  </div>
+                  <span className="font-code text-[10px] text-[#68dba9] block">Terverifikasi SOP</span>
                 </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#93ccff] truncate">
-                  Terminal TLS Handshake 1.3 PASS
-                </div>
-                <span className="font-code text-[10px] text-[#68dba9] block">Screenshot Valid</span>
-              </div>
-
-              <div
-                onClick={() => alert('Pratinjau GlobalProtect VPN Adapter Config')}
-                className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#93ccff] text-base">vpn_lock</span>
-                  <span className="font-code text-[9px] text-[#89929b]">1.2 MB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#93ccff] truncate">
-                  GlobalProtect VPN Adapter Config
-                </div>
-                <span className="font-code text-[10px] text-[#93ccff] block">Telemetry Raw</span>
-              </div>
-
-              <div
-                onClick={() => alert('Pratinjau Diff Root CA-Bundle Installed')}
-                className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#c0c1ff] text-base">difference</span>
-                  <span className="font-code text-[9px] text-[#89929b]">88 KB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#93ccff] truncate">
-                  Diff Root CA-Bundle Installed
-                </div>
-                <span className="font-code text-[10px] text-[#c0c1ff] block">Config Patch</span>
-              </div>
-
-              <div
-                onClick={() => alert('Pratinjau SAP GUI Handshake 200 OK')}
-                className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#68dba9] text-base">task_alt</span>
-                  <span className="font-code text-[9px] text-[#89929b]">310 KB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#93ccff] truncate">
-                  SAP GUI Handshake 200 OK
-                </div>
-                <span className="font-code text-[10px] text-[#68dba9] block">App Audit Log</span>
-              </div>
+              ))}
             </div>
 
             <div className="pt-1 flex items-center justify-between text-[11px] font-code">
               <button
-                onClick={() => alert('Menampilkan seluruh 4 berkas artefak bukti.')}
+                onClick={() => alert(`Menampilkan seluruh ${ticket.evidenceFiles?.length || 5} berkas artefak bukti.`)}
                 className="text-[#93ccff] hover:underline flex items-center gap-1 font-semibold"
               >
                 <span className="material-symbols-outlined text-xs">open_in_full</span>
-                Lihat Semua (4 Berkas)
+                Lihat Semua ({ticket.evidenceFiles?.length || 5} Berkas)
               </button>
               <button
-                onClick={() => alert('Mengunduh bundle arsip bukti zip: INC-2025-0842-evidence.zip')}
-                className="text-[#bfc7d2] hover:text-white flex items-center gap-1"
+                onClick={() => alert(`Mengunduh bundle arsip bukti zip: ${ticket.referenceCode.replace('#', '')}-evidence.zip`)}
+                className="text-[#bfc7d2] hover:text-white flex items-center gap-1 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-xs">download</span>
                 Unduh Arsip .ZIP
@@ -723,7 +707,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
           <div>
             <div className="font-headline font-bold text-xs text-[#dae2fd]">Notifikasi Terkirim!</div>
             <div className="font-body text-[11px] text-[#bfc7d2]">
-              Ping WhatsApp internal & Email dialirkan ke Siti Rahma (Ext #304).
+              Ping WhatsApp internal & Email dialirkan ke {ticket.submitterName} ({ticket.submitterDivision}).
             </div>
           </div>
         </div>

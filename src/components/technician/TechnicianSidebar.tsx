@@ -162,7 +162,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="font-code text-[10px] px-1 py-0.2 rounded bg-[#222a3d] text-[#89929b]">5 Modul</span>
+              <span className="font-code text-[10px] px-1 py-0.2 rounded bg-[#222a3d] text-[#89929b]">6 Modul</span>
               <span
                 className={`material-symbols-outlined text-sm text-[#89929b] transition-transform duration-200 ${
                   toolsOpen ? 'rotate-180' : ''
@@ -238,6 +238,22 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
               >
                 <span className="material-symbols-outlined text-[16px]">history</span>
                 <span>Log Audit</span>
+              </button>
+
+              {/* Database Inventaris & CMDB Kantor */}
+              <button
+                onClick={() => onSelectMenu('office_inventory')}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
+                  currentMenu === 'office_inventory'
+                    ? 'bg-[#25a475]/20 text-[#68dba9] font-semibold'
+                    : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#131b2e]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px]">inventory_2</span>
+                <span className="flex-1">Inventaris & CMDB</span>
+                <span className="px-1 py-0.2 rounded text-[9px] font-code bg-[#25a475]/20 text-[#68dba9] font-bold">
+                  IT×GA
+                </span>
               </button>
 
 

@@ -10,15 +10,17 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
   const [password, setPassword] = useState('OpsShield#2025!');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [targetRole, setTargetRole] = useState<'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER'>('IT_MANAGER');
+  const [targetRole, setTargetRole] = useState<'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS'>('IT_MANAGER');
 
-  const generateProfile = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER', idText: string): UserProfile => {
+  const generateProfile = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS', idText: string): UserProfile => {
     const cleanId = idText.trim();
     const defaultEmail =
       role === 'EMPLOYEE'
-        ? 'karyawan.rian'
+        ? 'siti.nurhaliza'
         : role === 'IT_MANAGER'
         ? 'hendra.gunawan'
+        : role === 'GENERAL_AFFAIRS'
+        ? 'dewi.lestari'
         : 'technician.reza';
     const email = cleanId.includes('@') ? cleanId : `${cleanId || defaultEmail}@kantor.co.id`;
     
@@ -27,19 +29,33 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     let division = '';
     
     if (role === 'EMPLOYEE') {
-      if (cleanId === 'karyawan.rian' || cleanId.toLowerCase().includes('rian')) {
+      if (cleanId === 'siti.nurhaliza' || cleanId.toLowerCase().includes('siti')) {
+        name = 'Siti Nurhaliza';
+        nik = 'EMP-77102';
+        division = 'Human Capital & HR';
+      } else if (cleanId === 'karyawan.rian' || cleanId.toLowerCase().includes('rian')) {
         name = 'Rian Anggoro';
         nik = 'EMP-88204';
+        division = 'FinOps Department';
       } else {
         const base = cleanId.split('@')[0].replace(/[^a-zA-Z0-9.]/g, '');
-        name = base.split('.').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') || 'Rian Anggoro';
-        nik = 'EMP-88204';
+        name = base.split('.').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') || 'Siti Nurhaliza';
+        nik = 'EMP-77102';
+        division = 'Human Capital & HR';
       }
-      division = 'FinOps Department';
     } else if (role === 'IT_MANAGER') {
       name = 'Bpk. Hendra Gunawan';
       nik = 'ITM-00101';
       division = 'IT Operations Management';
+    } else if (role === 'GENERAL_AFFAIRS') {
+      if (cleanId.toLowerCase().includes('budi')) {
+        name = 'Budi Santoso';
+        nik = 'GA-33105';
+      } else {
+        name = 'Dewi Lestari';
+        nik = 'GA-55409';
+      }
+      division = 'General Affairs & Asset Management';
     } else {
       if (cleanId === 'technician.reza' || cleanId.toLowerCase().includes('reza')) {
         name = 'Reza Pratama';
@@ -55,12 +71,14 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     const initials =
       role === 'IT_MANAGER'
         ? 'HG'
+        : role === 'GENERAL_AFFAIRS'
+        ? name.split(' ').map((p) => p.charAt(0)).join('').slice(0, 2).toUpperCase() || 'DL'
         : name
             .split(' ')
             .map((p) => p.charAt(0))
             .join('')
             .slice(0, 2)
-            .toUpperCase() || (role === 'EMPLOYEE' ? 'RA' : 'RP');
+            .toUpperCase() || (role === 'EMPLOYEE' ? 'SN' : 'RP');
 
     return {
       name,
@@ -72,13 +90,15 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     };
   };
 
-  const handleExecuteLogin = (forcedRole?: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER') => {
+  const handleExecuteLogin = (forcedRole?: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS') => {
     setIsLoading(true);
     const chosenRole =
       forcedRole ||
-      (identity.toLowerCase().includes('hendra') || targetRole === 'IT_MANAGER'
+      (targetRole === 'GENERAL_AFFAIRS' || identity.toLowerCase().includes('ga') || identity.toLowerCase().includes('dewi') || identity.toLowerCase().includes('affairs')
+        ? 'GENERAL_AFFAIRS'
+        : identity.toLowerCase().includes('hendra') || targetRole === 'IT_MANAGER'
         ? 'IT_MANAGER'
-        : identity.toLowerCase().includes('karyawan') || targetRole === 'EMPLOYEE'
+        : identity.toLowerCase().includes('karyawan') || identity.toLowerCase().includes('siti') || targetRole === 'EMPLOYEE'
         ? 'EMPLOYEE'
         : 'TECHNICIAN');
     const profile = generateProfile(chosenRole, identity);
@@ -94,12 +114,14 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     handleExecuteLogin();
   };
 
-  const handleQuickRole = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER') => {
+  const handleQuickRole = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS') => {
     setTargetRole(role);
     if (role === 'EMPLOYEE') {
-      setIdentity('karyawan.rian');
+      setIdentity('siti.nurhaliza');
     } else if (role === 'IT_MANAGER') {
       setIdentity('hendra.gunawan');
+    } else if (role === 'GENERAL_AFFAIRS') {
+      setIdentity('dewi.lestari');
     } else {
       setIdentity('technician.reza');
     }
@@ -119,7 +141,7 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
             </div>
             <div className="flex items-center gap-2">
               <span className="font-headline font-bold text-sm tracking-tight text-[#dae2fd]">
-                Klinik IT / IT Labs
+                IT Labs
               </span>
               <span className="text-[#3f4850] text-[14px]">/</span>
               <span className="font-label text-xs text-[#bfc7d2] font-medium">Bantu Teman ITSM</span>
@@ -161,15 +183,15 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
               </span>
             </div>
             <h2 className="font-headline font-extrabold text-2xl md:text-3xl text-[#dae2fd] tracking-tight">
-              Masuk ke Klinik IT
+              Masuk ke IT Labs
             </h2>
             <p className="font-body text-xs text-[#bfc7d2]">
               Sistem Manajemen Layanan IT Korporat & Triage Presisi
             </p>
           </div>
 
-          {/* Quick Role Gateway Toggle Buttons (3 Portals) */}
-          <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#060e20] rounded-xl border border-[#3f4850]/60 text-xs font-label">
+          {/* Quick Role Gateway Toggle Buttons (4 Portals: IT Manager, General Affairs, Teknisi, Karyawan) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-[#060e20] rounded-xl border border-[#3f4850]/60 text-xs font-label">
             <button
               type="button"
               onClick={() => handleQuickRole('IT_MANAGER')}
@@ -181,6 +203,18 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
             >
               <span className="material-symbols-outlined text-[15px]">verified_user</span>
               <span className="truncate">IT Manager</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickRole('GENERAL_AFFAIRS')}
+              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all font-semibold ${
+                targetRole === 'GENERAL_AFFAIRS'
+                  ? 'bg-[#e0b757] text-[#3e2c00] shadow-sm'
+                  : 'text-[#bfc7d2] hover:text-[#dae2fd]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">domain</span>
+              <span className="truncate">GA / HC</span>
             </button>
             <button
               type="button"
@@ -371,7 +405,7 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
       <footer className="w-full bg-[#060e20] border-t border-[#3f4850]/40 py-3.5 px-4 sm:px-8 text-[#89929b] text-[11px] font-body">
         <div className="max-w-[1720px] mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="text-[#dae2fd] font-semibold">Klinik IT / IT Labs</span>
+            <span className="text-[#dae2fd] font-semibold">IT Labs</span>
             <span>oleh Bantu Teman ITSM Platform © 2025. Seluruh Hak Cipta Dilindungi.</span>
             <span className="px-2 py-0.5 rounded bg-[#131b2e] text-[#89929b] text-[10px] font-code">
               Prod v2.4-b429

@@ -31,21 +31,22 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
 
   const isEmployee = currentRole === 'EMPLOYEE';
   const isManager = currentRole === 'IT_MANAGER';
+  const isGA = currentRole === 'GENERAL_AFFAIRS';
   const userName =
     userProfile?.name ||
-    (isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
+    (isGA ? 'Dewi Lestari' : isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
   const userEmail =
     userProfile?.email ||
-    (isManager ? 'hendra.gunawan@kantor.co.id' : isEmployee ? 'karyawan.rian@kantor.co.id' : 'technician.reza@kantor.co.id');
+    (isGA ? 'dewi.lestari@kantor.co.id' : isManager ? 'hendra.gunawan@kantor.co.id' : isEmployee ? 'karyawan.rian@kantor.co.id' : 'technician.reza@kantor.co.id');
   const userNik =
     userProfile?.nik ||
-    (isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
+    (isGA ? 'GA-55409' : isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
   const userDivision =
     userProfile?.division ||
-    (isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
+    (isGA ? 'Human Capital & General Affairs' : isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
   const userAvatar =
     userProfile?.avatar ||
-    (isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
+    (isGA ? 'DL' : isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
 
   return (
     <div
@@ -91,7 +92,9 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
               <div className="relative shrink-0">
                 <div
                   className={`w-12 h-12 rounded-xl flex items-center justify-center font-headline font-bold text-base shadow-inner border ${
-                    isManager
+                    isGA
+                      ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/50'
+                      : isManager
                       ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/50'
                       : isEmployee
                       ? 'bg-[#3198dc]/20 text-[#93ccff] border-[#93ccff]/40'
@@ -116,14 +119,18 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
                   </h4>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-code font-bold border ${
-                      isManager
+                      isGA
+                        ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/30'
+                        : isManager
                         ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/30'
                         : isEmployee
                         ? 'bg-[#3198dc]/20 text-[#93ccff] border-[#93ccff]/30'
                         : 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/30'
                     }`}
                   >
-                    {isManager
+                    {isGA
+                      ? 'Staf GA / HC'
+                      : isManager
                       ? 'IT Operations Manager'
                       : isEmployee
                       ? 'Portal Karyawan'

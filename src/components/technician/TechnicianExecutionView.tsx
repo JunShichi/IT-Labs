@@ -87,6 +87,23 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
 
   const currentRca = getTicketRCA(ticket);
 
+  // Active step navigation / focus
+  const [focusedStepNumber, setFocusedStepNumber] = useState<number | null>(null);
+
+  const isStepDone = (st: WorkflowStep) => st.status === 'COMPLETED' || st.status === 'BYPASSED';
+  const completedStepsCount = steps.filter((s) => s.status === 'COMPLETED').length;
+  const bypassedStepsCount = steps.filter((s) => s.status === 'BYPASSED').length;
+  const totalDoneCount = completedStepsCount + bypassedStepsCount;
+
+  // First pending step is naturally the active step unless technician specifically focuses another pending step
+  const activeStepIndex = steps.findIndex((s) => s.status === 'PENDING');
+  const currentActiveStepNumber =
+    focusedStepNumber && steps.find((s) => s.stepNumber === focusedStepNumber && s.status === 'PENDING')
+      ? focusedStepNumber
+      : activeStepIndex !== -1
+      ? steps[activeStepIndex].stepNumber
+      : null;
+
   // Filter all IN_PROGRESS tickets
   const inProgressTickets = availableTickets.filter((t) => t.status === 'IN_PROGRESS');
   const displayTickets = inProgressTickets.some((t) => t.id === ticket.id)
@@ -96,6 +113,74 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   const handleRunActiveTest = () => {
     setStepTestRan(true);
     alert(`Menjalankan synthetic test diagnostic probe ke ${ticket.assetTag || 'target host'}... Hasil: Eksekusi Berhasil (Latency 12ms, 0 Errors).`);
+  };
+
+  const handleCompleteActiveStep = (stepNumber: number) => {
+    const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const nextSteps = steps.map((s) =>
+      s.stepNumber === stepNumber
+        ? {
+            ...s,
+            status: 'COMPLETED' as const,
+            timestamp: s.timestamp || timeStr,
+            logSnippet: s.logSnippet || `Pemeriksaan diagnostik Langkah 0${stepNumber} terverifikasi normal (Zero Defects).`,
+          }
+        : s
+    );
+    setSteps(nextSteps);
+    setStepTestRan(false);
+    setFocusedStepNumber(null);
+
+    if (onStepJustification) {
+      onStepJustification(
+        ticket.id,
+        stepNumber,
+        'Pengujian telemetri diagnostik berhasil dieksekusi dan terverifikasi tanpa anomali.'
+      );
+    }
+  };
+
+  const handleBypassStep = (stepNumber: number) => {
+    const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const nextSteps = steps.map((s) =>
+      s.stepNumber === stepNumber
+        ? {
+            ...s,
+            status: 'BYPASSED' as const,
+            timestamp: s.timestamp || timeStr,
+            logSnippet: s.logSnippet || `[BYPASS OVERRIDE] Langkah dilewati atas konfirmasi stabilitas operasional.`,
+          }
+        : s
+    );
+    setSteps(nextSteps);
+    setStepTestRan(false);
+    setFocusedStepNumber(null);
+
+    if (onStepJustification) {
+      onStepJustification(
+        ticket.id,
+        stepNumber,
+        '[BYPASS OVERRIDE] Langkah dilewati dengan konfirmasi stabilitas operasional.'
+      );
+    }
+  };
+
+  const handleReopenStep = (stepNumber: number) => {
+    const nextSteps = steps.map((s) =>
+      s.stepNumber === stepNumber
+        ? {
+            ...s,
+            status: 'PENDING' as const,
+          }
+        : s
+    );
+    setSteps(nextSteps);
+    setFocusedStepNumber(stepNumber);
+    setStepTestRan(false);
+
+    if (onStepJustification) {
+      onStepJustification(ticket.id, stepNumber, 'Langkah dibuka kembali untuk pengujian ulang oleh teknisi.');
+    }
   };
 
   const handleFinalSubmit = () => {
@@ -135,12 +220,18 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
       alert('Mohon tulis justifikasi teknis sebelum menyimpan.');
       return;
     }
+    const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+    const nextSteps = steps.map((s) =>
+      s.stepNumber === stepNumber
+        ? { ...s, justification: text, status: 'COMPLETED' as const, timestamp: s.timestamp || timeStr }
+        : s
+    );
+    setSteps(nextSteps);
+    setStepTestRan(false);
+    setFocusedStepNumber(null);
     if (onStepJustification) {
       onStepJustification(ticket.id, stepNumber, text);
     }
-    setSteps(
-      steps.map((s) => (s.stepNumber === stepNumber ? { ...s, justification: text, status: 'COMPLETED' } : s))
-    );
     setOpenJustifyStep(null);
   };
 
@@ -348,9 +439,10 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
       )}
 
       {/* Ticket Hero & SLA Countdown Banner */}
-      <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
-          <div className="space-y-3 max-w-3xl">
+      <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-2xl p-5 md:p-6 shadow-md space-y-4">
+        {/* Top Header Row: Badges & Title on Left, SLA Countdown on Right */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#3f4850]/40">
+          <div className="space-y-2 flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-code text-xs font-bold text-[#93ccff] bg-[#222a3d] px-2.5 py-0.5 rounded border border-[#3f4850]/50">
                 {ticket.referenceCode}
@@ -363,124 +455,150 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                 {ticket.category}
               </span>
             </div>
-            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+            <h3 className="font-headline font-bold text-xl text-[#dae2fd] leading-tight">
               Pengerjaan Tiket: {ticket.title}
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
-              {/* Card 1: Pelapor */}
-              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-[#222a3d] flex items-center justify-center text-[#93ccff] font-bold text-xs shrink-0">
-                  {ticket.submitterName.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[#89929b] text-[10px] block">Pelapor</span>
-                  <span className="font-semibold text-[#dae2fd] truncate block">{ticket.submitterName} ({ticket.submitterDivision})</span>
-                </div>
-              </div>
-
-              {/* Card 2: PIC Saat Ini & Tombol Takeover */}
-              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#ffb77c]/40 flex items-center justify-between gap-2 shadow-sm">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-[#ffb77c]/20 text-[#ffb77c] flex items-center justify-center font-bold text-xs shrink-0 border border-[#ffb77c]/40">
-                    {ticket.technicianAvatar || 'RP'}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1">
-                      <span className="text-[#89929b] text-[10px] block">PIC Staf IT</span>
-                      <span className="px-1 py-0.2 rounded text-[8px] font-bold bg-[#ffb77c]/20 text-[#ffb77c]">
-                        Aktif
-                      </span>
-                    </div>
-                    <span className="font-semibold text-[#dae2fd] truncate block">
-                      {ticket.technicianName}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const firstAvailable = IT_STAFF_MEMBERS.find(
-                      (s) => !s.isManager && s.name !== ticket.technicianName
-                    );
-                    setSelectedTakeoverStaff(firstAvailable || null);
-                    setShowTakeoverModal(true);
-                  }}
-                  className="px-2 py-1 rounded bg-[#ffb77c]/20 hover:bg-[#ffb77c]/30 text-[#ffb77c] border border-[#ffb77c]/40 text-[10px] font-headline font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95"
-                  title="Alihkan tugas atau Takeover Pekerjaan ke sesama staf IT"
-                >
-                  <span className="material-symbols-outlined text-[13px]">swap_horiz</span>
-                  <span>Takeover</span>
-                </button>
-              </div>
-              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="material-symbols-outlined text-[#93ccff] text-base">
-                    {ticket.targetDeviceType === 'other_device' ? 'devices_other' : ticket.targetDeviceType === 'non_device_service' ? 'cloud_done' : 'computer'}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[#89929b] text-[10px] block">
-                        {ticket.targetDeviceType === 'other_device' ? 'Unit Target (Perangkat Lain)' : ticket.targetDeviceType === 'non_device_service' ? 'Layanan Sistem' : 'Endpoint Workstation'}
-                      </span>
-                      {ticket.targetDeviceType === 'other_device' && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40">
-                          Bukan Pribadi
-                        </span>
-                      )}
-                      {ticket.targetDeviceType === 'personal_byod' && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#d0bcff]/20 text-[#d0bcff] border border-[#d0bcff]/40">
-                          BYOD Pribadi
-                        </span>
-                      )}
-                      {ticket.targetDeviceType === 'personal_workstation' && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#82d3ff]/20 text-[#82d3ff] border border-[#82d3ff]/40">
-                          Aset Kantor
-                        </span>
-                      )}
-                      {ticket.targetDeviceType === 'non_device_service' && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#4edea3]/20 text-[#4edea3] border border-[#4edea3]/40">
-                          Non-Device
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-code text-[#dae2fd] truncate block">
-                      {ticket.otherDeviceName ? ticket.otherDeviceName : ticket.device} • {ticket.assetTag}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSpecsModal(true)}
-                  className="px-2 py-1 rounded bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/25 border border-[#93ccff]/30 text-[10px] font-code font-semibold flex items-center gap-1 shrink-0"
-                  title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
-                >
-                  <span className="material-symbols-outlined text-[13px]">memory</span>
-                  Specs
-                </button>
-              </div>
-              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#c0c1ff] text-base">lan</span>
-                <div>
-                  <span className="text-[#89929b] text-[10px] block">Workbench Lab</span>
-                  <span className="font-code text-[#dae2fd] truncate block">{ticket.benchStation || 'Lab NOC Lt. 1'}</span>
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* SLA Countdown Badge */}
-          <div className="bg-[#060e20] border border-[#ffb4ab]/30 rounded-xl p-4 min-w-[210px] text-right shrink-0">
-            <div className="flex items-center justify-between text-[#ffb4ab] text-xs font-code mb-1">
-              <span className="flex items-center gap-1 font-bold">
-                <span className="material-symbols-outlined text-sm animate-spin">timer</span>
-                SLA BREACHING SOON
+          <div className="bg-[#060e20] border border-[#ffb4ab]/30 rounded-xl px-4 py-3 shrink-0 flex items-center gap-3.5 shadow-sm">
+            <div className="w-10 h-10 rounded-lg bg-[#93000a]/20 border border-[#ffb4ab]/30 flex items-center justify-center text-[#ffb4ab] shrink-0">
+              <span className="material-symbols-outlined text-xl animate-spin">timer</span>
+            </div>
+            <div className="text-right">
+              <div className="flex items-center justify-end gap-2 text-xs font-code mb-0.5">
+                <span className="font-bold text-[#ffb4ab] whitespace-nowrap">SLA BREACHING SOON</span>
+                <span className="text-[#3f4850]">•</span>
+                <span className="text-[#89929b] text-[11px] whitespace-nowrap">Target: {ticket.slaTargetFormatted}</span>
+              </div>
+              <div className="font-code text-2xl font-extrabold text-[#ffb4ab] tracking-wider font-mono leading-none py-0.5">
+                00:32:15
+              </div>
+              <div className="text-[10px] text-[#89929b]">Sisa Waktu Penanganan L2</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Width Meta Cards Grid (4 Columns) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-1 text-xs">
+          {/* Card 1: Pelapor */}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff] font-bold text-xs shrink-0">
+              {ticket.submitterName.split(' ').map(n => n[0]).join('').slice(0, 2)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[#89929b] text-[10px] font-code block">Pelapor</span>
+              <span className="font-semibold text-[#dae2fd] text-xs truncate block" title={ticket.submitterName}>
+                {ticket.submitterName}
               </span>
-              <span className="text-[#89929b]">Target: {ticket.slaTargetFormatted}</span>
+              <span className="text-[11px] text-[#89929b] truncate block" title={ticket.submitterDivision}>
+                {ticket.submitterDivision}
+              </span>
             </div>
-            <div className="font-code text-2xl font-extrabold text-[#ffb4ab] tracking-wider font-mono">
-              00:32:15
+          </div>
+
+          {/* Card 2: PIC Saat Ini & Tombol Takeover */}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#ffb77c]/40 flex items-center justify-between gap-2.5 shadow-sm min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-full bg-[#ffb77c]/20 text-[#ffb77c] flex items-center justify-center font-bold text-xs shrink-0 border border-[#ffb77c]/40">
+                {ticket.technicianAvatar || 'RP'}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#89929b] text-[10px] font-code">PIC Staf IT</span>
+                  <span className="px-1.5 py-0.2 rounded text-[8px] font-bold bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/30">
+                    Aktif
+                  </span>
+                </div>
+                <span className="font-semibold text-[#dae2fd] text-xs truncate block mt-0.5" title={ticket.technicianName}>
+                  {ticket.technicianName}
+                </span>
+              </div>
             </div>
-            <div className="text-[11px] text-[#89929b] mt-0.5">Sisa Waktu Penanganan L2</div>
+            <button
+              type="button"
+              onClick={() => {
+                const firstAvailable = IT_STAFF_MEMBERS.find(
+                  (s) => !s.isManager && s.name !== ticket.technicianName
+                );
+                setSelectedTakeoverStaff(firstAvailable || null);
+                setShowTakeoverModal(true);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#ffb77c]/15 hover:bg-[#ffb77c]/25 text-[#ffb77c] border border-[#ffb77c]/40 text-[11px] font-headline font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+              title="Alihkan tugas atau Takeover Pekerjaan ke sesama staf IT"
+            >
+              <span className="material-symbols-outlined text-[14px]">swap_horiz</span>
+              <span>Takeover</span>
+            </button>
+          </div>
+
+          {/* Card 3: Endpoint Workstation & Specs */}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-lg bg-[#3198dc]/15 border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff] shrink-0">
+                <span className="material-symbols-outlined text-[18px]">
+                  {ticket.targetDeviceType === 'other_device' ? 'devices_other' : ticket.targetDeviceType === 'non_device_service' ? 'cloud_done' : 'computer'}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#89929b] text-[10px] font-code">
+                    {ticket.targetDeviceType === 'other_device' ? 'Unit Target' : ticket.targetDeviceType === 'non_device_service' ? 'Layanan' : 'Endpoint'}
+                  </span>
+                  {ticket.targetDeviceType === 'personal_workstation' && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#82d3ff]/20 text-[#82d3ff] border border-[#82d3ff]/40">
+                      Aset Kantor
+                    </span>
+                  )}
+                  {ticket.targetDeviceType === 'personal_byod' && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#d0bcff]/20 text-[#d0bcff] border border-[#d0bcff]/40">
+                      BYOD
+                    </span>
+                  )}
+                  {ticket.targetDeviceType === 'other_device' && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40">
+                      Bukan Pribadi
+                    </span>
+                  )}
+                  {ticket.targetDeviceType === 'non_device_service' && (
+                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#4edea3]/20 text-[#4edea3] border border-[#4edea3]/40">
+                      Non-Device
+                    </span>
+                  )}
+                </div>
+                <span className="font-code text-[#dae2fd] text-xs truncate block mt-0.5" title={`${ticket.otherDeviceName ? ticket.otherDeviceName : ticket.device} • ${ticket.assetTag}`}>
+                  {ticket.otherDeviceName ? ticket.otherDeviceName : ticket.device}
+                </span>
+                <span className="font-code text-[10px] text-[#89929b] truncate block">
+                  {ticket.assetTag}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSpecsModal(true)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/25 border border-[#93ccff]/30 text-[11px] font-code font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+              title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+            >
+              <span className="material-symbols-outlined text-[14px]">memory</span>
+              <span>Specs</span>
+            </button>
+          </div>
+
+          {/* Card 4: Workbench Lab */}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#a882ff]/15 border border-[#a882ff]/30 flex items-center justify-center text-[#c0c1ff] shrink-0">
+              <span className="material-symbols-outlined text-[18px]">lan</span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[#89929b] text-[10px] font-code block">Workbench Lab</span>
+              <span className="font-semibold text-[#dae2fd] text-xs truncate block mt-0.5">
+                {ticket.benchStation || 'Lab NOC Lt. 1'}
+              </span>
+              <span className="text-[10px] font-code text-[#68dba9] truncate block">
+                Hardware Bench Channel
+              </span>
+            </div>
           </div>
         </div>
 
@@ -541,10 +659,14 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         <div className="pt-2 border-t border-[#3f4850]/40">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-headline font-bold text-[#dae2fd]">
-              Progress Eksekusi Workflow Diagnostik: <strong className="text-[#68dba9]">{steps.filter(s => s.status === 'COMPLETED').length} dari {steps.length} Langkah Selesai</strong>
+              Progress Eksekusi Workflow Diagnostik:{' '}
+              <strong className="text-[#68dba9]">
+                {totalDoneCount} dari {steps.length} Langkah Selesai
+                {bypassedStepsCount > 0 ? ` (${bypassedStepsCount} Bypassed)` : ''}
+              </strong>
             </span>
             <span className="font-code text-[#89929b]">
-              Tersisa: {steps.filter(s => s.status !== 'COMPLETED').length} Langkah
+              Tersisa: {steps.length - totalDoneCount} Langkah
             </span>
           </div>
           <div className="w-full bg-[#060e20] h-2 rounded-full overflow-hidden flex gap-1 p-0.5 border border-[#3f4850]/40">
@@ -552,10 +674,19 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
               <div
                 key={pIdx}
                 className={`h-full rounded-sm flex-1 ${
-                  st.status === 'COMPLETED' ? 'bg-[#25a475]' : 'bg-[#3198dc]/30 relative overflow-hidden'
+                  st.status === 'COMPLETED'
+                    ? 'bg-[#25a475]'
+                    : st.status === 'BYPASSED'
+                    ? 'bg-[#ffb77c]'
+                    : st.stepNumber === currentActiveStepNumber
+                    ? 'bg-[#3198dc]/30 relative overflow-hidden'
+                    : 'bg-[#3f4850]/40'
                 }`}
+                title={`Langkah 0${st.stepNumber}: ${st.title} (${st.status})`}
               >
-                {st.status !== 'COMPLETED' && <div className="absolute inset-0 bg-[#3198dc] animate-pulse"></div>}
+                {st.stepNumber === currentActiveStepNumber && (
+                  <div className="absolute inset-0 bg-[#3198dc] animate-pulse"></div>
+                )}
               </div>
             ))}
           </div>
@@ -570,7 +701,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#93ccff] text-xl">checklist</span>
               <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
-                Rincian Checklist Workflow Eksekusi ({steps.length} Langkah)
+                Rincian Checklist Workflow Eksekusi ({totalDoneCount}/{steps.length} Selesai)
               </h3>
             </div>
             <div className="flex items-center gap-2.5">
@@ -589,21 +720,40 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           {/* Steps List */}
           <div className="space-y-3.5">
             {steps.map((st, idx) => {
-              const isLast = idx === steps.length - 1;
-              const isCompleted = !isLast;
+              const isCompleted = isStepDone(st);
+              const isActive = !isCompleted && st.stepNumber === currentActiveStepNumber;
+              const isQueued = !isCompleted && !isActive;
 
               if (isCompleted) {
                 return (
                   <div key={st.stepNumber} className="bg-[#131b2e] border border-[#3f4850]/50 rounded-xl p-4 space-y-2.5">
                     <div className="flex items-start justify-between">
                       <div className="flex items-start gap-3">
-                        <div className="w-6 h-6 rounded bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center shrink-0 border border-[#68dba9]/40 mt-0.5">
-                          <span className="material-symbols-outlined text-sm font-bold">check</span>
+                        <div
+                          className={`w-6 h-6 rounded flex items-center justify-center shrink-0 border mt-0.5 ${
+                            st.status === 'COMPLETED'
+                              ? 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/40'
+                              : 'bg-[#ffb77c]/20 text-[#ffb77c] border-[#ffb77c]/40'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-sm font-bold">
+                            {st.status === 'COMPLETED' ? 'check' : 'alt_route'}
+                          </span>
                         </div>
                         <div>
                           <div className="flex flex-wrap items-center gap-2 font-code text-xs">
-                            <span className="text-[#68dba9] font-bold">LANGKAH 0{st.stepNumber}</span>
-                            <span className="bg-[#25a475]/15 text-[#68dba9] px-1.5 py-0.2 rounded font-semibold">Selesai / Verified</span>
+                            <span className={st.status === 'COMPLETED' ? 'text-[#68dba9] font-bold' : 'text-[#ffb77c] font-bold'}>
+                              LANGKAH 0{st.stepNumber}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded font-semibold ${
+                                st.status === 'COMPLETED'
+                                  ? 'bg-[#25a475]/15 text-[#68dba9]'
+                                  : 'bg-[#ffb77c]/15 text-[#ffb77c]'
+                              }`}
+                            >
+                              {st.status === 'COMPLETED' ? 'Selesai / Verified' : 'Bypass Override'}
+                            </span>
                             {st.isManual && (
                               <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
                                 Manual Step IT
@@ -621,7 +771,18 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                           </p>
                         </div>
                       </div>
-                      <span className="font-code text-[11px] text-[#89929b]">{st.timestamp || '10:35 WIB'}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-code text-[11px] text-[#89929b]">{st.timestamp || 'Verified'}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleReopenStep(st.stepNumber)}
+                          title="Buka kembali langkah ini untuk dikerjakan ulang"
+                          className="text-[#89929b] hover:text-[#93ccff] text-[11px] font-code flex items-center gap-0.5 px-2 py-0.5 rounded bg-[#222a3d] border border-[#3f4850]/40 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-xs">refresh</span>
+                          <span>Uji Ulang</span>
+                        </button>
+                      </div>
                     </div>
 
                     {st.justification && (
@@ -632,9 +793,11 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                     )}
 
                     {st.logSnippet && (
-                      <div className="ml-9 bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 font-code text-[11px] text-[#68dba9] flex items-center justify-between">
-                        <span>✓ {st.logSnippet}</span>
-                        <span className="text-[#89929b]">{st.targetHost || 'Verified'}</span>
+                      <div className="ml-9 bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 font-code text-[11px] text-[#68dba9] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <span className="min-w-0 break-words flex-1">✓ {st.logSnippet}</span>
+                        <span className="text-[#89929b] shrink-0 text-[10px] sm:text-[11px] bg-[#131b2e] px-2 py-0.5 rounded border border-[#3f4850]/30 whitespace-nowrap">
+                          {st.targetHost || 'Verified'}
+                        </span>
                       </div>
                     )}
 
@@ -716,130 +879,257 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                 );
               }
 
-              // Active / Pending Step (Last Step)
+              if (isActive) {
+                return (
+                  <div key={st.stepNumber} className="bg-[#171f33] border-2 border-[#93ccff]/70 rounded-xl p-4 space-y-3 relative overflow-hidden shadow-lg shadow-[#3198dc]/10">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-start gap-3">
+                        <div className="w-6 h-6 rounded bg-[#3198dc]/20 border border-[#93ccff] text-[#93ccff] flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 font-code text-xs">
+                            <span className="text-[#93ccff] font-bold">LANGKAH 0{st.stepNumber}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded font-semibold border ${
+                                stepTestRan
+                                  ? 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/40'
+                                  : 'bg-[#3198dc]/20 text-[#93ccff] border-[#93ccff]/40'
+                              }`}
+                            >
+                              {stepTestRan ? 'Uji Berhasil Dilakukan (Siap Verifikasi)' : 'Tahap Uji / In-Progress'}
+                            </span>
+                            {st.isManual && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                                Manual Step IT
+                              </span>
+                            )}
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff]">
+                              {st.type}
+                            </span>
+                          </div>
+                          <h4 className="font-headline font-bold text-xs text-[#dae2fd] mt-0.5">
+                            {st.title}
+                          </h4>
+                          <p className="font-body text-xs text-[#bfc7d2] mt-0.5 leading-relaxed">
+                            {st.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleRunActiveTest}
+                          className="px-3 py-1.5 rounded-lg bg-[#3198dc] hover:bg-[#93ccff] text-white hover:text-[#002c47] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
+                        >
+                          <span className="material-symbols-outlined text-xs">play_arrow</span>
+                          <span>Jalankan Test Sekarang</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {st.justification && (
+                      <div className="ml-9 p-2.5 rounded-lg bg-[#060e20] border-l-2 border-[#68dba9] font-code text-xs text-[#68dba9] flex items-center justify-between">
+                        <span>✓ Justifikasi: <strong className="text-[#dae2fd]">"{st.justification}"</strong></span>
+                        <span className="text-[#89929b]">Disimpan</span>
+                      </div>
+                    )}
+
+                    {/* Terminal Snippet Box */}
+                    <div className="ml-9 bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/50 font-code text-xs">
+                      <div className="flex justify-between text-[#89929b] pb-1 border-b border-[#3f4850]/30 text-[11px]">
+                        <span>CLI Terminal Stream (Diagnostic Probe)</span>
+                        <span>target: {st.targetHost || ticket.assetTag}</span>
+                      </div>
+                      <div className="pt-2 text-[#bfc7d2] space-y-0.5">
+                        <p><span className="text-[#93ccff]">$</span> probe-diagnostic -target "{st.targetHost || ticket.assetTag}" -verify-deep</p>
+                        {stepTestRan ? (
+                          <p className="text-[#68dba9] font-bold">
+                            &gt; [SUCCESS] Diagnostic test execution completed with ZERO defects • Signal & Service 100% OK.
+                          </p>
+                        ) : (
+                          <p className="text-[#89929b]">
+                            &gt; [STANDBY] Tekan 'Jalankan Test Sekarang' untuk pengujian otomatis, atau gunakan form Justifikasi di bawah jika ada catatan teknis penyesuaian.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Quick Action Button if Test Ran */}
+                    {stepTestRan && (
+                      <div className="ml-9 p-3 rounded-xl bg-[#25a475]/15 border border-[#25a475]/40 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs text-[#68dba9] font-headline font-bold">
+                          <span className="material-symbols-outlined text-base">check_circle</span>
+                          <span>Hasil pengujian normal. Selesaikan langkah ini untuk melanjutkan ke langkah berikutnya?</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCompleteActiveStep(st.stepNumber)}
+                          className="px-3.5 py-1.5 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-sm font-bold">done_all</span>
+                          <span>Verifikasi & Selesaikan Langkah 0{st.stepNumber}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Justifikasi Teknis Box for Active Step */}
+                    <div className="ml-9 p-3 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-headline font-bold text-[#93ccff] flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">edit_note</span>
+                          Form Justifikasi Teknis Staf IT (Langkah 0{st.stepNumber}):
+                        </span>
+                        <span className="text-[10px] font-code text-[#89929b]">Catatan sinkron ke portal klien</span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={stepJustificationInput[st.stepNumber] !== undefined ? stepJustificationInput[st.stepNumber] : (st.justification || '')}
+                        onChange={(e) =>
+                          setStepJustificationInput({
+                            ...stepJustificationInput,
+                            [st.stepNumber]: e.target.value,
+                          })
+                        }
+                        placeholder="Masukkan justifikasi teknis (contoh: Pengecekan sensor berhasil, pasta termal Arctic MX-6 telah diaplikasikan merata)..."
+                        className="w-full p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleBypassStep(st.stepNumber)}
+                          className="text-xs text-[#ffb77c] hover:underline flex items-center gap-1 font-code"
+                        >
+                          <span className="material-symbols-outlined text-xs">alt_route</span>
+                          <span>Bypass Langkah Ini</span>
+                        </button>
+                        <div className="flex items-center gap-2">
+                          {!stepTestRan && (
+                            <button
+                              type="button"
+                              onClick={() => handleCompleteActiveStep(st.stepNumber)}
+                              className="px-3 py-1.5 bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold rounded-lg border border-[#3f4850]/60 flex items-center gap-1 transition-all"
+                            >
+                              <span className="material-symbols-outlined text-xs">check</span>
+                              <span>Tandai Selesai Langsung</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleApplyJustification(st.stepNumber)}
+                            className="px-3.5 py-1.5 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 active:scale-95 transition-all"
+                          >
+                            <span className="material-symbols-outlined text-sm font-bold">check_circle</span>
+                            <span>Simpan Justifikasi & Selesaikan Step</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Attachment Row */}
+                    <div className="ml-9 pt-2 border-t border-[#3f4850]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => alert('Pilih screenshot hasil pengujian/terminal')}
+                          className="px-2.5 py-1 rounded border border-[#3f4850]/60 hover:border-[#93ccff] bg-[#222a3d] text-xs text-[#93ccff] flex items-center gap-1.5 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-sm">upload_file</span>
+                          <span>Lampirkan Screenshot / Trace Log</span>
+                        </button>
+                        <span className="font-code text-[11px] text-[#89929b]">{stepTestRan ? '1 / 1 Dokumen Terverifikasi' : '0 / 1 Dokumen Diunggah'}</span>
+                      </div>
+                      <span className="font-code text-[11px] text-[#ffb4ab] flex items-center gap-1">
+                        <span className="material-symbols-outlined text-xs">info</span>
+                        Diperlukan sebelum sign-off klien
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+
+              // Queued Pending Step (idx > activeStepIndex)
               return (
-                <div key={st.stepNumber} className="bg-[#171f33] border-2 border-[#93ccff]/50 rounded-xl p-4 space-y-3 relative overflow-hidden shadow-md">
+                <div key={st.stepNumber} className="bg-[#101726]/70 border border-[#3f4850]/40 rounded-xl p-4 space-y-2 opacity-75 hover:opacity-100 transition-opacity">
                   <div className="flex items-start justify-between">
                     <div className="flex items-start gap-3">
-                      <div className="w-6 h-6 rounded bg-[#222a3d] border border-[#93ccff] text-[#93ccff] flex items-center justify-center shrink-0 mt-0.5">
-                        <span className="material-symbols-outlined text-sm animate-pulse">radio_button_unchecked</span>
+                      <div className="w-6 h-6 rounded bg-[#222a3d] border border-[#3f4850]/60 text-[#89929b] flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="material-symbols-outlined text-sm">schedule</span>
                       </div>
                       <div>
                         <div className="flex flex-wrap items-center gap-2 font-code text-xs">
-                          <span className="text-[#93ccff] font-bold">LANGKAH 0{st.stepNumber}</span>
-                          <span className="bg-[#3198dc]/20 text-[#93ccff] px-2 py-0.2 rounded font-semibold">
-                            {stepTestRan ? 'Uji Berhasil Dilakukan' : 'Tahap Uji / Pending'}
+                          <span className="text-[#89929b] font-bold">LANGKAH 0{st.stepNumber}</span>
+                          <span className="bg-[#222a3d] text-[#89929b] px-2 py-0.5 rounded text-[11px] font-code border border-[#3f4850]/40">
+                            Antrean Langkah Berikutnya
                           </span>
                           {st.isManual && (
                             <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
                               Manual Step IT
                             </span>
                           )}
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff]">
+                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#222a3d] text-[#89929b]">
                             {st.type}
                           </span>
                         </div>
-                        <h4 className="font-headline font-bold text-xs text-[#dae2fd] mt-0.5">
+                        <h4 className="font-headline font-semibold text-xs text-[#dae2fd]/80 mt-0.5">
                           {st.title}
                         </h4>
-                        <p className="font-body text-xs text-[#bfc7d2] mt-0.5 leading-relaxed">
+                        <p className="font-body text-xs text-[#89929b] mt-0.5 leading-relaxed">
                           {st.description}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={handleRunActiveTest}
-                        className="px-3 py-1.5 rounded-lg bg-[#3198dc] hover:bg-[#93ccff] text-white hover:text-[#002c47] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 shrink-0"
+                        onClick={() => setFocusedStepNumber(st.stepNumber)}
+                        className="px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-semibold border border-[#3f4850]/50 flex items-center gap-1 transition-colors"
                       >
-                        Jalankan Test Sekarang
+                        <span className="material-symbols-outlined text-xs">play_circle</span>
+                        <span>Kerjakan Sekarang</span>
                       </button>
                     </div>
                   </div>
-
-                  {st.justification && (
-                    <div className="ml-9 p-2.5 rounded-lg bg-[#060e20] border-l-2 border-[#68dba9] font-code text-xs text-[#68dba9] flex items-center justify-between">
-                      <span>✓ Justifikasi: <strong className="text-[#dae2fd]">"{st.justification}"</strong></span>
-                      <span className="text-[#89929b]">Disimpan</span>
-                    </div>
-                  )}
-
-                  {/* Terminal Snippet Box */}
-                  <div className="ml-9 bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/50 font-code text-xs">
-                    <div className="flex justify-between text-[#89929b] pb-1 border-b border-[#3f4850]/30 text-[11px]">
-                      <span>CLI Terminal Stream (Awaiting Diagnostic Probe)</span>
-                      <span>target: {st.targetHost || ticket.assetTag}</span>
-                    </div>
-                    <div className="pt-2 text-[#bfc7d2] space-y-0.5">
-                      <p><span className="text-[#93ccff]">$</span> probe-diagnostic -target "{st.targetHost || ticket.assetTag}" -verify-deep</p>
-                      {stepTestRan ? (
-                        <p className="text-[#68dba9] font-bold">
-                          &gt; [SUCCESS] Diagnostic test execution completed with ZERO defects • Signal & Service 100% OK.
-                        </p>
-                      ) : (
-                        <p className="text-[#89929b]">
-                          &gt; [STANDBY] Tekan 'Jalankan Test Sekarang' atau gunakan form Justifikasi di bawah jika ada catatan teknis penyesuaian.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Justifikasi Teknis Box for Active Step */}
-                  <div className="ml-9 p-3 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-headline font-bold text-[#93ccff] flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-sm">edit_note</span>
-                        Form Justifikasi Teknis Staf IT (Langkah 0{st.stepNumber}):
-                      </span>
-                      <span className="text-[10px] font-code text-[#89929b]">Catatan sinkron ke portal klien</span>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={stepJustificationInput[st.stepNumber] !== undefined ? stepJustificationInput[st.stepNumber] : (st.justification || '')}
-                      onChange={(e) =>
-                        setStepJustificationInput({
-                          ...stepJustificationInput,
-                          [st.stepNumber]: e.target.value,
-                        })
-                      }
-                      placeholder="Masukkan justifikasi teknis (contoh: Port HDMI telah di-reseat, pin 19 diuji 5V, proyektor berjalan lancar)..."
-                      className="w-full p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
-                    />
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleApplyJustification(st.stepNumber)}
-                        className="px-3.5 py-1.5 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 active:scale-95 transition-all"
-                      >
-                        <span className="material-symbols-outlined text-sm">check_circle</span>
-                        <span>Simpan Justifikasi & Selesaikan Step</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Attachment Warning */}
-                  <div className="ml-9 pt-2 border-t border-[#3f4850]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => alert('Pilih screenshot hasil pengujian/terminal')}
-                        className="px-2.5 py-1 rounded border border-[#3f4850]/60 hover:border-[#93ccff] bg-[#222a3d] text-xs text-[#93ccff] flex items-center gap-1.5 transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-sm">upload_file</span>
-                        <span>Wajib Lampirkan Screenshot / Trace Log</span>
-                      </button>
-                      <span className="font-code text-[11px] text-[#89929b]">{stepTestRan ? '1 / 1 Dokumen Terverifikasi' : '0 / 1 Dokumen Diunggah'}</span>
-                    </div>
-                    <span className="font-code text-[11px] text-[#ffb4ab] flex items-center gap-1">
-                      <span className="material-symbols-outlined text-xs">info</span>
-                      Diperlukan sebelum sign-off klien
-                    </span>
+                  <div className="ml-9 flex items-center gap-4 text-[11px] font-code text-[#89929b]">
+                    <span>Estimasi: ~{st.estimatedMinutes} Menit</span>
+                    <span>•</span>
+                    <span>Risiko: {st.risk}</span>
+                    <span>•</span>
+                    <span>Target: {st.targetHost || ticket.assetTag}</span>
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {/* Banner Jika Semua Langkah Telah Selesai */}
+          {totalDoneCount === steps.length && (
+            <div className="p-4 rounded-xl bg-gradient-to-r from-[#25a475]/20 to-[#3198dc]/20 border border-[#25a475]/40 text-[#68dba9] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#25a475]/30 border border-[#68dba9]/40 flex items-center justify-center text-[#68dba9] shrink-0">
+                  <span className="material-symbols-outlined text-2xl font-bold">task_alt</span>
+                </div>
+                <div>
+                  <div className="font-headline font-bold text-sm text-[#dae2fd]">
+                    Seluruh {steps.length} Langkah Workflow Telah Tuntas!
+                  </div>
+                  <div className="font-body text-xs text-[#bfc7d2]">
+                    Seluruh prosedur diagnostik & remediasi telah berhasil dieksekusi. Silakan klik tombol di bawah untuk meneruskan ke Verifikasi IT Manager.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleFinalSubmit}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#25a475] to-[#3198dc] hover:brightness-110 text-white font-headline text-xs font-bold shadow-lg transition-all active:scale-95 shrink-0 flex items-center justify-center gap-2"
+              >
+                <span>Kirim ke Verifikasi IT Manager</span>
+                <span className="material-symbols-outlined text-sm font-bold">arrow_forward</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right Column (4 cols): Bypass Prompt & Completion */}
@@ -862,7 +1152,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             </div>
 
             <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
-              Jika masalah sudah terbukti selesai di dunia nyata tanpa menyelesaikan langkah 04, aktifkan bypass dengan menyertakan prompt konfirmasi resmi.
+              Jika masalah sudah terbukti selesai di dunia nyata tanpa menyelesaikan langkah yang tersisa, aktifkan bypass dengan menyertakan prompt konfirmasi resmi.
             </p>
 
             {/* Toggle Bypass */}
@@ -875,7 +1165,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                 className="w-4 h-4 rounded bg-[#222a3d] border-[#3f4850] text-[#3198dc] focus:ring-[#3198dc]"
               />
               <label htmlFor="bypassToggle" className="font-headline font-bold text-xs text-[#dae2fd] cursor-pointer">
-                Aktifkan Bypass Selesai Tanpa Langkah 04
+                Aktifkan Bypass Selesai Tanpa Langkah Tersisa
               </label>
             </div>
 
@@ -919,11 +1209,15 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             <div className="space-y-2 py-2 border-y border-[#3f4850]/40 text-xs font-body">
               <div className="flex justify-between">
                 <span className="text-[#89929b]">Langkah Workflow:</span>
-                <span className="font-code font-bold text-[#68dba9]">3/4 OK (1 Bypassed)</span>
+                <span className="font-code font-bold text-[#68dba9]">
+                  {totalDoneCount}/{steps.length} Selesai {bypassedStepsCount > 0 ? `(${bypassedStepsCount} Bypassed)` : ''}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#89929b]">Status SLA:</span>
-                <span className="font-code font-bold text-[#68dba9]">Memenuhi Target (&lt; 45m)</span>
+                <span className="font-code font-bold text-[#68dba9]">
+                  Memenuhi Target ({ticket.slaRemainingMinutes > 0 ? `${ticket.slaRemainingMinutes}m Tersisa` : '< 45m'})
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#89929b]">Pelapor Siap Notifikasi:</span>

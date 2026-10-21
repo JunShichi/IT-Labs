@@ -63,11 +63,15 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     { id: 'mgr_verification', label: 'Portal IT Manager: Verifikasi & Approval Tiket', icon: 'fact_check', portal: 'IT Manager' },
     { id: 'mgr_employee_db', label: 'Portal IT Manager: Database Karyawan (Google Admin Sync)', icon: 'badge', portal: 'IT Manager' },
     { id: 'mgr_digital_assets', label: 'Portal IT Manager: Database Aset Digital (Sandi Vault)', icon: 'key', portal: 'IT Manager' },
+    { id: 'mgr_office_inventory', label: 'Portal IT Manager: Database Inventaris Kantor (CMDB IT × GA)', icon: 'inventory_2', portal: 'IT Manager' },
     { id: 'mgr_ecosystem_status', label: 'Portal IT Manager: Status Platform Ekosistem Bantu Teman', icon: 'hub', portal: 'IT Manager' },
     { id: 'ai_diagnostic', label: 'Peralatan: Diagnostik AI Multi-Vektor & RCA', icon: 'psychology', portal: 'Teknisi' },
     { id: 'service_catalog', label: 'Peralatan: Katalog Layanan & GA Coordination', icon: 'dns', portal: 'Teknisi' },
     { id: 'automation_scripts', label: 'Peralatan: Skrip Otomasi & Runbook TTY', icon: 'terminal', portal: 'Teknisi' },
     { id: 'sla_monitor', label: 'Peralatan: Pemantau SLA & Radar Risiko', icon: 'timer', portal: 'Teknisi' },
+    { id: 'ga_office_inventory', label: 'Portal GA / HC: Database Inventaris Kantor (CMDB IT × GA)', icon: 'inventory_2', portal: 'GA / HC' },
+    { id: 'ga_employee_db', label: 'Portal GA / HC: Database Karyawan (Human Capital & Google Sync)', icon: 'badge', portal: 'GA / HC' },
+    { id: 'ga_digital_assets', label: 'Portal GA / HC: Database Aset Digital (Sandi Vault & Lisensi)', icon: 'key', portal: 'GA / HC' },
   ];
 
   const targetPortal =
@@ -75,6 +79,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       ? 'Karyawan'
       : currentRole === 'IT_MANAGER'
       ? 'IT Manager'
+      : currentRole === 'GENERAL_AFFAIRS'
+      ? 'GA / HC'
       : currentRole === 'TECHNICIAN'
       ? 'Teknisi'
       : null;
@@ -179,7 +185,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
         {/* Modal Footer */}
         <div className="px-4 py-2.5 bg-[#0b1326] border-t border-[#3f4850]/40 flex items-center justify-between text-[11px] text-[#89929b] font-code">
-          <span>Klinik IT / IT Labs Command Omnibox</span>
+          <span>IT Labs Command Omnibox</span>
           <span>Tekan ↵ untuk memilih • ESC untuk tutup</span>
         </div>
       </div>

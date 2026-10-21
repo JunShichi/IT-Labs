@@ -13,6 +13,7 @@ interface MyTicketsViewProps {
   onResolveTicket?: (ticketId: string, rating: number, feedback: string) => void;
   onReopenTicket?: (ticketId: string, reason: string) => void;
   onFinalCloseTicket?: (ticketId: string) => void;
+  onNavigateToHistory?: () => void;
 }
 
 export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
@@ -25,6 +26,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   onResolveTicket,
   onReopenTicket,
   onFinalCloseTicket,
+  onNavigateToHistory,
 }) => {
   const [subTab, setSubTab] = useState<'on_desk' | 'in_progress' | 'resolved'>(initialSubTab);
 
@@ -61,7 +63,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   const onDeskTickets = tickets.filter((t) => t.status === 'ON_DESK');
   const inProgressTickets = tickets.filter((t) => t.status === 'IN_PROGRESS');
   const resolvedTickets = tickets.filter(
-    (t) => t.status === 'UNDER_VERIFICATION' || t.status === 'RESOLVED' || t.status === 'CLOSED'
+    (t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed
   );
 
   const activeInProgressTicket =
@@ -76,8 +78,13 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
     if (onResolveTicket) {
       onResolveTicket(activeResolvedTicket.id, starRating, ratingFeedback);
     }
+    if (onFinalCloseTicket) {
+      onFinalCloseTicket(activeResolvedTicket.id);
+    }
     setShowResolveSuccess(true);
-    setTimeout(() => setShowResolveSuccess(false), 5000);
+    if (onNavigateToHistory) {
+      onNavigateToHistory();
+    }
   };
 
   const handleReopenSubmit = (e: React.FormEvent) => {
@@ -529,7 +536,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                             </span>
                           </div>
                           <p className="font-code text-[11px] text-[#89929b]">
-                            {activeInProgressTicket.benchStation || 'Klinik IT Lab Lt. 1 Workbench #04'} •{' '}
+                            {activeInProgressTicket.benchStation || 'IT Labs Lt. 1 Workbench #04'} •{' '}
                             <span className="text-[#68dba9] font-medium">Sedang Aktif di Meja Kerja</span>
                           </p>
                         </div>
@@ -834,10 +841,19 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                   Tiket yang sedang dikerjakan oleh teknisi akan muncul di sini secara otomatis segera setelah pekerjaan di lab selesai dan siap Anda konfirmasi.
                 </p>
               </div>
-              <div className="flex justify-center pt-2">
+              <div className="flex justify-center gap-3 pt-2">
+                <button
+                  onClick={() => {
+                    if (onNavigateToHistory) onNavigateToHistory();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#25a475] hover:bg-[#68dba9] text-[#003825] font-headline text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">history</span>
+                  <span>Lihat Riwayat Tiket Selesai</span>
+                </button>
                 <button
                   onClick={() => handleSubTabClick('in_progress')}
-                  className="px-4 py-2 rounded-xl bg-[#3198dc] hover:bg-[#93ccff] hover:text-[#003351] text-white font-headline text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-headline text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-sm">build_circle</span>
                   <span>Lihat Tiket Dalam Pengerjaan ({inProgressTickets.length})</span>
@@ -1245,7 +1261,17 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                         <p className="font-body text-xs text-[#dae2fd] leading-relaxed">
                           Penyelesaian masalah telah diverifikasi oleh pemohon dan tercatat dalam arsip riwayat resmi IT Labs.
                         </p>
-                        <div className="pt-2 flex justify-end">
+                        <div className="pt-2 flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onNavigateToHistory) onNavigateToHistory();
+                            }}
+                            className="px-4 py-1.5 rounded-lg bg-[#3198dc]/20 hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                          >
+                            <span className="material-symbols-outlined text-sm">history</span>
+                            <span>Buka di Riwayat Tiket</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {

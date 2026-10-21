@@ -13,6 +13,7 @@ interface ITManagerSidebarProps {
     resolvedHistory: number;
     employeeCount?: number;
     digitalAssetsCount?: number;
+    inventoryCount?: number;
   };
 }
 
@@ -29,40 +30,11 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
     resolvedHistory: 5,
     employeeCount: 14,
     digitalAssetsCount: 8,
+    inventoryCount: 12,
   },
 }) => {
   return (
-    <aside className="w-64 lg:w-72 bg-[#060e20] border-r border-[#3f4850]/40 flex flex-col shrink-0 min-h-[calc(100vh-4rem)] p-4 select-none">
-      {/* IT Manager Identity Banner */}
-      <div className="p-3.5 rounded-xl bg-gradient-to-br from-[#1a1c36] via-[#131b2e] to-[#0c1322] border border-[#a882ff]/40 shadow-md mb-4 space-y-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#a882ff]/20 border border-[#a882ff]/50 flex items-center justify-center text-[#c0a2ff] font-bold text-xs shadow-inner shrink-0">
-            <span>HG</span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <h4 className="font-headline font-bold text-xs text-[#dae2fd] truncate">
-                Bpk. Hendra Gunawan
-              </h4>
-              <span className="material-symbols-outlined text-[15px] text-[#e0b757]" title="Supervisor / Manager Level">
-                verified_user
-              </span>
-            </div>
-            <p className="font-code text-[10px] text-[#a882ff] font-medium truncate">
-              IT Operations Manager • ITM-00101
-            </p>
-          </div>
-        </div>
-
-        <div className="pt-2 border-t border-[#3f4850]/40 flex items-center justify-between text-[10px] font-code text-[#bfc7d2]">
-          <span className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
-            Super Authority
-          </span>
-          <span className="text-[#a882ff] font-semibold">Tier-1 Approval Gate</span>
-        </div>
-      </div>
-
+    <aside className="w-64 lg:w-72 bg-[#060e20] border-r border-[#3f4850]/40 flex flex-col shrink-0 sticky top-16 self-start h-[calc(100vh-4rem)] p-4 select-none">
       <div className="flex-1 space-y-5 overflow-y-auto pr-1">
         {/* 1. SEKSI UTAMA: Tinjauan & Approval */}
         <div className="space-y-1">
@@ -105,6 +77,33 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#93ccff]">
             Direktori & Tata Kelola IT
           </p>
+
+          {/* Database Inventaris Kantor (Kolaborasi IT Manager & General Affairs) */}
+          <button
+            onClick={() => onSelectMenu('office_inventory')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
+              currentMenu === 'office_inventory'
+                ? 'bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/60 shadow-lg shadow-[#25a475]/10 ring-1 ring-[#68dba9]/30'
+                : 'text-[#bfc7d2] hover:bg-[#131b2e] hover:text-[#dae2fd] border border-transparent'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`material-symbols-outlined text-[19px] ${
+                  currentMenu === 'office_inventory' ? 'text-[#68dba9]' : 'text-[#89929b]'
+                }`}
+              >
+                inventory_2
+              </span>
+              <div className="flex flex-col leading-tight">
+                <span>Database Inventaris Kantor</span>
+                <span className="text-[10px] font-code text-[#89929b] font-normal">CMDB IT × GA / HC</span>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded text-[10px] font-code font-bold bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30">
+              IT × GA / HC
+            </span>
+          </button>
 
           {/* Database Karyawan (Google Admin Sync) */}
           <button
@@ -379,7 +378,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
       </div>
 
       {/* Quick Action Footer */}
-      <div className="pt-3 border-t border-[#3f4850]/40 space-y-2 mt-auto">
+      <div className="pt-3 border-t border-[#3f4850]/40 space-y-2 mt-auto shrink-0">
         <button
           onClick={onOpenDeviceSpecs}
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#131b2e] hover:bg-[#222a3d] text-[#bfc7d2] hover:text-[#dae2fd] border border-[#3f4850]/50 text-xs font-headline font-semibold transition-colors"

@@ -26,18 +26,19 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const isEmployee = currentRole === 'EMPLOYEE';
   const isManager = currentRole === 'IT_MANAGER';
+  const isGA = currentRole === 'GENERAL_AFFAIRS';
   const userName =
     userProfile?.name ||
-    (isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
+    (isGA ? 'Dewi Lestari' : isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
   const userNik =
     userProfile?.nik ||
-    (isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
+    (isGA ? 'GA-55409' : isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
   const userDivision =
     userProfile?.division ||
-    (isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
+    (isGA ? 'Human Capital & General Affairs' : isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
   const userAvatar =
     userProfile?.avatar ||
-    (isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
+    (isGA ? 'DL' : isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
 
   // Count unread for the current role
   const roleUnreadCount = notifications.filter(
@@ -55,11 +56,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
             <h1 className="font-headline font-bold text-base text-[#dae2fd] tracking-tight leading-none">
-              Klinik IT / IT Labs
+              IT Labs
             </h1>
             <div
               className={`px-2.5 py-0.5 rounded-md text-[11px] font-code font-bold border flex items-center gap-1.5 shadow-sm select-none ${
-                isManager
+                isGA
+                  ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/40'
+                  : isManager
                   ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/40'
                   : isEmployee
                   ? 'bg-[#3198dc]/15 text-[#93ccff] border-[#93ccff]/40'
@@ -68,7 +71,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
               <span>
-                {isManager
+                {isGA
+                  ? 'Portal GA / HC'
+                  : isManager
                   ? 'Portal IT Manager'
                   : isEmployee
                   ? 'Portal Karyawan'
@@ -144,7 +149,29 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-xl hover:bg-[#222a3d]/80 border border-transparent hover:border-[#3f4850]/60 transition-all text-left group cursor-pointer"
           title="Klik nama pengguna untuk melihat profil atau keluar sesi (Logout)"
         >
-          {isManager ? (
+          {isGA ? (
+            <>
+              <div className="relative shrink-0">
+                <div className="w-8 h-8 rounded-full bg-[#e0b757]/20 border border-[#e0b757]/60 flex items-center justify-center text-[#ffe082] font-bold text-xs shadow-inner group-hover:scale-105 transition-transform">
+                  {userAvatar}
+                </div>
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#e0b757] ring-2 ring-[#131b2e]" title="Staf GA Online"></span>
+              </div>
+              <div className="hidden sm:block text-left leading-tight">
+                <div className="flex items-center gap-1">
+                  <p className="font-headline text-xs font-semibold text-[#dae2fd] group-hover:text-[#ffe082] transition-colors">
+                    {userName}
+                  </p>
+                  <span className="material-symbols-outlined text-[15px] text-[#89929b] group-hover:text-[#ffe082] transition-colors">
+                    expand_more
+                  </span>
+                </div>
+                <p className="font-code text-[10px] text-[#ffe082] font-medium flex items-center gap-1">
+                  General Affairs • {userNik}
+                </p>
+              </div>
+            </>
+          ) : isManager ? (
             <>
               <div className="relative shrink-0">
                 <div className="w-8 h-8 rounded-full bg-[#a882ff]/20 border border-[#a882ff]/60 flex items-center justify-center text-[#c0a2ff] font-bold text-xs shadow-inner group-hover:scale-105 transition-transform">

@@ -1,4 +1,4 @@
-export type UserRole = 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GATE_LOGIN';
+export type UserRole = 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS' | 'GATE_LOGIN';
 
 export type TicketPriority = 'P1' | 'P2' | 'P3' | 'P4';
 

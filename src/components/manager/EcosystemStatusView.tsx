@@ -64,7 +64,7 @@ const INITIAL_PLATFORMS: PlatformSystem[] = [
   },
   {
     id: 'itlabs',
-    name: 'Klinik IT / IT Labs',
+    name: 'IT Labs',
     category: 'Sistem Service Desk & Manajemen Insiden Utama',
     url: 'https://itlabs.kantor.co.id',
     description: 'Pusat komando helpdesk terpadu, triage insiden, otomasi skrip teknisi, dan verifikasi kepatuhan 2-tahap perbaikan perangkat kantor.',

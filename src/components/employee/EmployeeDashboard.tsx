@@ -62,7 +62,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         : 'Aset Dinas',
     },
     channel: t.currentStepLabel || 'Pengerjaan Spesialis IT Lab',
-    nodeB: { name: t.benchStation || 'Lab Klinik IT', icon: 'build' },
+    nodeB: { name: t.benchStation || 'Lab IT Labs', icon: 'build' },
     stageLabel: t.currentStepLabel || (t.status === 'UNDER_VERIFICATION' ? 'Tuntas - Menunggu Verifikasi Klien' : `Progres: ${t.progressPercent}%`),
     progress: t.progressPercent,
     tech: `${t.technicianName} (${t.technicianRole})`,
@@ -397,7 +397,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             <div>
               <h3 className="font-headline font-bold text-lg text-[#dae2fd]">Tiket Saya</h3>
               <p className="font-body text-xs text-[#bfc7d2]">
-                Daftar seluruh laporan gangguan dan permohonan layanan Anda yang tercatat di Klinik IT.
+                Daftar seluruh laporan gangguan dan permohonan layanan Anda yang tercatat di IT Labs.
               </p>
             </div>
           </div>
@@ -602,7 +602,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       {/* Operational Footer Bar */}
       <footer className="pt-4 pb-4 border-t border-[#3f4850]/30 flex flex-wrap items-center justify-between text-[#89929b] text-xs font-label gap-4">
         <div className="flex items-center gap-3">
-          <span>Klinik IT / IT Labs by Bantu Teman © 2025</span>
+          <span>IT Labs by Bantu Teman © 2025</span>
           <span>•</span>
           <a href="#sop" className="hover:text-[#93ccff] transition-colors">Kebijakan Privasi Korporat</a>
           <span>•</span>

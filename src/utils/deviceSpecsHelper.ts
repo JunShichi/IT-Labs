@@ -639,10 +639,13 @@ export function detectDevicePlatform(
 ): DevicePlatform {
   const lower = deviceName.toLowerCase();
 
-  // 1. Perangkat Fasilitas Bersama / Eksternal
+  // 1. Perangkat Fasilitas Bersama / Eksternal (Presentasi & Jaringan)
   if (
     lower.includes('proyektor') ||
     lower.includes('projector') ||
+    lower.includes('tv') ||
+    lower.includes('televisi') ||
+    lower.includes('display') ||
     lower.includes('printer') ||
     lower.includes('router') ||
     lower.includes('switch') ||
@@ -709,6 +712,149 @@ export function getDeviceSpecification(
   customAssetTag?: string,
   forcedResolution?: DeviceResolutionMode
 ): DeviceSpecification {
+  const lower = deviceNameOrPlatform.toLowerCase();
+
+  // 1. Preset Spesifik untuk Televisi Ruang Rapat / Smart TV Presentasi
+  if (lower.includes('tv') || lower.includes('televisi')) {
+    const base = PLATFORM_SPECS_PRESETS.other;
+    return {
+      ...base,
+      platform: 'other',
+      platformLabel: 'Smart TV / Display Ruang Rapat & Presentasi',
+      modelName: 'Samsung / LG Commercial Smart TV 75" 4K UHD (Display Presentasi Ruang Rapat)',
+      toolName: 'Smart TV Telemetry & Tizen/webOS Display Manager v5.4',
+      osVersion: 'Enterprise Smart TV OS (Tizen / webOS Signage Platform v6.5)',
+      processor: 'Quad-Core Crystal Video Engine & SoC Processor 1.8GHz',
+      memory: '3 GB High-Speed DDR4 Frame Buffer Memory',
+      graphics: 'Integrated Digital Video Processor (HDMI 2.1 eARC / HDCP 2.3 Compliant)',
+      storage: '16 GB eMMC Solid State Storage (Wireless Presentation Firmware)',
+      display: '75" Ultra HD 4K (3840 x 2160 @ 60Hz), HDR10+, Wireless Cast & AirPlay 2',
+      serialOrImei: `TV-DISP-75-0842 (Asset Tag: ${customAssetTag || 'ITL-TV-2023-072'})`,
+      additionalInfo: {
+        'Kategori Fasilitas': 'Televisi Ruang Rapat / Layar Display Presentasi Bersama',
+        'Fungsi Utama': 'Sarana Presentasi Rapat, Screen Mirroring & Video Conference',
+        'Port Masukan Fisik': '3x HDMI 2.1 (eARC), 2x USB 2.0, 1x RJ-45 Gigabit LAN',
+        'Konektivitas Nirkabel': 'Wi-Fi 5 (802.11ac) Dual-Band + Bluetooth 5.2 + Miracast / AirPlay',
+        'Lokasi Penempatan': 'Ruang Rapat Utama & Ruang Presentasi Karyawan Lt. 2',
+        'Status Protokol': 'Active CEC / EDID Handshake Verified',
+      },
+      rawOutputSnippet: `[SMART TV DISPLAY TELEMETRY PROBE]
+Device: Samsung Commercial Display 75" 4K UHD
+Asset Tag: ${customAssetTag || 'ITL-TV-2023-072'}
+Location: Ruang Rapat Presentasi Utama (Lt. 2)
+Input Source: HDMI 1 (Primary Meeting Cable) / Wireless Cast Standby
+Resolution: 3840x2160 @ 60Hz Native
+Panel Status: Healthy • Backlight 100% OK • Zero Dead Pixel
+Audio Output: Integrated Stereo Speaker 20W Dolby Audio OK
+EDID Handshake: Responding (1080p / 4K Auto-Negotiation Ready)`,
+    };
+  }
+
+  // 2. Preset Spesifik untuk Proyektor Ruang Rapat
+  if (lower.includes('proyektor') || lower.includes('projector')) {
+    const base = PLATFORM_SPECS_PRESETS.other;
+    return {
+      ...base,
+      platform: 'other',
+      platformLabel: 'Proyektor Presentasi Ruang Rapat / Aula Pertemuan',
+      modelName: 'Epson / BenQ Laser Projector WUXGA (5,000 ANSI Lumens, 3LCD System)',
+      toolName: 'Projector Optical Diagnostics & PJLink Network Utility v3.2',
+      osVersion: 'Embedded Laser Engine Controller Firmware v2.10',
+      processor: 'PixelWorks Video Processor & Dual-Core Microcontroller 1.5GHz',
+      memory: '2 GB DDR3 Frame Buffer & Scaling Memory',
+      graphics: '3LCD Optical Prism Engine (Dual HDMI 2.0 / VGA / HDBaseT)',
+      storage: '8 GB Flash Memory (Firmware & Network Presentation Storage)',
+      display: 'WUXGA Native (1920 x 1200), 5,000 ANSI Lumens, Kontras 2,500,000:1',
+      serialOrImei: `PRJ-LASER-5K-019 (Asset Tag: ${customAssetTag || 'ITL-PRJ-2023-019'})`,
+      additionalInfo: {
+        'Kategori Fasilitas': 'Proyektor Ruang Rapat & Presentasi Karyawan',
+        'Fungsi Utama': 'Sarana Proyeksi Materi Rapat, Presentasi Klien & Townhall',
+        'Sumber Cahaya': 'Solid-State Laser Diode (Umur Pakai: 20,000 Jam, Terpakai: 1,420 Jam)',
+        'Port Masukan Fisik': '2x HDMI (HDCP 2.2), 1x VGA D-Sub 15-pin, 1x Audio In 3.5mm',
+        'Konektivitas Nirkabel': 'Wi-Fi Screen Projection / Miracast Dongle Certified',
+        'Lokasi Penempatan': 'Ceiling Bracket - Ruang Rapat Serbaguna Lt. 1 & Lt. 3',
+        'Status Pendingin': 'Dual Exhaust Blower (Filter Udara Bersih, Temp: 34.5°C)',
+      },
+      rawOutputSnippet: `[LASER PROJECTOR TELEMETRY PROBE]
+Device: Epson WUXGA 3LCD Laser Projector (5,000 Lumens)
+Asset Tag: ${customAssetTag || 'ITL-PRJ-2023-019'}
+Location: Ruang Rapat Serbaguna (Ceiling Mount)
+Laser Diode Hours: 1,420 Hours (Remaining Life: 18,580 Hours / 92.9%)
+Internal Temp: 34.5 C (Normal Operating Range)
+Fan Blower RPM: 2,100 RPM (Low Noise Eco-Mode Active)
+Signal Input: HDMI 1 Active • Sync Detected (1920x1080 @ 60Hz)
+Lens Keystone: Auto Vertical +/-30 deg, Horizontal Manual OK`,
+    };
+  }
+
+  // 3. Preset Spesifik untuk Printer Jaringan
+  if (lower.includes('printer')) {
+    const base = PLATFORM_SPECS_PRESETS.other;
+    return {
+      ...base,
+      platform: 'other',
+      platformLabel: 'Printer Jaringan Kantor (Multi-Function Printer)',
+      modelName: 'Canon / HP LaserJet Enterprise MFP M630 (Network Multi-Function Printer)',
+      toolName: 'HP Web Jetadmin & SNMP Embedded Print Diagnostics',
+      osVersion: 'HP FutureSmart Firmware v5.6 / Canon UFR II Controller',
+      processor: 'ARM Dual-Core 1.2GHz Embedded Print Processor',
+      memory: '1536 MB (1.5 GB) High-Capacity Print Buffer Memory',
+      graphics: '8.0" Color Graphic Touchscreen Control Panel',
+      storage: '320 GB HP High-Performance Secure Hard Disk (AES-256 Encrypted)',
+      display: '8.0" SVGA Color Touchscreen (800 x 600)',
+      serialOrImei: `PRN-ENT-M630-99 (Asset Tag: ${customAssetTag || 'ITL-PRN-2023-44102'})`,
+      additionalInfo: {
+        'Kategori Fasilitas': 'Printer Jaringan Kantor Bersama (MFP)',
+        'Fasilitas': 'Print, Copy, Scan to Email/SMB, Secure PIN Printing',
+        'Konektivitas Jaringan': 'Gigabit Ethernet (10/100/1000Base-TX) Static IP',
+        'Status Toner': 'Black Toner Cartridge 68% Remaining (Good)',
+        'Paper Tray 2': 'Letter / A4 Plain 80g (Ready, 420 Sheets)',
+      },
+      rawOutputSnippet: `[NETWORK PRINTER TELEMETRY PROBE]
+Device: HP LaserJet Enterprise MFP M630
+Asset Tag: ${customAssetTag || 'ITL-PRN-2023-44102'}
+Network Status: Online (10.24.112.45 / VLAN-OFFICE-PRINTERS)
+Total Page Count: 142,890 Pages (Maintenance Kit OK)
+Toner Level: 68% • Drum Unit: 82% Health
+Paper Trays: Tray 1 (Empty), Tray 2 (A4 85% Full)
+Paper Path Sensors: All Clear • Zero Paper Jam detected`,
+    };
+  }
+
+  // 4. Preset Spesifik untuk Router & Switch Jaringan
+  if (lower.includes('router') || lower.includes('switch')) {
+    const base = PLATFORM_SPECS_PRESETS.other;
+    return {
+      ...base,
+      platform: 'other',
+      platformLabel: 'Router Gateway & Core Switch Jaringan',
+      modelName: 'Cisco Catalyst 9300-48P / MikroTik CCR2004 Core Switch & Router Gateway',
+      toolName: 'Cisco DNA Center & Cisco IOS-XE Telemetry / MikroTik WinBox',
+      osVersion: 'Cisco IOS-XE Cupertino 17.9.4a / RouterOS v7.14',
+      processor: 'x86 Quad-Core 2.4GHz Management Processor',
+      memory: '16 GB DDR4 System & Routing Table Memory',
+      graphics: 'Console Port RJ-45 & USB Type-C Management Interface',
+      storage: '16 GB Onboard Flash Memory (Dual Boot IOS-XE Image)',
+      display: 'Multi-port LED Activity & Stack Status Panel',
+      serialOrImei: `SW-CAT9300-48P-01 (Asset Tag: ${customAssetTag || 'ITL-NET-2023-11029'})`,
+      additionalInfo: {
+        'Kategori Fasilitas': 'Infrastruktur Jaringan & Gateway Gedung',
+        'Port Capacity': '48x 10/100/1000 PoE+ Ports, 4x 10G SFP+ Uplink',
+        'PoE Power Budget': '715W Dual Redundant Power Supply',
+        'Uptime': '142 Hari, 6 Jam, 18 Menit (Zero Reload)',
+        'VLAN Active': 'VLAN 10 (Data), VLAN 20 (Voice), VLAN 30 (Guest), VLAN 40 (Server)',
+      },
+      rawOutputSnippet: `[CORE SWITCH & ROUTER TELEMETRY PROBE]
+Device: Cisco Catalyst 9300-48P Core Access Switch
+Asset Tag: ${customAssetTag || 'ITL-NET-2023-11029'}
+Uptime: 142 days, 6 hours, 18 minutes
+CPU Utilization: 14% (5-min average) • Memory: 32% used
+Power Supply: Dual PSU Redundant (Active/Active OK)
+Temperature: Core Temp 38 C (Within Green Threshold)
+Active Ports: 38/48 Ports Link UP (Gigabit Full-Duplex)`,
+    };
+  }
+
   // Cek apakah langsung string key preset
   if (deviceNameOrPlatform in PLATFORM_SPECS_PRESETS) {
     const preset = PLATFORM_SPECS_PRESETS[deviceNameOrPlatform as DevicePlatform];

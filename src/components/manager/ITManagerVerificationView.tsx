@@ -360,59 +360,42 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                     Dokumentasi Bukti & Telemetri Pengujian
                   </h4>
                   <p className="font-body text-[11px] text-[#89929b]">
-                    Arsip log audit, diff sertifikat, dan tangkapan layar hasil perbaikan
+                    Arsip log telemetri hardware, checklist ESD, dan dokumentasi foto pengerjaan
                   </p>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold">
-                4 Berkas Terverifikasi
+                {activeTicket.evidenceFiles?.length || 5} Berkas Terverifikasi
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#68dba9] text-base">terminal</span>
-                  <span className="font-code text-[9px] text-[#89929b]">240 KB</span>
+              {(activeTicket.evidenceFiles && activeTicket.evidenceFiles.length > 0
+                ? activeTicket.evidenceFiles
+                : [
+                    { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
+                    { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
+                    { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
+                    { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
+                  ]
+              ).slice(0, 4).map((file, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => alert(`Pratinjau berkas: ${file.name} (${file.size})`)}
+                  className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#a882ff]/50 transition-colors cursor-pointer space-y-1 group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="material-symbols-outlined text-[#a882ff] text-base">
+                      {file.type === 'image' ? 'image' : file.type === 'log' ? 'terminal' : 'description'}
+                    </span>
+                    <span className="font-code text-[9px] text-[#89929b]">{file.size}</span>
+                  </div>
+                  <div className="font-headline font-semibold text-[11px] text-[#dae2fd] group-hover:text-[#a882ff] truncate" title={file.name}>
+                    {file.name}
+                  </div>
+                  <span className="font-code text-[10px] text-[#68dba9] block">Terverifikasi SOP</span>
                 </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] truncate">
-                  Terminal Handshake Pass
-                </div>
-                <span className="font-code text-[10px] text-[#68dba9] block">Pass (0% Loss)</span>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#93ccff] text-base">vpn_lock</span>
-                  <span className="font-code text-[9px] text-[#89929b]">1.2 MB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] truncate">
-                  VPN GlobalProtect Adapter
-                </div>
-                <span className="font-code text-[10px] text-[#93ccff] block">Connected (10.240.12.88)</span>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#c0c1ff] text-base">difference</span>
-                  <span className="font-code text-[9px] text-[#89929b]">88 KB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] truncate">
-                  Diff Root CA Bundle Patch
-                </div>
-                <span className="font-code text-[10px] text-[#c0c1ff] block">Patch Applied</span>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="material-symbols-outlined text-[#68dba9] text-base">task_alt</span>
-                  <span className="font-code text-[9px] text-[#89929b]">310 KB</span>
-                </div>
-                <div className="font-headline font-semibold text-[11px] text-[#dae2fd] truncate">
-                  SAP GUI Handshake 200 OK
-                </div>
-                <span className="font-code text-[10px] text-[#68dba9] block">HTTP 200 Valid</span>
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -442,6 +425,21 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
               </span>
             </div>
 
+            {/* Approval Status Banner if already approved */}
+            {activeTicket.verificationTier1Approved && (
+              <div className="p-3.5 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 flex items-start gap-3 text-xs text-[#68dba9]">
+                <span className="material-symbols-outlined text-lg mt-0.5 shrink-0">check_circle</span>
+                <div>
+                  <strong className="font-headline font-bold block text-sm text-white">
+                    Pekerjaan Telah Anda Setujui (Tier-1 Pass)
+                  </strong>
+                  <span className="text-[11px] text-emerald-200">
+                    SOP telah diverifikasi. Tiket saat ini menunggu validasi akhir pemohon ({activeTicket.submitterName}) di Portal Karyawan.
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="p-3.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-2 text-xs">
               <span className="font-headline font-semibold text-[#dae2fd] block">
                 Aturan & Tata Alir Verifikasi:
@@ -467,7 +465,11 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                     `Pekerjaan Staf IT pada tiket #${activeTicket.referenceCode} berhasil disetujui! Notifikasi validasi pekerjaan dialirkan ke Portal Karyawan (${activeTicket.submitterName}).`
                   );
                 }}
-                className="w-full p-4 rounded-xl bg-gradient-to-r from-[#25a475] to-[#208c63] hover:from-[#208c63] hover:to-[#1a7351] text-[#00311f] font-headline font-bold text-sm shadow-lg transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer border border-[#68dba9]/40"
+                className={`w-full p-4 rounded-xl font-headline font-bold text-sm shadow-lg transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer border ${
+                  activeTicket.verificationTier1Approved
+                    ? 'bg-[#1e4a38] hover:bg-[#25a475] text-white border-[#68dba9]/50'
+                    : 'bg-gradient-to-r from-[#25a475] to-[#208c63] hover:from-[#208c63] hover:to-[#1a7351] text-[#00311f] border-[#68dba9]/40'
+                }`}
               >
                 <div className="flex items-center gap-3 text-left">
                   <div className="w-9 h-9 rounded-lg bg-[#00311f]/20 flex items-center justify-center text-white shrink-0">
@@ -477,10 +479,12 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                   </div>
                   <div>
                     <div className="text-white font-bold leading-tight">
-                      Setujui Pekerjaan
+                      {activeTicket.verificationTier1Approved ? 'Perbarui Persetujuan SOP' : 'Setujui Pekerjaan'}
                     </div>
                     <div className="text-emerald-100 text-[11px] font-normal">
-                      Lolos SOP • Lanjutkan ke Verifikasi Klien
+                      {activeTicket.verificationTier1Approved
+                        ? 'Kepatuhan SOP sudah lolos verifikasi Anda'
+                        : 'Lolos SOP • Lanjutkan ke Verifikasi Klien'}
                     </div>
                   </div>
                 </div>
