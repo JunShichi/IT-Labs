@@ -1062,9 +1062,40 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                     </div>
 
                     {activeResolvedTicket.status === 'UNDER_VERIFICATION' ? (
-                      <>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Opsi 1: Selesai Sepenuhnya */}
+                      !activeResolvedTicket.verificationTier1Approved ? (
+                        <div className="p-6 rounded-2xl bg-[#060e20] border-2 border-[#a882ff]/50 space-y-4 text-center">
+                          <div className="w-14 h-14 rounded-2xl bg-[#a882ff]/15 border border-[#a882ff]/40 flex items-center justify-center text-[#c0a2ff] mx-auto shadow-md">
+                            <span className="material-symbols-outlined text-3xl">hourglass_top</span>
+                          </div>
+                          <div className="space-y-1.5 max-w-lg mx-auto">
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-code bg-[#a882ff]/20 text-[#c0a2ff] border border-[#a882ff]/40 font-bold">
+                              MENUNGGU VERIFIKASI IT MANAGER (TIER-1)
+                            </span>
+                            <h5 className="font-headline font-bold text-sm text-[#dae2fd]">
+                              Pekerjaan Staf IT Sedang Ditinjau oleh IT Operations Manager
+                            </h5>
+                            <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
+                              Staf IT telah menyelesaikan perbaikan teknis pada unit <strong>{activeResolvedTicket.device}</strong>. Sesuai tata tertib SOP, hasil pekerjaan wajib diverifikasi dan disetujui terlebih dahulu oleh IT Operations Manager (Bpk. Hendra Gunawan). 
+                              Setelah disetujui, tombol konfirmasi penyelesaian akan otomatis aktif di sini untuk Anda.
+                            </p>
+                          </div>
+                          <div className="pt-2 flex justify-center items-center gap-2 text-[11px] font-code text-[#89929b]">
+                            <span className="w-2 h-2 rounded-full bg-[#e0b757] animate-pulse"></span>
+                            <span>Status: Peninjauan Kepatuhan SOP & Dokumen Pengujian</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Banner Disetujui IT Manager */}
+                          <div className="p-3.5 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/50 flex items-center gap-2.5 text-xs text-[#68dba9]">
+                            <span className="material-symbols-outlined text-base">verified</span>
+                            <span className="font-headline font-semibold text-[#dae2fd]">
+                              Disetujui oleh IT Manager Hendra Gunawan! Silakan lakukan peninjauan dan konfirmasi hasil perbaikan perangkat Anda.
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Opsi 1: Selesai Sepenuhnya */}
                           <div
                             onClick={() => setResolutionChoice('resolved')}
                             className={`p-4 rounded-xl border-2 transition-all cursor-pointer space-y-3 ${
@@ -1204,7 +1235,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                           )}
                         </div>
                       </>
-                    ) : (
+                    )) : (
                       /* If already RESOLVED or CLOSED */
                       <div className="p-4 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 space-y-2">
                         <div className="flex items-center gap-2 text-[#68dba9] font-headline text-xs font-bold">

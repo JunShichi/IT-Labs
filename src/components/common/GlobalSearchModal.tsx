@@ -55,17 +55,29 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     { id: 'my_tickets_done', label: 'Tiket Saya: Selesai & Verifikasi Kasus', icon: 'task_alt', portal: 'Karyawan' },
     { id: 'ticket_history', label: 'Riwayat Tiket: Arsip Kasus & Tinjauan Selesai', icon: 'history', portal: 'Karyawan' },
     { id: 'tech_queue', label: 'Workspace Teknisi: Antrean Tiket Global', icon: 'inbox', portal: 'Teknisi' },
+    { id: 'tech_create_ticket', label: 'Workspace Teknisi: Tiket Baru (Input Pelaporan Karyawan)', icon: 'add_circle', portal: 'Teknisi' },
     { id: 'tech_desk', label: 'Workspace Teknisi: Tiket On Desk & Planner', icon: 'desk', portal: 'Teknisi' },
     { id: 'tech_execution', label: 'Workspace Teknisi: Checklist Eksekusi & Bypass', icon: 'checklist', portal: 'Teknisi' },
     { id: 'tech_verification', label: 'Workspace Teknisi: Verifikasi 2-Tahap & Galeri Bukti', icon: 'verified', portal: 'Teknisi' },
     { id: 'tech_resolved', label: 'Workspace Teknisi: Riwayat Selesai & Closed Vault', icon: 'task_alt', portal: 'Teknisi' },
+    { id: 'mgr_verification', label: 'Portal IT Manager: Verifikasi & Approval Tiket', icon: 'fact_check', portal: 'IT Manager' },
+    { id: 'mgr_employee_db', label: 'Portal IT Manager: Database Karyawan (Google Admin Sync)', icon: 'badge', portal: 'IT Manager' },
+    { id: 'mgr_digital_assets', label: 'Portal IT Manager: Database Aset Digital (Sandi Vault)', icon: 'key', portal: 'IT Manager' },
+    { id: 'mgr_ecosystem_status', label: 'Portal IT Manager: Status Platform Ekosistem Bantu Teman', icon: 'hub', portal: 'IT Manager' },
     { id: 'ai_diagnostic', label: 'Peralatan: Diagnostik AI Multi-Vektor & RCA', icon: 'psychology', portal: 'Teknisi' },
     { id: 'service_catalog', label: 'Peralatan: Katalog Layanan & GA Coordination', icon: 'dns', portal: 'Teknisi' },
     { id: 'automation_scripts', label: 'Peralatan: Skrip Otomasi & Runbook TTY', icon: 'terminal', portal: 'Teknisi' },
     { id: 'sla_monitor', label: 'Peralatan: Pemantau SLA & Radar Risiko', icon: 'timer', portal: 'Teknisi' },
   ];
 
-  const targetPortal = currentRole === 'EMPLOYEE' ? 'Karyawan' : currentRole === 'TECHNICIAN' ? 'Teknisi' : null;
+  const targetPortal =
+    currentRole === 'EMPLOYEE'
+      ? 'Karyawan'
+      : currentRole === 'IT_MANAGER'
+      ? 'IT Manager'
+      : currentRole === 'TECHNICIAN'
+      ? 'Teknisi'
+      : null;
   const filteredNavItems = quickNavItems
     .filter((item) => (targetPortal ? item.portal === targetPortal : true))
     .filter(

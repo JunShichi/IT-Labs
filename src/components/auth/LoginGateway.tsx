@@ -6,15 +6,21 @@ interface LoginGatewayProps {
 }
 
 export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) => {
-  const [identity, setIdentity] = useState('technician.reza');
+  const [identity, setIdentity] = useState('hendra.gunawan');
   const [password, setPassword] = useState('OpsShield#2025!');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [targetRole, setTargetRole] = useState<'EMPLOYEE' | 'TECHNICIAN'>('TECHNICIAN');
+  const [targetRole, setTargetRole] = useState<'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER'>('IT_MANAGER');
 
-  const generateProfile = (role: 'EMPLOYEE' | 'TECHNICIAN', idText: string): UserProfile => {
+  const generateProfile = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER', idText: string): UserProfile => {
     const cleanId = idText.trim();
-    const email = cleanId.includes('@') ? cleanId : `${cleanId || (role === 'EMPLOYEE' ? 'karyawan.rian' : 'technician.reza')}@kantor.co.id`;
+    const defaultEmail =
+      role === 'EMPLOYEE'
+        ? 'karyawan.rian'
+        : role === 'IT_MANAGER'
+        ? 'hendra.gunawan'
+        : 'technician.reza';
+    const email = cleanId.includes('@') ? cleanId : `${cleanId || defaultEmail}@kantor.co.id`;
     
     let name = '';
     let nik = '';
@@ -30,6 +36,10 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
         nik = 'EMP-88204';
       }
       division = 'FinOps Department';
+    } else if (role === 'IT_MANAGER') {
+      name = 'Bpk. Hendra Gunawan';
+      nik = 'ITM-00101';
+      division = 'IT Operations Management';
     } else {
       if (cleanId === 'technician.reza' || cleanId.toLowerCase().includes('reza')) {
         name = 'Reza Pratama';
@@ -42,12 +52,15 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
       division = 'IT Operations Desk';
     }
 
-    const initials = name
-      .split(' ')
-      .map((p) => p.charAt(0))
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || (role === 'EMPLOYEE' ? 'RA' : 'RP');
+    const initials =
+      role === 'IT_MANAGER'
+        ? 'HG'
+        : name
+            .split(' ')
+            .map((p) => p.charAt(0))
+            .join('')
+            .slice(0, 2)
+            .toUpperCase() || (role === 'EMPLOYEE' ? 'RA' : 'RP');
 
     return {
       name,
@@ -59,9 +72,15 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     };
   };
 
-  const handleExecuteLogin = (forcedRole?: 'EMPLOYEE' | 'TECHNICIAN') => {
+  const handleExecuteLogin = (forcedRole?: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER') => {
     setIsLoading(true);
-    const chosenRole = forcedRole || (identity.toLowerCase().includes('karyawan') || targetRole === 'EMPLOYEE' ? 'EMPLOYEE' : 'TECHNICIAN');
+    const chosenRole =
+      forcedRole ||
+      (identity.toLowerCase().includes('hendra') || targetRole === 'IT_MANAGER'
+        ? 'IT_MANAGER'
+        : identity.toLowerCase().includes('karyawan') || targetRole === 'EMPLOYEE'
+        ? 'EMPLOYEE'
+        : 'TECHNICIAN');
     const profile = generateProfile(chosenRole, identity);
 
     setTimeout(() => {
@@ -75,10 +94,12 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
     handleExecuteLogin();
   };
 
-  const handleQuickRole = (role: 'EMPLOYEE' | 'TECHNICIAN') => {
+  const handleQuickRole = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER') => {
     setTargetRole(role);
     if (role === 'EMPLOYEE') {
       setIdentity('karyawan.rian');
+    } else if (role === 'IT_MANAGER') {
+      setIdentity('hendra.gunawan');
     } else {
       setIdentity('technician.reza');
     }
@@ -147,31 +168,43 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
             </p>
           </div>
 
-          {/* Quick Role Gateway Toggle Buttons */}
-          <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#060e20] rounded-xl border border-[#3f4850]/60 text-xs font-label">
+          {/* Quick Role Gateway Toggle Buttons (3 Portals) */}
+          <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#060e20] rounded-xl border border-[#3f4850]/60 text-xs font-label">
+            <button
+              type="button"
+              onClick={() => handleQuickRole('IT_MANAGER')}
+              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all font-semibold ${
+                targetRole === 'IT_MANAGER'
+                  ? 'bg-[#a882ff] text-[#120826] shadow-sm'
+                  : 'text-[#bfc7d2] hover:text-[#dae2fd]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">verified_user</span>
+              <span className="truncate">IT Manager</span>
+            </button>
             <button
               type="button"
               onClick={() => handleQuickRole('TECHNICIAN')}
-              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all font-semibold ${
+              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all font-semibold ${
                 targetRole === 'TECHNICIAN'
                   ? 'bg-[#3198dc] text-[#002c47] shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
               }`}
             >
-              <span className="material-symbols-outlined text-base">engineering</span>
-              <span>Workspace Teknisi</span>
+              <span className="material-symbols-outlined text-[15px]">engineering</span>
+              <span className="truncate">Teknisi</span>
             </button>
             <button
               type="button"
               onClick={() => handleQuickRole('EMPLOYEE')}
-              className={`py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all font-semibold ${
+              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all font-semibold ${
                 targetRole === 'EMPLOYEE'
-                  ? 'bg-[#3198dc] text-[#002c47] shadow-sm'
+                  ? 'bg-[#25a475] text-[#00311f] shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
               }`}
             >
-              <span className="material-symbols-outlined text-base">badge</span>
-              <span>Portal Karyawan</span>
+              <span className="material-symbols-outlined text-[15px]">badge</span>
+              <span className="truncate">Karyawan</span>
             </button>
           </div>
 

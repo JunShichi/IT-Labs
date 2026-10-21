@@ -1,4 +1,4 @@
-export type UserRole = 'EMPLOYEE' | 'TECHNICIAN' | 'GATE_LOGIN';
+export type UserRole = 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GATE_LOGIN';
 
 export type TicketPriority = 'P1' | 'P2' | 'P3' | 'P4';
 
@@ -92,6 +92,14 @@ export interface Ticket {
   evidenceFiles?: { name: string; size: string; type: string; url?: string; verified?: boolean }[];
   verificationTier1Approved?: boolean; // IT Manager
   verificationTier2Approved?: boolean; // Client
+  revisionCount?: number; // Jumlah iterasi revisi arahan IT Manager
+  managerRevisionNotes?: string; // Catatan arahan revisi terkini dari IT Manager
+  managerRevisionHistory?: {
+    revisionNumber: number;
+    requestedAt: string;
+    notes: string;
+    resolvedAt?: string;
+  }[];
   workflowSteps?: WorkflowStep[];
   rcaAnalysis?: RCAAnalysis;
   deviceSpecs?: DeviceSpecification;
@@ -149,4 +157,30 @@ export interface AuditLogItem {
   status: 'SUCCESS' | 'WARNING' | 'ALERT';
   hash: string;
   ipAddress: string;
+}
+
+export type NotificationType =
+  | 'ON_DESK_NEW'               // 1. Staf IT: Tiket on desk baru untuk ditinjau
+  | 'TICKET_IN_PROGRESS'        // 2. Karyawan: Tiket diambil oleh staf IT (track di Tiket Saya > Dalam Pengerjaan)
+  | 'MANAGER_REVIEW'            // 3a. Karyawan: Pengerjaan selesai, verifikasi IT Manager
+  | 'CLIENT_VALIDATION'         // 3b. Karyawan: Verifikasi & validasi pekerjaan staf IT di portal karyawan
+  | 'TICKET_CLOSED_HISTORY'     // 4. Staf IT: Tiket ditutup & tersimpan di riwayat pekerjaan
+  | 'REVISION_REQUIRED'         // IT Manager meminta revisi / perbaikan ke Teknisi
+  | 'RE_VERIFICATION_SUBMITTED';// Teknisi kirim ulang perbaikan ke IT Manager
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  ticketId?: string;
+  referenceCode?: string;
+  targetRole: 'ALL' | 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER';
+  actionTarget?: {
+    role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER';
+    screen: string;
+    subTab?: 'on_desk' | 'in_progress' | 'resolved' | string;
+  };
 }

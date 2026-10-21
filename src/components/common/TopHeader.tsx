@@ -1,4 +1,6 @@
-import { UserRole, UserProfile } from '../../types/itsm';
+import React, { useState } from 'react';
+import { UserRole, UserProfile, AppNotification } from '../../types/itsm';
+import { NotificationDropdown } from './NotificationDropdown';
 
 interface TopHeaderProps {
   currentRole: UserRole;
@@ -6,6 +8,9 @@ interface TopHeaderProps {
   onOpenLogout: () => void;
   userProfile?: UserProfile;
   unreadCount?: number;
+  notifications?: AppNotification[];
+  onSelectNotification?: (notification: AppNotification) => void;
+  onMarkAllAsRead?: () => void;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -13,13 +18,32 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenSearch,
   onOpenLogout,
   userProfile,
-  unreadCount = 2,
+  unreadCount = 0,
+  notifications = [],
+  onSelectNotification,
+  onMarkAllAsRead,
 }) => {
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const isEmployee = currentRole === 'EMPLOYEE';
-  const userName = userProfile?.name || (isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
-  const userNik = userProfile?.nik || (isEmployee ? 'EMP-88204' : 'TECH-99104');
-  const userDivision = userProfile?.division || (isEmployee ? 'FinOps' : 'IT Operations Desk');
-  const userAvatar = userProfile?.avatar || (isEmployee ? 'RA' : 'RP');
+  const isManager = currentRole === 'IT_MANAGER';
+  const userName =
+    userProfile?.name ||
+    (isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
+  const userNik =
+    userProfile?.nik ||
+    (isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
+  const userDivision =
+    userProfile?.division ||
+    (isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
+  const userAvatar =
+    userProfile?.avatar ||
+    (isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
+
+  // Count unread for the current role
+  const roleUnreadCount = notifications.filter(
+    (n) => (n.targetRole === 'ALL' || n.targetRole === currentRole) && !n.read
+  ).length;
+  const effectiveUnreadCount = unreadCount || roleUnreadCount;
 
   return (
     <header className="h-16 w-full border-b border-[#3f4850]/40 bg-[#131b2e]/95 backdrop-blur-md sticky top-0 z-40 px-4 lg:px-6 flex items-center justify-between gap-4 select-none">
@@ -35,13 +59,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </h1>
             <div
               className={`px-2.5 py-0.5 rounded-md text-[11px] font-code font-bold border flex items-center gap-1.5 shadow-sm select-none ${
-                isEmployee
+                isManager
+                  ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/40'
+                  : isEmployee
                   ? 'bg-[#3198dc]/15 text-[#93ccff] border-[#93ccff]/40'
                   : 'bg-[#25a475]/15 text-[#68dba9] border-[#68dba9]/40'
               }`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-              <span>{isEmployee ? 'Portal Karyawan' : 'Workspace Teknisi'}</span>
+              <span>
+                {isManager
+                  ? 'Portal IT Manager'
+                  : isEmployee
+                  ? 'Portal Karyawan'
+                  : 'Workspace Teknisi'}
+              </span>
             </div>
           </div>
           <p className="font-code text-[11px] text-[#89929b] mt-0.5 leading-none">
@@ -68,17 +100,40 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
       {/* Right Controls: Notifications, User Profile with Logout Click */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Notifications */}
-        <button
-          className="relative p-2 rounded-lg bg-[#060e20]/60 hover:bg-[#222a3d] border border-[#3f4850]/40 text-[#dae2fd] transition-colors cursor-pointer"
-          title="Notifikasi Masuk"
-          onClick={() => alert('Tidak ada notifikasi sistem baru.')}
-        >
-          <span className="material-symbols-outlined text-[19px]">notifications</span>
-          {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#ffb4ab] ring-2 ring-[#0b1326] animate-pulse"></span>
-          )}
-        </button>
+        {/* Notifications Button & Dropdown Container */}
+        <div className="relative">
+          <button
+            type="button"
+            className={`relative p-2 rounded-lg border transition-all cursor-pointer ${
+              isNotificationOpen
+                ? 'bg-[#222a3d] border-[#93ccff]/60 text-[#93ccff] shadow-sm ring-1 ring-[#93ccff]/30'
+                : 'bg-[#060e20]/60 hover:bg-[#222a3d] border-[#3f4850]/40 text-[#dae2fd]'
+            }`}
+            title="Pemberitahuan Sistem (Notifikasi)"
+            onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+          >
+            <span className="material-symbols-outlined text-[19px]">notifications</span>
+            {effectiveUnreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ffb4ab] text-[#410002] font-code text-[10px] font-bold flex items-center justify-center ring-2 ring-[#0b1326] animate-pulse">
+                {effectiveUnreadCount}
+              </span>
+            )}
+          </button>
+
+          <NotificationDropdown
+            isOpen={isNotificationOpen}
+            onClose={() => setIsNotificationOpen(false)}
+            notifications={notifications}
+            currentRole={currentRole}
+            onSelectNotification={(n) => {
+              setIsNotificationOpen(false);
+              if (onSelectNotification) onSelectNotification(n);
+            }}
+            onMarkAllAsRead={() => {
+              if (onMarkAllAsRead) onMarkAllAsRead();
+            }}
+          />
+        </div>
 
         <div className="h-6 w-px bg-[#3f4850]/40"></div>
 
@@ -89,7 +144,29 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-xl hover:bg-[#222a3d]/80 border border-transparent hover:border-[#3f4850]/60 transition-all text-left group cursor-pointer"
           title="Klik nama pengguna untuk melihat profil atau keluar sesi (Logout)"
         >
-          {isEmployee ? (
+          {isManager ? (
+            <>
+              <div className="relative shrink-0">
+                <div className="w-8 h-8 rounded-full bg-[#a882ff]/20 border border-[#a882ff]/60 flex items-center justify-center text-[#c0a2ff] font-bold text-xs shadow-inner group-hover:scale-105 transition-transform">
+                  {userAvatar}
+                </div>
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#e0b757] ring-2 ring-[#131b2e]" title="Supervisor Online"></span>
+              </div>
+              <div className="hidden sm:block text-left leading-tight">
+                <div className="flex items-center gap-1">
+                  <p className="font-headline text-xs font-semibold text-[#dae2fd] group-hover:text-[#c0a2ff] transition-colors">
+                    {userName}
+                  </p>
+                  <span className="material-symbols-outlined text-[15px] text-[#89929b] group-hover:text-[#c0a2ff] transition-colors">
+                    expand_more
+                  </span>
+                </div>
+                <p className="font-code text-[10px] text-[#a882ff] font-medium flex items-center gap-1">
+                  IT Operations Manager • {userNik}
+                </p>
+              </div>
+            </>
+          ) : isEmployee ? (
             <>
               <div className="w-8 h-8 rounded-full bg-[#3198dc]/20 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] font-bold text-xs shadow-inner shrink-0 group-hover:scale-105 transition-transform">
                 {userAvatar}

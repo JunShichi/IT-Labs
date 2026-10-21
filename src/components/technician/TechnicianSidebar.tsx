@@ -53,7 +53,30 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
             </div>
           </button>
 
-          {/* 2. Tiket On Desk */}
+          {/* 2. Tiket Baru (Input Pelaporan Karyawan) */}
+          <button
+            onClick={() => onSelectMenu('create_ticket')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-all cursor-pointer ${
+              currentMenu === 'create_ticket'
+                ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff] shadow-sm'
+                : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#131b2e]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className={`material-symbols-outlined text-[19px] ${currentMenu === 'create_ticket' ? 'text-[#93ccff]' : 'text-[#89929b]'}`}>
+                add_circle
+              </span>
+              <div className="flex flex-col leading-tight">
+                <span className="font-semibold text-[#dae2fd]">Tiket Baru</span>
+                <span className="text-[10px] font-code text-[#89929b]">Input Pelaporan Karyawan</span>
+              </div>
+            </div>
+            {currentMenu === 'create_ticket' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-ping mr-1"></span>
+            )}
+          </button>
+
+          {/* 3. Tiket On Desk */}
           <button
             onClick={() => onSelectMenu('on_desk')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${

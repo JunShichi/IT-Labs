@@ -77,6 +77,13 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
 
         {/* Global Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={onOpenCreateTicket}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2a354d] text-[#93ccff] border border-[#93ccff]/40 font-headline text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[17px]">add_circle</span>
+            <span>+ Tiket Baru</span>
+          </button>
 
           {tickets.length > 0 && (
             <button

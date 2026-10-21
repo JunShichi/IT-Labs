@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor } from '../../types/itsm';
+import { TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor, UserProfile } from '../../types/itsm';
 import {
   getDeviceSpecification,
   detectClientDeviceEnvironment,
@@ -8,6 +8,7 @@ import {
   extractHardwareSerialOrImei,
 } from '../../utils/deviceSpecsHelper';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { IT_STAFF_MEMBERS, ITStaffMember } from '../../data/mockData';
 
 interface CreateTicketFormProps {
   onSubmitSuccess: (ticketData: {
@@ -26,11 +27,28 @@ interface CreateTicketFormProps {
     otherDeviceName?: string;
     isOtherDevice?: boolean;
     isNonDeviceService?: boolean;
+    reporterName?: string;
+    reporterDivision?: string;
+    reporterNik?: string;
+    isEmergencyTechnicianIntake?: boolean;
+    assignedTechnician?: {
+      name: string;
+      role: string;
+      avatar: string;
+      nik: string;
+    };
   }) => void;
   onCancel: () => void;
+  isTechnicianEmergencyMode?: boolean;
+  technicianUser?: UserProfile;
 }
 
-export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSuccess, onCancel }) => {
+export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
+  onSubmitSuccess,
+  onCancel,
+  isTechnicianEmergencyMode = false,
+  technicianUser,
+}) => {
   // Status resolusi layar viewport
   const [viewportWidth, setViewportWidth] = useState<number>(
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -86,6 +104,71 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
   const [selfResolved, setSelfResolved] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
+
+  // Data Master Karyawan Terdaftar di Sistem
+  const REGISTERED_EMPLOYEES = [
+    { name: 'Rian Anggoro', division: 'FinOps & Keuangan', nik: 'EMP-88204' },
+    { name: 'Siti Nurhaliza', division: 'Human Capital & HR', nik: 'EMP-77102' },
+    { name: 'Ahmad Fauzi', division: 'Marketing & Digital Sales', nik: 'EMP-66301' },
+    { name: 'Dewi Lestari', division: 'Supply Chain & Procurement', nik: 'EMP-55409' },
+    { name: 'Hendra Wijaya', division: 'Engineering & Dev', nik: 'EMP-44210' },
+    { name: 'Budi Santoso', division: 'Operasional & Logistik', nik: 'EMP-33105' },
+    { name: 'Maya Indah', division: 'Legal & Compliance', nik: 'EMP-22108' },
+    { name: 'Kevin Pratama', division: 'Business Intelligence & Data', nik: 'EMP-11904' },
+    { name: 'Putri Ananda', division: 'Public Relations & CSR', nik: 'EMP-55112' },
+    { name: 'Dimas Wicaksono', division: 'Enterprise Sales', nik: 'EMP-66290' },
+  ];
+
+  // State Identitas Karyawan Pelapor (Workspace Teknisi)
+  // Nama: input sendiri / manual dengan search otomatis dari yang terdaftar di sistem
+  // Bidang Pekerjaan: otomatis dari pencarian nama karena sudah terdaftar di sistem
+  const [reporterName, setReporterName] = useState('Rian Anggoro');
+  const [reporterDivision, setReporterDivision] = useState('FinOps & Keuangan (EMP-88204)');
+  const [reporterNik, setReporterNik] = useState('EMP-88204');
+  const [isReporterDropdownOpen, setIsReporterDropdownOpen] = useState(false);
+
+  // Helper pencarian live karyawan
+  const handleReporterNameChange = (val: string) => {
+    setReporterName(val);
+    setIsReporterDropdownOpen(true);
+    // Cek apakah ada kecocokan nama langsung (case-insensitive) di sistem
+    const matched = REGISTERED_EMPLOYEES.find(
+      (emp) => emp.name.toLowerCase() === val.trim().toLowerCase()
+    );
+    if (matched) {
+      setReporterDivision(`${matched.division} (${matched.nik})`);
+      setReporterNik(matched.nik);
+    }
+  };
+
+  const handleSelectEmployee = (emp: { name: string; division: string; nik: string }) => {
+    setReporterName(emp.name);
+    setReporterDivision(`${emp.division} (${emp.nik})`);
+    setReporterNik(emp.nik);
+    setIsReporterDropdownOpen(false);
+  };
+
+  // Filter karyawan yang cocok untuk dropdown
+  const filteredEmployees = REGISTERED_EMPLOYEES.filter((emp) => {
+    if (!reporterName) return true;
+    const q = reporterName.toLowerCase();
+    return (
+      emp.name.toLowerCase().includes(q) ||
+      emp.division.toLowerCase().includes(q) ||
+      emp.nik.toLowerCase().includes(q)
+    );
+  });
+
+  const matchedEmployee = REGISTERED_EMPLOYEES.find(
+    (emp) => emp.name.toLowerCase() === reporterName.trim().toLowerCase()
+  );
+
+  // Filter pilihan staf IT yang bisa menangani tiket (kecuali IT Manager)
+  const AVAILABLE_IT_STAFF = IT_STAFF_MEMBERS.filter((s) => !s.isManager);
+  const [selectedTechnicianPIC, setSelectedTechnicianPIC] = useState<ITStaffMember>(() => {
+    const matched = AVAILABLE_IT_STAFF.find((s) => s.name === technicianUser?.name);
+    return matched || AVAILABLE_IT_STAFF[0];
+  });
 
   // Kategori Perangkat & Konektivitas menentukan visibilitas pemilihan perangkat dan status kepemilikan aset
   const isHardwareCategory = category === 'hardware_network';
@@ -226,6 +309,18 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
         otherDeviceName: ownership === 'other_device' ? (otherDeviceName.trim() || 'Perangkat Fasilitas Kantor') : undefined,
         isOtherDevice: ownership === 'other_device',
         isNonDeviceService: !isHardwareCategory,
+        reporterName: isTechnicianEmergencyMode ? (reporterName.trim() || 'Karyawan Pelapor') : undefined,
+        reporterDivision: isTechnicianEmergencyMode ? (reporterDivision.trim() || 'Divisi Karyawan') : undefined,
+        reporterNik: isTechnicianEmergencyMode ? (reporterNik.trim() || 'EMP-INTERNAL') : undefined,
+        isEmergencyTechnicianIntake: isTechnicianEmergencyMode,
+        assignedTechnician: isTechnicianEmergencyMode
+          ? {
+              name: selectedTechnicianPIC.name,
+              role: selectedTechnicianPIC.role,
+              avatar: selectedTechnicianPIC.avatar,
+              nik: selectedTechnicianPIC.nik,
+            }
+          : undefined,
       });
     }, 900);
   };
@@ -244,46 +339,197 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
   return (
     <div className="space-y-6 pb-12">
       {/* Header & Sub-Actions */}
+      {/* Header & Sub-Actions */}
       <header className="pb-5 border-b border-[#3f4850]/40 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <nav className="flex items-center gap-2 text-xs font-label text-[#89929b] mb-1.5">
-            <button onClick={onCancel} className="hover:text-[#93ccff] transition-colors flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">home</span>
-              Portal Karyawan
+            <button onClick={onCancel} className="hover:text-[#93ccff] transition-colors flex items-center gap-1 cursor-pointer">
+              <span className="material-symbols-outlined text-[14px]">
+                {isTechnicianEmergencyMode ? 'build' : 'home'}
+              </span>
+              {isTechnicianEmergencyMode ? 'Workspace Teknisi' : 'Portal Karyawan'}
             </button>
             <span className="text-[#3f4850]">/</span>
             <span className="text-[#93ccff] font-semibold flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">confirmation_number</span>
+              <span className="material-symbols-outlined text-[14px]">add_circle</span>
               Tiket Baru
             </span>
           </nav>
           <h2 className="font-headline font-bold text-2xl text-[#dae2fd] tracking-tight flex items-center gap-3">
-            Buat Tiket Permasalahan IT Baru
+            {isTechnicianEmergencyMode ? 'Input Tiket Permasalahan IT Baru' : 'Buat Tiket Permasalahan IT Baru'}
             <span className="px-2.5 py-0.5 rounded-full text-xs font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 font-medium">
-              ITSM Intake Modul
+              {isTechnicianEmergencyMode ? 'Alur Langsung Dalam Pengerjaan' : 'ITSM Intake Modul'}
             </span>
           </h2>
           <p className="font-body text-xs text-[#bfc7d2] mt-1 max-w-2xl">
-            Laporkan kendala perangkat keras, software, jaringan, atau permintaan akses dengan bantuan AI Diagnostic Analyzer.
+            {isTechnicianEmergencyMode
+              ? 'Formulir input tiket permasalahan IT karyawan. Tiket langsung diajukan ke status Dalam Pengerjaan dengan pilihan staf IT yang ditugaskan sebagai PIC penanganan.'
+              : 'Laporkan kendala perangkat keras, software, jaringan, atau permintaan akses dengan bantuan AI Diagnostic Analyzer.'}
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 text-[#89929b]">
-            <span className="w-2 h-2 rounded-full bg-[#68dba9]"></span>
-            <span className="font-code text-[11px] text-[#dae2fd]">Draft Tersimpan Otomatis</span>
-            <span className="font-code text-[10px] text-[#89929b]">14:28:10</span>
-          </div>
+          {isTechnicianEmergencyMode ? (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 text-[#93ccff]">
+              <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse"></span>
+              <span className="font-code text-[11px] font-bold">PIC Ditugaskan: {selectedTechnicianPIC.name}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 text-[#89929b]">
+              <span className="w-2 h-2 rounded-full bg-[#68dba9]"></span>
+              <span className="font-code text-[11px] text-[#dae2fd]">Draft Tersimpan Otomatis</span>
+              <span className="font-code text-[10px] text-[#89929b]">14:28:10</span>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d]/70 hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#ffb4ab] border border-[#3f4850]/50 hover:border-[#ffb4ab]/50 font-label text-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d]/70 hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] border border-[#3f4850]/50 hover:border-[#93ccff]/50 font-label text-xs transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">restart_alt</span>
             <span>Reset Form</span>
           </button>
         </div>
       </header>
+
+      {/* Frame Identitas Karyawan Pelapor (Khusus Workspace Teknisi) */}
+      {isTechnicianEmergencyMode && (
+        <div className="bg-[#171f33] border border-[#3f4850]/50 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center shadow-inner">
+                <span className="material-symbols-outlined text-xl">person_search</span>
+              </div>
+              <div>
+                <h3 className="font-headline font-bold text-sm text-[#dae2fd] flex items-center gap-2">
+                  Identitas Karyawan Pelapor
+                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30">
+                    Direktori Karyawan Aktif
+                  </span>
+                </h3>
+                <p className="text-xs text-[#89929b]">
+                  Ketik nama karyawan atau gunakan fitur pencarian otomatis terdaftar. Bidang pekerjaan (departemen/divisi) terisi otomatis dari sistem.
+                </p>
+              </div>
+            </div>
+            {matchedEmployee && (
+              <div className="flex items-center gap-1.5 text-xs font-code text-[#68dba9] bg-[#131b2e] px-3 py-1 rounded-lg border border-[#68dba9]/30 self-start sm:self-auto">
+                <span className="material-symbols-outlined text-sm">verified</span>
+                Terdaftar: {matchedEmployee.nik}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Field 1: Nama Karyawan (Input Sendiri/Manual dengan Fitur Search Otomatis) */}
+            <div className="relative">
+              <label className="text-xs font-semibold text-[#bfc7d2] block mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-[#93ccff]">badge</span>
+                  Nama Karyawan Pelapor:
+                  <span className="text-[#ffb4ab]">*</span>
+                </span>
+                <span className="text-[10px] font-code text-[#89929b]">Input Manual / Auto-Search</span>
+              </label>
+
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm text-[#89929b]">
+                  search
+                </span>
+                <input
+                  type="text"
+                  value={reporterName}
+                  onChange={(e) => handleReporterNameChange(e.target.value)}
+                  onFocus={() => setIsReporterDropdownOpen(true)}
+                  placeholder="Ketik nama karyawan (misal: Rian, Siti, Ahmad, Dewi...)"
+                  className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] placeholder:text-[#89929b]/60 focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 outline-none transition-all"
+                />
+                {reporterName && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReporterName('');
+                      setReporterDivision('');
+                      setReporterNik('');
+                      setIsReporterDropdownOpen(true);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#89929b] hover:text-[#dae2fd] transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-sm">close</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Autocomplete / Search Dropdown yang terdaftar di sistem */}
+              {isReporterDropdownOpen && filteredEmployees.length > 0 && (
+                <div className="absolute z-30 left-0 right-0 mt-1.5 max-h-56 overflow-y-auto rounded-xl bg-[#060e20] border border-[#93ccff]/40 shadow-2xl p-1.5 space-y-1">
+                  <div className="px-2.5 py-1 text-[10px] font-code text-[#89929b] uppercase tracking-wider flex items-center justify-between border-b border-[#3f4850]/30">
+                    <span>Hasil Pencarian Direktori Karyawan ({filteredEmployees.length})</span>
+                    <span>Klik untuk Pilih</span>
+                  </div>
+                  {filteredEmployees.map((emp) => (
+                    <div
+                      key={emp.nik}
+                      onMouseDown={() => handleSelectEmployee(emp)}
+                      className="p-2 rounded-lg hover:bg-[#222a3d] cursor-pointer flex items-center justify-between transition-colors group"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-full bg-[#131b2e] border border-[#3f4850]/50 text-[#93ccff] group-hover:border-[#93ccff] flex items-center justify-center font-bold text-xs shrink-0">
+                          {emp.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-headline font-bold text-xs text-[#dae2fd] group-hover:text-[#93ccff] block truncate">
+                            {emp.name}
+                          </span>
+                          <span className="text-[10px] font-code text-[#89929b] block truncate">
+                            {emp.division} • {emp.nik}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-code px-2 py-0.5 rounded bg-[#222a3d] group-hover:bg-[#3198dc]/30 text-[#93ccff] shrink-0 border border-[#3f4850]/40">
+                        Pilih
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Field 2: Bidang Pekerjaan (Departemen/Divisi) - Otomatis dari pencarian nama */}
+            <div>
+              <label className="text-xs font-semibold text-[#bfc7d2] block mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-[#93ccff]">business</span>
+                  Bidang Pekerjaan (Departemen / Divisi):
+                  <span className="text-[#ffb4ab]">*</span>
+                </span>
+                <span className="text-[10px] font-code text-[#68dba9] flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[12px]">auto_fix_high</span>
+                  Otomatis dari Sistem
+                </span>
+              </label>
+
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm text-[#89929b]">
+                  corporate_fare
+                </span>
+                <input
+                  type="text"
+                  value={reporterDivision}
+                  onChange={(e) => setReporterDivision(e.target.value)}
+                  placeholder="Otomatis terisi dari hasil pencarian nama karyawan"
+                  className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] placeholder:text-[#89929b]/60 focus:border-[#93ccff] outline-none transition-all"
+                />
+                {reporterDivision && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-sm text-[#68dba9]">
+                    check_circle
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Single-Column Vertical Scroll Form */}
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -1467,21 +1713,119 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
             </div>
           </div>
 
+          {/* Pilihan Staf IT yang Menangani (Penetapan PIC) - Khusus Portal Teknisi */}
+          {isTechnicianEmergencyMode && (
+            <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/50 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#3f4850]/30">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[#93ccff] text-base">engineering</span>
+                  <label className="text-xs font-semibold text-[#dae2fd]">
+                    Penetapan PIC: Pilih Staf IT yang Akan Menangani Permasalahan:
+                    <span className="text-[#ffb4ab] ml-1">*</span>
+                  </label>
+                </div>
+                <span className="text-[10px] font-code text-[#89929b]">
+                  {AVAILABLE_IT_STAFF.length} Staf IT Teknisi Siaga
+                </span>
+              </div>
+              <p className="text-[11px] text-[#89929b]">
+                Pilih staf teknisi yang sekiranya dapat menangani kendala ini. Pengisi form tidak otomatis menjadi PIC, melainkan didelegasikan kepada staf IT yang Anda pilih di bawah.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+                {AVAILABLE_IT_STAFF.map((staff) => {
+                  const isSelected = selectedTechnicianPIC.nik === staff.nik;
+                  const isCurrentLoggedUser = staff.name === technicianUser?.name;
+                  return (
+                    <div
+                      key={staff.nik}
+                      onClick={() => setSelectedTechnicianPIC(staff)}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-left group ${
+                        isSelected
+                          ? 'border-[#93ccff] bg-[#3198dc]/20 shadow-md ring-1 ring-[#93ccff]/50'
+                          : 'border-[#3f4850]/40 bg-[#131b2e] hover:border-[#89929b]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                              isSelected ? 'bg-[#93ccff] text-[#003351]' : 'bg-[#222a3d] text-[#dae2fd]'
+                            }`}
+                          >
+                            {staff.avatar}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-headline font-bold text-xs text-[#dae2fd] truncate">
+                                {staff.name}
+                              </span>
+                              {isCurrentLoggedUser && (
+                                <span className="text-[9px] font-code px-1.5 py-0.2 rounded bg-[#3198dc]/30 text-[#93ccff] border border-[#93ccff]/30">
+                                  Anda
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-code text-[#89929b] block truncate">
+                              {staff.role}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`material-symbols-outlined text-base shrink-0 ${
+                            isSelected ? 'text-[#93ccff]' : 'text-[#3f4850] group-hover:text-[#89929b]'
+                          }`}
+                        >
+                          {isSelected ? 'check_circle' : 'radio_button_unchecked'}
+                        </span>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#3f4850]/20 flex items-center justify-between text-[10px] font-code">
+                        <span className="text-[#89929b] truncate max-w-[140px]" title={staff.specialty}>
+                          {staff.specialty.split(',')[0]}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded ${
+                            staff.activeTicketsCount === 0
+                              ? 'bg-[#25a475]/20 text-[#68dba9]'
+                              : 'bg-[#222a3d] text-[#bfc7d2]'
+                          }`}
+                        >
+                          {staff.activeTicketsCount} Tiket Aktif
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="p-4 rounded-xl bg-[#131b2e] border border-[#3f4850]/40 space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#222a3d] border border-[#93ccff]/40 flex items-center justify-center font-bold text-sm text-[#93ccff]">
-                  RA
+                <div className="w-10 h-10 rounded-full border bg-[#222a3d] border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center font-bold text-sm">
+                  {isTechnicianEmergencyMode
+                    ? (reporterName.trim().split(' ').map(n => n[0]).join('').slice(0, 2) || 'KP')
+                    : 'RA'}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-headline font-bold text-xs text-[#dae2fd]">Rian Anggoro</span>
-                    <span className="px-2 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9]">
-                      Pelapor Terverifikasi
+                    <span className="font-headline font-bold text-xs text-[#dae2fd]">
+                      {isTechnicianEmergencyMode
+                        ? (reporterName.trim() || 'Karyawan Pelapor')
+                        : 'Rian Anggoro'}
+                    </span>
+                    <span className="px-2 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30">
+                      {isTechnicianEmergencyMode
+                        ? (matchedEmployee ? 'Terdaftar di Sistem' : 'Karyawan Pelapor')
+                        : 'Pelapor Terverifikasi'}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#89929b] font-code mt-0.5">
-                    ID: EMP-88204 • Divisi FinOps • Gedung Utama Lt. 2
+                    {isTechnicianEmergencyMode
+                      ? `Divisi: ${reporterDivision.trim() || 'Umum'} • Dicatat oleh: ${technicianUser?.name || 'Staf IT'}`
+                      : 'ID: EMP-88204 • Divisi FinOps • Gedung Utama Lt. 2'}
                   </p>
                 </div>
               </div>
@@ -1489,15 +1833,19 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
               <div className="flex items-center gap-4 text-xs font-code border-t md:border-t-0 md:border-l border-[#3f4850]/40 pt-2 md:pt-0 md:pl-4">
                 <div>
                   <span className="text-[#89929b] block text-[10px] uppercase">
-                    {isHardwareCategory ? 'Aset Terverifikasi' : 'Klasifikasi Layanan'}
+                    {isTechnicianEmergencyMode ? 'PIC Ditugaskan' : (isHardwareCategory ? 'Aset Terverifikasi' : 'Klasifikasi Layanan')}
                   </span>
                   <span className="text-[#93ccff] font-bold">
-                    {isHardwareCategory ? assetTag || 'ASET-KANTOR-GEN' : 'Layanan Digital/Akses'}
+                    {isTechnicianEmergencyMode
+                      ? `${selectedTechnicianPIC.name} (${selectedTechnicianPIC.role.replace('Staf IT ', '')})`
+                      : (isHardwareCategory ? assetTag || 'ASET-KANTOR-GEN' : 'Layanan Digital/Akses')}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#89929b] block text-[10px] uppercase">Target SLA</span>
-                  <span className="text-[#68dba9] font-bold">&lt; 4 Jam (P2)</span>
+                  <span className="text-[#89929b] block text-[10px] uppercase">Status Tiket</span>
+                  <span className="text-[#68dba9] font-bold">
+                    {isTechnicianEmergencyMode ? 'Dalam Pengerjaan' : '< 4 Jam (P2)'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1505,11 +1853,15 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
             <div className="pt-2 border-t border-[#3f4850]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 text-[#bfc7d2]">
                 <span className="material-symbols-outlined text-[#93ccff] text-[16px]">alt_route</span>
-                <span>Destinasi Routing: Tiket Saya (Portal Klien) & Incident Queue (Meja IT Desk)</span>
+                <span>
+                  {isTechnicianEmergencyMode
+                    ? `Destinasi Routing: Langsung ke Tiket Dalam Pengerjaan (PIC: ${selectedTechnicianPIC.name})`
+                    : 'Destinasi Routing: Tiket Saya (Portal Klien) & Incident Queue (Meja IT Desk)'}
+                </span>
               </div>
               <span className="text-[#89929b] font-code text-[11px] flex items-center gap-1">
                 <span className="material-symbols-outlined text-[14px] text-[#68dba9]">notifications_active</span>
-                Notifikasi: Slack & Email
+                Notifikasi: Live Session Active
               </span>
             </div>
           </div>
@@ -1519,12 +1871,17 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full sm:flex-1 py-3 px-6 rounded-xl bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white font-headline text-sm font-bold shadow-lg shadow-[#3198dc]/20 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-75"
+              className="w-full sm:flex-1 py-3.5 px-6 rounded-xl font-headline text-sm font-bold shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-75 cursor-pointer bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white shadow-[#3198dc]/20"
             >
               {isSubmitting ? (
                 <>
                   <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
-                  <span>Mendaftarkan Tiket ke IT Desk...</span>
+                  <span>Mendaftarkan Tiket & Menugaskan ke {selectedTechnicianPIC.name.split(' ')[0]}...</span>
+                </>
+              ) : isTechnicianEmergencyMode ? (
+                <>
+                  <span className="material-symbols-outlined text-[20px]">assignment_turned_in</span>
+                  <span>Terbitkan Tiket & Tugaskan ke {selectedTechnicianPIC.name.split(' ')[0]} (PIC)</span>
                 </>
               ) : (
                 <>
@@ -1536,8 +1893,8 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({ onSubmitSucc
 
             <button
               type="button"
-              onClick={() => alert('Draf tiket berhasil disimpan secara lokal.')}
-              className="w-full sm:w-auto py-3 px-5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              onClick={() => alert('Draf tiket pelaporan karyawan berhasil disimpan secara lokal.')}
+              className="w-full sm:w-auto py-3 px-5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[17px]">bookmark_border</span>
               <span>Simpan sebagai Draf</span>

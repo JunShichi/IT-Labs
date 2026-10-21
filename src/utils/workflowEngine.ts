@@ -1,6 +1,91 @@
 import { Ticket, WorkflowStep, RCAAnalysis } from '../types/itsm';
 import { WORKFLOW_STEPS_0842 } from '../data/mockData';
 
+// 0. WORKFLOW SPECIFIC: Penggantian Thermal Paste & Pembersihan Kipas Workstation Overheating
+export const WORKFLOW_STEPS_THERMAL_PASTE: WorkflowStep[] = [
+  {
+    stepNumber: 1,
+    title: 'Diagnostik Awal Sensor Suhu Core & Verifikasi Thermal Throttling',
+    description: 'Menjalankan HWMonitor telemetri probe untuk membaca sensor temperatur CPU package & core. Tercatat suhu idle 68°C dan peak load 94.8°C dengan PROCHOT throttling 35% pada clock 1.8 GHz.',
+    type: 'Hardware Sensor Probe',
+    status: 'COMPLETED',
+    timestamp: '10:25 WIB',
+    estimatedMinutes: 3,
+    risk: 'Rendah (Read-only)',
+    targetHost: 'Workstation ThinkPad T14 (LNV-T14-2023-088)',
+    logSnippet: 'CPU Package: 94.8°C | PROCHOT Throttling: ACTIVE | Fan RPM: 4,820 (Max Acoustic Whine).',
+    attachments: [{ name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', verified: true }],
+  },
+  {
+    stepNumber: 2,
+    title: 'Pembongkaran Chassis Bawah, Disconnect Baterai Internal & Grounding ESD',
+    description: 'Membuka baut captive casing bawah ThinkPad T14 Gen 3, memasang gelang anti-statis ESD mat, dan melepas konektor daya baterai internal 52.5Wh sebelum intervensi motherboard.',
+    type: 'Mechanical Safety SOP',
+    status: 'COMPLETED',
+    timestamp: '10:35 WIB',
+    estimatedMinutes: 5,
+    risk: 'Sedang (ESD Safety)',
+    targetHost: 'Hardware Bench-01',
+    logSnippet: 'Battery ribbon isolated. Motherboard discharged. ESD wrist strap connected to earth ground.',
+    attachments: [{ name: 'esd_safety_checklist.pdf', size: '85 KB', verified: true }],
+  },
+  {
+    stepNumber: 3,
+    title: 'Pembersihan Kerak Thermal Compound Kering & Pembersihan Sirip Kipas Blower',
+    description: 'Membersihkan residu silikon thermal paste lama yang mengeras pada die CPU dan copper vapor chamber menggunakan Isopropyl Alkohol (IPA) 99.8% serta pembersihan debu fin exhaust.',
+    type: 'Thermal Surface Prep',
+    status: 'COMPLETED',
+    timestamp: '10:48 WIB',
+    estimatedMinutes: 8,
+    risk: 'Rendah',
+    targetHost: 'CPU Vapor Chamber Heatsink',
+    logSnippet: 'Die surface cleaned to mirror-finish. 1.4g micro-fiber dust removed from dual-blade fan exhaust.',
+    attachments: [{ name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', verified: true }],
+  },
+  {
+    stepNumber: 4,
+    title: 'Aplikasi Thermal Compound Performa Tinggi (Arctic MX-6) & Re-Torque Heatsink',
+    description: 'Mengaplikasikan 0.2ml compound konduktivitas tinggi Arctic MX-6 dengan metode cross-dot 5-titik merata, memasang kembali heatsink, dan mengencangkan 4 baut pegas diagonal dengan torsi 0.4 Nm.',
+    type: 'Precision Thermal Application',
+    status: 'COMPLETED',
+    timestamp: '11:02 WIB',
+    estimatedMinutes: 6,
+    risk: 'Sedang',
+    targetHost: 'AMD Ryzen 7 PRO CPU Die',
+    logSnippet: 'Arctic MX-6 (10.5 W/mK) applied. Spring-loaded screws torqued diagonally #1 -> #2 -> #3 -> #4.',
+    attachments: [{ name: 'thermal_paste_pattern.png', size: '310 KB', verified: true }],
+  },
+  {
+    stepNumber: 5,
+    title: 'Stress Test Beban Penuh AIDA64 / Prime95 15 Menit & Verifikasi Akustik Kipas',
+    description: 'Menjalankan continuous synthetic stress test 100% FPU load selama 15 menit untuk memvalidasi stabilitas disipasi panas, penurunan temperatur kerja, dan efisiensi akustik kipas pendingin.',
+    type: 'Final Verification',
+    status: 'COMPLETED',
+    timestamp: '11:20 WIB',
+    estimatedMinutes: 15,
+    risk: 'Rendah',
+    targetHost: 'Workstation ThinkPad T14',
+    logSnippet: 'Stress Test: 15/15 Menit PASS. Max temp: 62.4°C (Turun 32.4°C). Zero Throttling. Fan noise: 26 dB (Senyap).',
+    attachments: [{ name: 'stress_test_thermal_graph.pdf', size: '240 KB', verified: true }],
+  },
+];
+
+export const RCA_THERMAL_PASTE: RCAAnalysis = {
+  rootCause:
+    'Degradasi dan pump-out effect pada thermal interface material (TIM) silikon bawaan pabrik yang telah mengering dan mengeras pasca 24 bulan pemakaian operasional rendering intensif, diperparah oleh akumulasi serat debu mikro pada fin radiator heatpipe tembaga. Akibatnya, thermal conductivity turun drastis dari 8.5 W/mK menjadi < 1.2 W/mK, memicu CPU Package temp melonjak hingga 94.8°C dan mengaktifkan proteksi thermal throttling (PROCHOT CPU frequency cut 45%).',
+  confidence: '98.6% Match',
+  model: 'IT-Clinic HardwareTelemetry Analyzer v3.1 (Thermodynamic & Acoustic Core)',
+  targetSubsystem: 'Laptop ThinkPad T14 Gen 3 (LNV-T14-2023-088) • Heatpipe & Fan Assembly (FRU: 5H40X89412)',
+  recommendation:
+    'Lakukan pembongkaran casing dan heatsink sesuai standar ESD, bersihkan residu thermal paste kering dengan Isopropyl Alkohol 99.8%, bersihkan sirip radiator kipas, aplikasikan thermal paste non-konduktif performa tinggi (Arctic MX-6), dan lakukan burn-in stress test beban penuh selama 15 menit.',
+  telemetryLogs: [
+    { time: '10:20:15', tag: '[HW-PROBE]', message: 'Suhu core CPU 1: 94.2°C, Core 2: 95.1°C, Core 3: 93.8°C. Rata-rata 94.8°C.', type: 'system' },
+    { time: '10:20:45', tag: '[THROTTLE]', message: 'PROCHOT interrupt trigger. CPU frequency throttled down from 4.2 GHz to 1.8 GHz.', type: 'ai' },
+    { time: '10:21:10', tag: '[FAN-RPM]', message: 'Blower fan running at 4,820 RPM max speed. Acoustic sensor recorded 48.5 dB whine noise.', type: 'tech' },
+    { time: '11:20:00', tag: '[PASS-VERIFY]', message: 'Post-service test: Temp dropped to 62.4°C under 100% load. Acoustic 26 dB.', type: 'live' },
+  ],
+};
+
 // 1. WORKFLOW SPECIFIC: Layar Flickering / Blackout / Display / HDMI / GPU
 export const WORKFLOW_STEPS_FLICKERING: WorkflowStep[] = [
   {
@@ -326,11 +411,28 @@ export function isOutlookTicket(ticket: Ticket): boolean {
   return combined.includes('outlook') || combined.includes('ost') || combined.includes('0x8004010f') || combined.includes('email');
 }
 
+export function isThermalPasteTicket(ticket: Ticket): boolean {
+  const combined = `${ticket.title} ${ticket.description} ${ticket.category} ${ticket.device}`.toLowerCase();
+  return (
+    combined.includes('thermal paste') ||
+    combined.includes('thermal') ||
+    combined.includes('overheat') ||
+    combined.includes('kipas') ||
+    combined.includes('suhu') ||
+    combined.includes('throttling')
+  );
+}
+
 // Generate tailored workflow steps for any ticket
 export function getTicketWorkflow(ticket: Ticket): WorkflowStep[] {
   // If ticket explicitly has customized steps, use them
   if (ticket.workflowSteps && ticket.workflowSteps.length > 0) {
     return ticket.workflowSteps;
+  }
+
+  // 0. Thermal Paste & Overheating Workstation
+  if (isThermalPasteTicket(ticket)) {
+    return WORKFLOW_STEPS_THERMAL_PASTE;
   }
 
   // 1. Layar flickering / Display issues
@@ -411,6 +513,10 @@ export function getTicketWorkflow(ticket: Ticket): WorkflowStep[] {
 export function getTicketRCA(ticket: Ticket): RCAAnalysis {
   if (ticket.rcaAnalysis) {
     return ticket.rcaAnalysis;
+  }
+
+  if (isThermalPasteTicket(ticket)) {
+    return RCA_THERMAL_PASTE;
   }
 
   if (isFlickeringOrDisplayTicket(ticket)) {

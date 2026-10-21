@@ -3,6 +3,7 @@ import { Ticket, WorkflowStep } from '../../types/itsm';
 import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
+import { IT_STAFF_MEMBERS, ITStaffMember } from '../../data/mockData';
 
 interface TechnicianExecutionViewProps {
   ticket: Ticket | null;
@@ -12,6 +13,11 @@ interface TechnicianExecutionViewProps {
   onAddManualStep?: (ticketId: string, newStep: WorkflowStep) => void;
   onStepJustification?: (ticketId: string, stepNumber: number, justification: string) => void;
   onEscalateTicket?: (ticketId: string, specialist: string, reason: string) => void;
+  onTakeoverTicket?: (
+    ticketId: string,
+    newTechnician: { name: string; role: string; avatar: string; nik: string },
+    reason: string
+  ) => void;
 }
 
 export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = ({
@@ -22,6 +28,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   onAddManualStep,
   onStepJustification,
   onEscalateTicket,
+  onTakeoverTicket,
 }) => {
   const [steps, setSteps] = useState<WorkflowStep[]>(() =>
     ticket ? (ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)) : []
@@ -45,6 +52,12 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   const [escalateReason, setEscalateReason] = useState('');
   const [escalateSuccessToast, setEscalateSuccessToast] = useState<string | null>(null);
   const [showSpecsModal, setShowSpecsModal] = useState(false);
+
+  // Modal & form states for Takeover (Serah Terima Pekerjaan ke Sesama Staf IT - Kecuali IT Manager)
+  const [showTakeoverModal, setShowTakeoverModal] = useState(false);
+  const [selectedTakeoverStaff, setSelectedTakeoverStaff] = useState<ITStaffMember | null>(null);
+  const [takeoverReason, setTakeoverReason] = useState('');
+  const [takeoverSuccessToast, setTakeoverSuccessToast] = useState<string | null>(null);
 
   // Per-step justification draft state
   const [stepJustificationInput, setStepJustificationInput] = useState<Record<number, string>>({});
@@ -145,6 +158,40 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
     setTimeout(() => setEscalateSuccessToast(null), 4000);
   };
 
+  const handleExecuteTakeover = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTakeoverStaff) {
+      alert('Mohon pilih staf IT penerima takeover pekerjaan.');
+      return;
+    }
+    if (selectedTakeoverStaff.isManager) {
+      alert('IT Manager tidak dapat ditugaskan untuk pengerjaan operasional lapangan.');
+      return;
+    }
+    if (selectedTakeoverStaff.name === ticket.technicianName) {
+      alert('Staf ini sudah menjadi PIC aktif tiket ini.');
+      return;
+    }
+    if (onTakeoverTicket) {
+      onTakeoverTicket(
+        ticket.id,
+        {
+          name: selectedTakeoverStaff.name,
+          role: selectedTakeoverStaff.role,
+          avatar: selectedTakeoverStaff.avatar,
+          nik: selectedTakeoverStaff.nik,
+        },
+        takeoverReason || 'Serah terima penugasan (Takeover) ke sesama staf IT lapangan.'
+      );
+    }
+    setTakeoverSuccessToast(
+      `Pekerjaan tiket #${ticket.referenceCode} berhasil dialihkan ke ${selectedTakeoverStaff.name}! Status PIC telah diperbarui.`
+    );
+    setShowTakeoverModal(false);
+    setTakeoverReason('');
+    setTimeout(() => setTakeoverSuccessToast(null), 5000);
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Breadcrumb & Live Context */}
@@ -156,7 +203,24 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           <span>/</span>
           <span className="text-[#93ccff] font-bold">{ticket.referenceCode}</span>
         </div>
-        <div className="flex items-center gap-2 font-code text-xs">
+        <div className="flex items-center gap-2 font-code text-xs flex-wrap">
+          {/* Fitur Takeover Pekerjaan ke Sesama Staf IT */}
+          <button
+            type="button"
+            onClick={() => {
+              const firstAvailable = IT_STAFF_MEMBERS.find(
+                (s) => !s.isManager && s.name !== ticket.technicianName
+              );
+              setSelectedTakeoverStaff(firstAvailable || null);
+              setShowTakeoverModal(true);
+            }}
+            className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#ffb77c]/20 to-[#f97316]/20 hover:from-[#ffb77c]/30 hover:to-[#f97316]/30 text-[#ffb77c] border border-[#ffb77c]/50 font-headline font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+            title="Alihkan tugas pengerjaan tiket ke sesama staf IT lapangan"
+          >
+            <span className="material-symbols-outlined text-[16px]">swap_horiz</span>
+            <span>Takeover Pekerjaan</span>
+          </button>
+          <span className="text-[#3f4850]">|</span>
           <span className="px-2.5 py-0.5 rounded-full bg-[#3198dc]/15 text-[#93ccff] border border-[#93ccff]/30 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff] animate-ping"></span>
             Live Technician Session: Active
@@ -165,6 +229,28 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           <span className="text-[#89929b]">Station: {ticket.benchStation || 'Lab NOC Lt. 1'}</span>
         </div>
       </div>
+
+      {/* Banner Arahan Revisi IT Manager jika tiket sedang dalam siklus perbaikan */}
+      {(ticket.revisionCount || 0) > 0 && ticket.managerRevisionNotes && (
+        <div className="bg-[#ffb4ab]/15 border-2 border-[#ffb4ab] rounded-2xl p-5 shadow-xl space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5 text-[#ffb4ab] font-headline font-bold text-sm">
+              <span className="material-symbols-outlined text-xl">rate_review</span>
+              <span>ARAHAN PERBAIKAN IT MANAGER (Revisi Ke-{ticket.revisionCount})</span>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full font-code text-[11px] bg-[#93000a] text-white font-bold border border-[#ffb4ab]/40">
+              Perlu Tindak Lanjut
+            </span>
+          </div>
+          <div className="p-3.5 bg-[#060e20] rounded-xl border border-[#ffb4ab]/40 text-xs font-body text-[#dae2fd] whitespace-pre-line leading-relaxed shadow-inner">
+            {ticket.managerRevisionNotes}
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-[#bfc7d2] font-code pt-1">
+            <span>Instruksi dari: Bpk. Hendra Gunawan (IT Operations Manager)</span>
+            <span className="text-[#ffb4ab] font-semibold">Wajib disempurnakan sebelum verifikasi ulang</span>
+          </div>
+        </div>
+      )}
 
       {/* Multi-Client Carousel */}
       <div className="bg-[#060e20] border border-[#3f4850]/40 rounded-xl p-4 shadow-sm">
@@ -219,6 +305,17 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         </div>
       </div>
 
+      {/* Takeover Success Alert Toast */}
+      {takeoverSuccessToast && (
+        <div className="p-4 rounded-xl bg-[#ffb77c]/20 border border-[#ffb77c]/60 text-[#ffb77c] flex items-center justify-between text-xs font-headline font-semibold shadow-lg animate-fade-in">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg">swap_horiz</span>
+            <span>{takeoverSuccessToast}</span>
+          </div>
+          <span className="font-code text-[11px] text-[#68dba9]">PIC Terperbarui & Log Handover Dicatat</span>
+        </div>
+      )}
+
       {/* Escalation Success Alert Toast */}
       {escalateSuccessToast && (
         <div className="p-4 rounded-xl bg-[#3131c0]/25 border border-[#c0c1ff]/60 text-[#c0c1ff] flex items-center justify-between text-xs font-headline font-semibold shadow-lg animate-fade-in">
@@ -269,15 +366,51 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
               Pengerjaan Tiket: {ticket.title}
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
+              {/* Card 1: Pelapor */}
               <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-[#222a3d] flex items-center justify-center text-[#93ccff] font-bold text-xs">
-                  {ticket.technicianAvatar || 'IT'}
+                <div className="w-7 h-7 rounded-full bg-[#222a3d] flex items-center justify-center text-[#93ccff] font-bold text-xs shrink-0">
+                  {ticket.submitterName.split(' ').map(n => n[0]).join('').slice(0, 2)}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[#89929b] text-[10px] block">Pelapor</span>
                   <span className="font-semibold text-[#dae2fd] truncate block">{ticket.submitterName} ({ticket.submitterDivision})</span>
                 </div>
+              </div>
+
+              {/* Card 2: PIC Saat Ini & Tombol Takeover */}
+              <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#ffb77c]/40 flex items-center justify-between gap-2 shadow-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-full bg-[#ffb77c]/20 text-[#ffb77c] flex items-center justify-center font-bold text-xs shrink-0 border border-[#ffb77c]/40">
+                    {ticket.technicianAvatar || 'RP'}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[#89929b] text-[10px] block">PIC Staf IT</span>
+                      <span className="px-1 py-0.2 rounded text-[8px] font-bold bg-[#ffb77c]/20 text-[#ffb77c]">
+                        Aktif
+                      </span>
+                    </div>
+                    <span className="font-semibold text-[#dae2fd] truncate block">
+                      {ticket.technicianName}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstAvailable = IT_STAFF_MEMBERS.find(
+                      (s) => !s.isManager && s.name !== ticket.technicianName
+                    );
+                    setSelectedTakeoverStaff(firstAvailable || null);
+                    setShowTakeoverModal(true);
+                  }}
+                  className="px-2 py-1 rounded bg-[#ffb77c]/20 hover:bg-[#ffb77c]/30 text-[#ffb77c] border border-[#ffb77c]/40 text-[10px] font-headline font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95"
+                  title="Alihkan tugas atau Takeover Pekerjaan ke sesama staf IT"
+                >
+                  <span className="material-symbols-outlined text-[13px]">swap_horiz</span>
+                  <span>Takeover</span>
+                </button>
               </div>
               <div className="bg-[#060e20] p-2.5 rounded-lg border border-[#3f4850]/40 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -801,10 +934,16 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             {/* Primary Action Button */}
             <button
               onClick={handleFinalSubmit}
-              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#25a475] to-[#3198dc] hover:brightness-110 text-white font-headline text-xs font-bold shadow-lg shadow-[#25a475]/30 flex items-center justify-center gap-2 transition-all active:scale-95"
+              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#25a475] to-[#3198dc] hover:brightness-110 text-white font-headline text-xs font-bold shadow-lg shadow-[#25a475]/30 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-lg">task_alt</span>
-              <span>Selesaikan Penanganan Tiket & Kirim ke Verifikasi Klien</span>
+              <span className="material-symbols-outlined text-lg">
+                {(ticket.revisionCount || 0) > 0 ? 'published_with_changes' : 'task_alt'}
+              </span>
+              <span>
+                {(ticket.revisionCount || 0) > 0
+                  ? `Kirim Ulang ke IT Manager (Verifikasi Revisi #${ticket.revisionCount})`
+                  : 'Selesaikan Penanganan Tiket & Kirim ke Verifikasi IT Manager'}
+              </span>
             </button>
 
             <div className="flex items-center justify-between text-xs pt-1">
@@ -832,6 +971,293 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         initialSpec={ticket.deviceSpecs || getDeviceSpecification(ticket.device)}
         ticketReferenceCode={ticket.referenceCode}
       />
+
+      {/* Modal Takeover Pekerjaan kepada Sesama Staf IT (Kecuali IT Manager) */}
+      {showTakeoverModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[#131b2e] border-2 border-[#ffb77c]/50 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 animate-scale-in my-8">
+            {/* Header */}
+            <div className="flex items-start justify-between pb-3 border-b border-[#3f4850]/40">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#ffb77c]/20 border border-[#ffb77c]/50 text-[#ffb77c] flex items-center justify-center shadow-inner">
+                  <span className="material-symbols-outlined text-2xl">swap_horiz</span>
+                </div>
+                <div>
+                  <h3 className="font-headline font-bold text-base text-[#dae2fd]">
+                    Takeover / Serah Terima Pekerjaan Tiket
+                  </h3>
+                  <p className="font-code text-xs text-[#89929b]">
+                    Tiket: <span className="text-[#93ccff] font-bold">{ticket.referenceCode}</span> • PIC Saat Ini:{' '}
+                    <span className="text-[#ffb77c] font-semibold">{ticket.technicianName}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTakeoverModal(false)}
+                className="text-[#89929b] hover:text-[#dae2fd] p-1 rounded-lg hover:bg-[#222a3d] transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {/* SOP ITSM Policy Notice: Kecuali IT Manager */}
+            <div className="p-3.5 rounded-xl bg-[#060e20] border border-[#ffb77c]/40 flex items-start gap-3 text-xs">
+              <span className="material-symbols-outlined text-[#ffb77c] text-lg shrink-0 mt-0.5">policy</span>
+              <div className="space-y-1">
+                <strong className="text-[#ffb77c] font-semibold block">
+                  Ketentuan SOP Serah Terima Tugas (Handover Policy):
+                </strong>
+                <p className="text-[#bfc7d2] leading-relaxed">
+                  Pekerjaan tiket ini hanya dapat dialihkan kepada <strong>sesama Staf IT Lapangan</strong>. Sesuai matriks peran ITSM, <strong>IT Manager dikecualikan</strong> dari penugasan teknis operasional karena memegang wewenang verifikasi & persetujuan sign-off Tier-1.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleExecuteTakeover} className="space-y-4">
+              {/* IT Staff Selection List */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[#dae2fd] flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm text-[#93ccff]">group</span>
+                    Pilih Staf IT Penerima Takeover:
+                  </label>
+                  <span className="text-[11px] font-code text-[#89929b]">
+                    {IT_STAFF_MEMBERS.filter((s) => !s.isManager).length} Staf Lapangan Siap Ditugaskan
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                  {IT_STAFF_MEMBERS.map((staff) => {
+                    const isManager = staff.isManager;
+                    const isCurrentPic = staff.name === ticket.technicianName;
+                    const isSelected = selectedTakeoverStaff?.nik === staff.nik;
+
+                    if (isManager) {
+                      return (
+                        <div
+                          key={staff.nik}
+                          className="p-3 rounded-xl border border-[#3f4850]/40 bg-[#060e20]/60 opacity-60 cursor-not-allowed flex items-center justify-between select-none"
+                          title="IT Manager tidak dapat menerima takeover pekerjaan operasional lapangan"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-full bg-[#222a3d] text-[#89929b] flex items-center justify-center font-bold text-xs shrink-0">
+                              {staff.avatar}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1">
+                                <span className="font-semibold text-xs text-[#89929b] truncate">
+                                  {staff.name}
+                                </span>
+                                <span className="material-symbols-outlined text-xs text-[#ffb4ab]">lock</span>
+                              </div>
+                              <span className="text-[10px] text-[#89929b] block truncate">{staff.role}</span>
+                            </div>
+                          </div>
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-code bg-[#93000a]/40 text-[#ffb4ab] border border-[#ffb4ab]/30 shrink-0 font-bold">
+                            Kecuali IT Manager
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={staff.nik}
+                        onClick={() => {
+                          if (!isCurrentPic) {
+                            setSelectedTakeoverStaff(staff);
+                          }
+                        }}
+                        className={`p-3 rounded-xl border transition-all flex items-center justify-between ${
+                          isCurrentPic
+                            ? 'border-[#3f4850]/40 bg-[#060e20] opacity-70 cursor-default'
+                            : isSelected
+                            ? 'border-2 border-[#ffb77c] bg-[#ffb77c]/15 shadow-md ring-1 ring-[#ffb77c]/40 cursor-pointer'
+                            : 'border-[#3f4850]/40 bg-[#060e20] hover:border-[#ffb77c]/60 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                              isSelected ? 'bg-[#ffb77c] text-[#410002]' : 'bg-[#222a3d] text-[#93ccff]'
+                            }`}
+                          >
+                            {staff.avatar}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-headline font-bold text-xs text-[#dae2fd] truncate">
+                                {staff.name}
+                              </span>
+                              {isCurrentPic && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-code bg-[#3198dc]/20 text-[#93ccff]">
+                                  PIC Saat Ini
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-[#bfc7d2] block truncate">{staff.specialty}</span>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 pl-2">
+                          <span className="text-[10px] font-code text-[#68dba9] block">
+                            ● {staff.status}
+                          </span>
+                          <span className="text-[9px] font-code text-[#89929b]">
+                            Beban: {staff.activeTicketsCount} Tiket
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Alasan / Catatan Serah Terima (Handover Notes) */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-[#dae2fd] flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-[#93ccff]">description</span>
+                  Alasan Serah Terima / Catatan Teknis Handover:
+                </label>
+
+                {/* Quick Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Pergantian Shift Kerja Teknisi',
+                    'Eskalasi ke Spesialis Jaringan/DB',
+                    'Inspeksi Langsung / Penanganan Fisik',
+                    'Pemerataan Beban Kerja Antrean',
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setTakeoverReason(chip)}
+                      className="px-2.5 py-1 rounded-lg bg-[#060e20] hover:bg-[#222a3d] text-[11px] text-[#bfc7d2] border border-[#3f4850]/50 hover:border-[#ffb77c]/50 transition-colors cursor-pointer"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  rows={3}
+                  value={takeoverReason}
+                  onChange={(e) => setTakeoverReason(e.target.value)}
+                  placeholder="Tuliskan catatan teknis serah terima (langkah investigasi yang sudah berjalan, kendala spesifik yang ditemukan, tindak lanjut yang diperlukan)..."
+                  className="w-full p-3 rounded-xl bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#ffb77c] outline-none"
+                  required
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#3f4850]/40">
+                <button
+                  type="button"
+                  onClick={() => setShowTakeoverModal(false)}
+                  className="px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] text-xs text-[#bfc7d2] transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={!selectedTakeoverStaff || selectedTakeoverStaff.isManager || selectedTakeoverStaff.name === ticket.technicianName}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#ffb77c] to-[#f97316] text-[#410002] hover:brightness-110 font-headline font-bold text-xs shadow-lg flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[17px]">swap_horiz</span>
+                  <span>
+                    Konfirmasi Takeover ke {selectedTakeoverStaff?.name ? selectedTakeoverStaff.name.split(' ')[0] : 'Staf IT'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah Langkah Manual */}
+      {showAddStepModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#131b2e] border border-[#3f4850]/60 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-in">
+            <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
+              <h3 className="font-headline font-bold text-sm text-[#dae2fd] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#93ccff]">add_circle</span>
+                Tambah Langkah Manual Workflow
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddStepModal(false)}
+                className="text-[#89929b] hover:text-[#dae2fd] cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <form onSubmit={handleSaveManualStep} className="space-y-3 text-xs">
+              <div>
+                <label className="text-[#dae2fd] font-semibold block mb-1">Judul Langkah Teknis:</label>
+                <input
+                  type="text"
+                  value={newStepTitle}
+                  onChange={(e) => setNewStepTitle(e.target.value)}
+                  placeholder="Contoh: Pengujian Kabel LAN & Port Switch"
+                  className="w-full p-2.5 rounded-lg bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[#dae2fd] font-semibold block mb-1">Deskripsi & Prosedur:</label>
+                <textarea
+                  rows={3}
+                  value={newStepDesc}
+                  onChange={(e) => setNewStepDesc(e.target.value)}
+                  placeholder="Deskripsikan langkah teknis yang akan dilakukan..."
+                  className="w-full p-2.5 rounded-lg bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[#dae2fd] font-semibold block mb-1">Estimasi Waktu (Menit):</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="120"
+                    value={newStepDuration}
+                    onChange={(e) => setNewStepDuration(Number(e.target.value))}
+                    className="w-full p-2.5 rounded-lg bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[#dae2fd] font-semibold block mb-1">Tingkat Risiko:</label>
+                  <select
+                    value={newStepRisk}
+                    onChange={(e) => setNewStepRisk(e.target.value)}
+                    className="w-full p-2.5 rounded-lg bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] focus:border-[#93ccff] outline-none"
+                  >
+                    <option value="Rendah">Rendah (Read-only)</option>
+                    <option value="Sedang">Sedang</option>
+                    <option value="Tinggi">Tinggi</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#3f4850]/40">
+                <button
+                  type="button"
+                  onClick={() => setShowAddStepModal(false)}
+                  className="px-3.5 py-1.5 text-xs text-[#89929b] hover:text-[#dae2fd] cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold rounded-lg shadow-sm cursor-pointer"
+                >
+                  Tambahkan Langkah
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

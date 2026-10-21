@@ -1,6 +1,4 @@
-import { Ticket, WorkflowStep, Runbook, AuditLogItem } from '../types/itsm';
-
-export const INITIAL_TICKETS: Ticket[] = [];
+import { Ticket, WorkflowStep, Runbook, AuditLogItem, AppNotification } from '../types/itsm';
 
 export const WORKFLOW_STEPS_0842: WorkflowStep[] = [
   {
@@ -55,6 +53,128 @@ export const WORKFLOW_STEPS_0842: WorkflowStep[] = [
     logSnippet: '[BYPASS OVERRIDE] Klien konfirmasi via telepon bahwa SAP sudah berhasil login normal pasca langkah 2.',
     attachments: [{ name: 'sap_gui_handshake_200.log', size: '310 KB', verified: true }]
   }
+];
+
+export const WORKFLOW_STEPS_0855: WorkflowStep[] = [
+  {
+    stepNumber: 1,
+    title: 'Diagnostik Awal Sensor Suhu Core & Verifikasi Thermal Throttling',
+    description: 'Menjalankan HWMonitor telemetri probe untuk membaca sensor temperatur CPU package & core. Tercatat suhu idle 68°C dan peak load 94.8°C dengan PROCHOT throttling 35% pada clock 1.8 GHz.',
+    type: 'Hardware Sensor Probe',
+    status: 'COMPLETED',
+    timestamp: '10:25 WIB',
+    estimatedMinutes: 3,
+    risk: 'Rendah (Read-only)',
+    targetHost: 'Workstation ThinkPad T14 (LNV-T14-2023-088)',
+    logSnippet: 'CPU Package: 94.8°C | PROCHOT Throttling: ACTIVE | Fan RPM: 4,820 (Max Acoustic Whine).',
+    attachments: [{ name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', verified: true }],
+  },
+  {
+    stepNumber: 2,
+    title: 'Pembongkaran Chassis Bawah, Disconnect Baterai Internal & Grounding ESD',
+    description: 'Membuka baut captive casing bawah ThinkPad T14 Gen 3, memasang gelang anti-statis ESD mat, dan melepas konektor daya baterai internal 52.5Wh sebelum intervensi motherboard.',
+    type: 'Mechanical Safety SOP',
+    status: 'COMPLETED',
+    timestamp: '10:35 WIB',
+    estimatedMinutes: 5,
+    risk: 'Sedang (ESD Safety)',
+    targetHost: 'Hardware Bench-01',
+    logSnippet: 'Battery ribbon isolated. Motherboard discharged. ESD wrist strap connected to earth ground.',
+    attachments: [{ name: 'esd_safety_checklist.pdf', size: '85 KB', verified: true }],
+  },
+  {
+    stepNumber: 3,
+    title: 'Pembersihan Kerak Thermal Compound Kering & Pembersihan Sirip Kipas Blower',
+    description: 'Membersihkan residu silikon thermal paste lama yang mengeras pada die CPU dan copper vapor chamber menggunakan Isopropyl Alkohol (IPA) 99.8% serta pembersihan debu fin exhaust.',
+    type: 'Thermal Surface Prep',
+    status: 'COMPLETED',
+    timestamp: '10:48 WIB',
+    estimatedMinutes: 8,
+    risk: 'Rendah',
+    targetHost: 'CPU Vapor Chamber Heatsink',
+    logSnippet: 'Die surface cleaned to mirror-finish. 1.4g micro-fiber dust removed from dual-blade fan exhaust.',
+    attachments: [{ name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', verified: true }],
+  },
+  {
+    stepNumber: 4,
+    title: 'Aplikasi Thermal Compound Performa Tinggi (Arctic MX-6) & Re-Torque Heatsink',
+    description: 'Mengaplikasikan 0.2ml compound konduktivitas tinggi Arctic MX-6 dengan metode cross-dot 5-titik merata, memasang kembali heatsink, dan mengencangkan 4 baut pegas diagonal dengan torsi 0.4 Nm.',
+    type: 'Precision Thermal Application',
+    status: 'COMPLETED',
+    timestamp: '11:02 WIB',
+    estimatedMinutes: 6,
+    risk: 'Sedang',
+    targetHost: 'AMD Ryzen 7 PRO CPU Die',
+    logSnippet: 'Arctic MX-6 (10.5 W/mK) applied. Spring-loaded screws torqued diagonally #1 -> #2 -> #3 -> #4.',
+    attachments: [{ name: 'thermal_paste_pattern.png', size: '310 KB', verified: true }],
+  },
+  {
+    stepNumber: 5,
+    title: 'Stress Test Beban Penuh AIDA64 / Prime95 15 Menit & Verifikasi Akustik Kipas',
+    description: 'Menjalankan continuous synthetic stress test 100% FPU load selama 15 menit untuk memvalidasi stabilitas disipasi panas, penurunan temperatur kerja, dan efisiensi akustik kipas pendingin.',
+    type: 'Final Verification',
+    status: 'COMPLETED',
+    timestamp: '11:20 WIB',
+    estimatedMinutes: 15,
+    risk: 'Rendah',
+    targetHost: 'Workstation ThinkPad T14',
+    logSnippet: 'Stress Test: 15/15 Menit PASS. Max temp: 62.4°C (Turun 32.4°C). Zero Throttling. Fan noise: 26 dB (Senyap).',
+    attachments: [{ name: 'stress_test_thermal_graph.pdf', size: '240 KB', verified: true }],
+  },
+];
+
+export const INITIAL_TICKETS: Ticket[] = [
+  {
+    id: 'tkt-004',
+    referenceCode: 'TKT-2023-0855',
+    title: 'Penggantian Thermal Paste & Pembersihan Kipas Workstation Overheating',
+    description: 'Suhu prosesor mencapai 94.8°C saat rendering laporan data warehouse mingguan, kipas berbunyi bising dan terjadi thermal throttling drastis.',
+    realityDescription: 'Suhu prosesor laptop mencapai 94.8°C saat kompilasi data atau meeting, kipas berputar kencang tanpa henti dengan bunyi bising, dan sistem terasa lambat serta lag akibat thermal throttling.',
+    expectationDescription: 'Suhu idle normal berada di kisaran 45-50°C, suhu beban penuh stabil di bawah 70°C, kipas beroperasi senyap, dan clock CPU mempertahankan frekuensi boost tanpa penurunan performa.',
+    priority: 'P2',
+    priorityLabel: 'P2 Tinggi',
+    category: 'Perangkat Keras (Hardware)',
+    device: 'Laptop ThinkPad T14 Gen 3 (Windows 11 Pro)',
+    assetTag: 'LNV-T14-2023-088',
+    ownership: 'Milik Perusahaan (Aset Inventaris)',
+    submitterName: 'Siti Nurhaliza',
+    submitterDivision: 'Human Capital & HR (EMP-77102)',
+    submitterNik: 'EMP-77102',
+    technicianName: 'Reza Pratama',
+    technicianRole: 'Staf IT - Teknisi L2 (Hardware & Maintenance)',
+    technicianAvatar: 'RP',
+    status: 'UNDER_VERIFICATION',
+    statusLabel: 'Menunggu Verifikasi IT Manager',
+    createdAt: 'Hari ini, 10:20 WIB',
+    slaTargetMinutes: 60,
+    slaRemainingMinutes: 38,
+    slaTargetFormatted: '38 Menit Tersisa',
+    progressPercent: 100,
+    currentStepLabel: 'Pembersihan Selesai • Thermal Test Pass (62°C)',
+    location: 'Lab Klinik IT - Meja Hardware 01',
+    benchStation: 'Hardware Bench-01',
+    aiConfidence: '98.6%',
+    verificationTier1Approved: false,
+    verificationTier2Approved: false,
+    revisionCount: 0,
+    workflowSteps: WORKFLOW_STEPS_0855,
+    evidenceFiles: [
+      { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log', verified: true },
+      { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc', verified: true },
+      { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image', verified: true },
+      { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image', verified: true },
+      { name: 'stress_test_thermal_graph.pdf', size: '240 KB', type: 'doc', verified: true },
+    ],
+    logs: [
+      { time: '10:20 WIB', tag: '[INGEST]', message: 'Tiket diajukan oleh pemohon Siti Nurhaliza via Portal Karyawan.', type: 'system' },
+      { time: '10:22 WIB', tag: '[TRIAGE]', message: 'Sistem AI Auto-Sentinel mendeteksi degradasi Thermal Interface Material (TIM). Otomatis disetujui di On-Desk Planner.', type: 'ai' },
+      { time: '10:25 WIB', tag: '[DISPATCH]', message: 'Tiket diambil oleh Teknisi Reza Pratama. Pengerjaan meja hardware dimulai.', type: 'tech' },
+      { time: '10:35 WIB', tag: '[WORKFLOW]', message: 'Langkah 1 & 2: Telemetri awal dan safety ESD battery isolation selesai.', type: 'tech' },
+      { time: '10:48 WIB', tag: '[WORKFLOW]', message: 'Langkah 3: Pembersihan kerak pasta kering dengan Isopropyl Alkohol 99.8% dan debu kipas selesai.', type: 'tech' },
+      { time: '11:02 WIB', tag: '[WORKFLOW]', message: 'Langkah 4: Aplikasi thermal paste Arctic MX-6 cross-dot pattern & re-torque baut selesai.', type: 'tech' },
+      { time: '11:20 WIB', tag: '[COMPLETED]', message: 'Langkah 5: Stress test 15 menit PASS. Suhu stabil di 62.4°C. Pengerjaan teknis tuntas dan dikirim ke Verifikasi IT Manager.', type: 'live' },
+    ],
+  },
 ];
 
 export const RUNBOOKS: Runbook[] = [
@@ -151,3 +271,123 @@ export const AUDIT_LOGS: AuditLogItem[] = [
     ipAddress: '10.24.10.8'
   }
 ];
+
+export interface ITStaffMember {
+  name: string;
+  role: string;
+  specialty: string;
+  nik: string;
+  avatar: string;
+  status: 'ONLINE' | 'BUSY' | 'ON_FIELD';
+  activeTicketsCount: number;
+  isManager?: boolean;
+}
+
+export const IT_STAFF_MEMBERS: ITStaffMember[] = [
+  {
+    name: 'Reza Pratama',
+    role: 'Staf IT Hardware & Client Specialist',
+    specialty: 'Hardware Diagnostik, Perangkat Endpoint & Workstation',
+    nik: 'TECH-99104',
+    avatar: 'RP',
+    status: 'ONLINE',
+    activeTicketsCount: 2,
+  },
+  {
+    name: 'Dimas Aditya',
+    role: 'Staf IT Network & Systems Specialist',
+    specialty: 'Jaringan, VPN GlobalProtect, Switch & Firewall',
+    nik: 'TECH-99105',
+    avatar: 'DA',
+    status: 'ONLINE',
+    activeTicketsCount: 1,
+  },
+  {
+    name: 'Bayu Tri Atmojo',
+    role: 'Staf IT Application & Database Specialist',
+    specialty: 'SAP ERP, Database Oracle/PostgreSQL & Integrasi',
+    nik: 'TECH-99106',
+    avatar: 'BA',
+    status: 'ONLINE',
+    activeTicketsCount: 3,
+  },
+  {
+    name: 'Fajar Nugroho',
+    role: 'Staf IT Desktop & Peripherals Field Support',
+    specialty: 'Printer Jaringan, Proyektor, OS Deploy & Field Inspection',
+    nik: 'TECH-99107',
+    avatar: 'FN',
+    status: 'ONLINE',
+    activeTicketsCount: 0,
+  },
+  {
+    name: 'Siti Rahmawati',
+    role: 'Staf IT Cloud & Security Ops',
+    specialty: 'Sertifikat SSL/CA, Active Directory & Akun Cloud',
+    nik: 'TECH-99108',
+    avatar: 'SR',
+    status: 'ONLINE',
+    activeTicketsCount: 1,
+  },
+  {
+    name: 'Budi Santoso, S.Kom, M.T.',
+    role: 'IT Operations Manager (Head of ITSM)',
+    specialty: 'Approver Tier-1, Strategic IT Governance & SLA Approval',
+    nik: 'MGR-10001',
+    avatar: 'BS',
+    status: 'ONLINE',
+    activeTicketsCount: 0,
+    isManager: true, // EXCLUDED from field takeover!
+  },
+];
+
+export const INITIAL_NOTIFICATIONS: AppNotification[] = [
+  {
+    id: 'notif-thermal-01',
+    type: 'MANAGER_REVIEW',
+    title: 'Verifikasi Tier-1: Review IT Manager',
+    message: 'Seluruh checklist penggantian thermal paste & pembersihan kipas (#TKT-2023-0855) telah diselesaikan oleh Reza Pratama. Menunggu review & persetujuan SOP oleh IT Operations Manager.',
+    timestamp: '15 menit lalu',
+    read: false,
+    ticketId: 'tkt-004',
+    referenceCode: 'TKT-2023-0855',
+    targetRole: 'IT_MANAGER',
+    actionTarget: {
+      role: 'IT_MANAGER',
+      screen: 'verification',
+    },
+  },
+  {
+    id: 'notif-thermal-02',
+    type: 'TICKET_IN_PROGRESS',
+    title: 'Pengerjaan Unit ThinkPad T14 Selesai',
+    message: 'Teknisi Reza Pratama telah menuntaskan penggantian thermal paste pada tiket #TKT-2023-0855. Saat ini masuk tahap verifikasi kepatuhan SOP oleh IT Manager sebelum konfirmasi Anda.',
+    timestamp: '25 menit lalu',
+    read: false,
+    ticketId: 'tkt-004',
+    referenceCode: 'TKT-2023-0855',
+    targetRole: 'EMPLOYEE',
+    actionTarget: {
+      role: 'EMPLOYEE',
+      screen: 'my_tickets',
+      subTab: 'in_progress',
+    },
+  },
+  {
+    id: 'notif-thermal-03',
+    type: 'ON_DESK_NEW',
+    title: 'Tiket Baru di Meja On-Desk',
+    message: 'Tiket #TKT-2023-0855 ("Penggantian Thermal Paste ThinkPad T14") diajukan oleh Siti Nurhaliza. Workflow & analitik RCA siap ditinjau di On-Desk Planner.',
+    timestamp: '1 jam lalu',
+    read: true,
+    ticketId: 'tkt-004',
+    referenceCode: 'TKT-2023-0855',
+    targetRole: 'TECHNICIAN',
+    actionTarget: {
+      role: 'TECHNICIAN',
+      screen: 'on_desk',
+    },
+  },
+];
+
+
