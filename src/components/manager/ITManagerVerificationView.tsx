@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Ticket } from '../../types/itsm';
 import { getTicketWorkflow } from '../../utils/workflowEngine';
+import { EvidencePreviewModal, EvidenceFileItem } from '../common/EvidencePreviewModal';
+import { AuditLogViewerModal } from '../common/AuditLogViewerModal';
 
 interface ITManagerVerificationViewProps {
   ticket: Ticket | null;
@@ -30,6 +32,22 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
   const [revisionNotes, setRevisionNotes] = useState('');
   const [selectedQuickChip, setSelectedQuickChip] = useState('');
   const [isSubmittingRevision, setIsSubmittingRevision] = useState(false);
+
+  // Evidence Preview Modal State
+  const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
+  const [selectedEvidenceIndex, setSelectedEvidenceIndex] = useState(0);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+
+  const defaultEvidenceList: EvidenceFileItem[] = [
+    { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
+    { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
+    { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
+    { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
+    { name: 'sap_finance_handshake_audit.log', size: '14 KB', type: 'log' },
+  ];
+  const evidenceList: EvidenceFileItem[] = (activeTicket?.evidenceFiles && activeTicket.evidenceFiles.length > 0)
+    ? activeTicket.evidenceFiles
+    : defaultEvidenceList;
 
   const quickRevisionChips = [
     'Lakukan stress-test beban suhu & stabilitas GPU minimal 15 menit',
@@ -364,24 +382,27 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold">
-                {activeTicket.evidenceFiles?.length || 5} Berkas Terverifikasi
-              </span>
+              <button
+                onClick={() => {
+                  setSelectedEvidenceIndex(0);
+                  setIsEvidenceModalOpen(true);
+                }}
+                className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold hover:bg-[#25a475]/25 transition-colors cursor-pointer flex items-center gap-1"
+                title="Klik untuk membuka lightbox pratinjau"
+              >
+                <span className="material-symbols-outlined text-xs">open_in_full</span>
+                <span>{evidenceList.length} Berkas Terverifikasi</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
-              {(activeTicket.evidenceFiles && activeTicket.evidenceFiles.length > 0
-                ? activeTicket.evidenceFiles
-                : [
-                    { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
-                    { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
-                    { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
-                    { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
-                  ]
-              ).slice(0, 4).map((file, idx) => (
+              {evidenceList.slice(0, 4).map((file, idx) => (
                 <div
                   key={idx}
-                  onClick={() => alert(`Pratinjau berkas: ${file.name} (${file.size})`)}
+                  onClick={() => {
+                    setSelectedEvidenceIndex(idx);
+                    setIsEvidenceModalOpen(true);
+                  }}
                   className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#a882ff]/50 transition-colors cursor-pointer space-y-1 group"
                 >
                   <div className="flex items-center justify-between">
@@ -396,6 +417,28 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                   <span className="font-code text-[10px] text-[#68dba9] block">Terverifikasi SOP</span>
                 </div>
               ))}
+            </div>
+
+            <div className="pt-1 flex items-center justify-between text-[11px] font-code">
+              <button
+                onClick={() => {
+                  setSelectedEvidenceIndex(0);
+                  setIsEvidenceModalOpen(true);
+                }}
+                className="text-[#c0a2ff] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xs">open_in_full</span>
+                Buka Pratinjau Artefak Bukti ({evidenceList.length} Berkas)
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAuditModalOpen(true)}
+                className="text-[#93ccff] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                title="Buka Log Audit Forensik & Rekam Jejak Tiket"
+              >
+                <span className="material-symbols-outlined text-xs">receipt_long</span>
+                Log Audit ({activeTicket?.logs?.length || 0})
+              </button>
             </div>
           </div>
         </div>
@@ -640,6 +683,27 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal Lightbox Pratinjau Bukti */}
+      {activeTicket && (
+        <EvidencePreviewModal
+          isOpen={isEvidenceModalOpen}
+          onClose={() => setIsEvidenceModalOpen(false)}
+          files={evidenceList}
+          initialIndex={selectedEvidenceIndex}
+          ticketReferenceCode={activeTicket.referenceCode}
+        />
+      )}
+
+      {/* Modal Log Audit Komprehensif */}
+      {activeTicket && (
+        <AuditLogViewerModal
+          isOpen={isAuditModalOpen}
+          onClose={() => setIsAuditModalOpen(false)}
+          ticket={activeTicket}
+          title={`Log Audit Peninjauan Manager: ${activeTicket.referenceCode}`}
+        />
       )}
     </div>
   );

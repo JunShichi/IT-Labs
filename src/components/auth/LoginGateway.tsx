@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole, UserProfile } from '../../types/itsm';
+import { getStoredEmployees } from '../manager/EmployeeDatabaseView';
 
 interface LoginGatewayProps {
   onLoginSuccess: (role: UserRole, userProfile: UserProfile) => void;
@@ -14,6 +15,32 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
 
   const generateProfile = (role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS', idText: string): UserProfile => {
     const cleanId = idText.trim();
+    const storedEmployees = getStoredEmployees();
+    const cleanLower = cleanId.toLowerCase();
+
+    // 1. Cek kecocokan di database resmi yang didaftarkan oleh IT Manager & HC
+    const matched = storedEmployees.find((e) => {
+      const emailPrefix = e.email.split('@')[0].toLowerCase();
+      return (
+        e.email.toLowerCase() === cleanLower ||
+        emailPrefix === cleanLower ||
+        e.nik.toLowerCase() === cleanLower ||
+        e.name.toLowerCase() === cleanLower ||
+        (cleanLower.length > 3 && e.name.toLowerCase().includes(cleanLower))
+      );
+    });
+
+    if (matched) {
+      return {
+        name: matched.name,
+        email: matched.email,
+        nik: matched.nik,
+        role: role,
+        division: matched.division,
+        avatar: matched.avatar,
+      };
+    }
+
     const defaultEmail =
       role === 'EMPLOYEE'
         ? 'siti.nurhaliza'

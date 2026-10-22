@@ -4,6 +4,9 @@ import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 import { IT_STAFF_MEMBERS, ITStaffMember } from '../../data/mockData';
+import { AuditLogViewerModal } from '../common/AuditLogViewerModal';
+import { AssetAssignModal, AssetAssignPayload } from '../common/AssetAssignModal';
+import { openClientReminderWhatsApp } from '../../utils/whatsappHelper';
 
 interface TechnicianExecutionViewProps {
   ticket: Ticket | null;
@@ -21,7 +24,7 @@ interface TechnicianExecutionViewProps {
 }
 
 export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = ({
-  ticket,
+  ticket: selectedTicketProp,
   onCompleteAndSendToVerification,
   onSelectTicket,
   availableTickets,
@@ -30,8 +33,48 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   onEscalateTicket,
   onTakeoverTicket,
 }) => {
+  // Filter all IN_PROGRESS tickets strictly
+  const inProgressTickets = availableTickets.filter((t) => t.status === 'IN_PROGRESS');
+
+  // Active ticket must be an IN_PROGRESS ticket. Never use a CLOSED, RESOLVED, or ON_DESK ticket.
+  const ticket: Ticket | null =
+    selectedTicketProp && selectedTicketProp.status === 'IN_PROGRESS' && inProgressTickets.some((t) => t.id === selectedTicketProp.id)
+      ? selectedTicketProp
+      : inProgressTickets.length > 0
+      ? inProgressTickets[0]
+      : null;
+
+  const displayTickets = inProgressTickets;
+
+  // Auto-sync parent selected ticket if active ticket resolved to a different IN_PROGRESS ticket
+  useEffect(() => {
+    if (ticket && (!selectedTicketProp || selectedTicketProp.id !== ticket.id) && onSelectTicket) {
+      onSelectTicket(ticket);
+    }
+  }, [ticket?.id]);
+
+  if (!ticket) {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto pb-10">
+        <div className="p-12 rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-3xl">build_circle</span>
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+              Tidak Ada Tiket dalam Tahap Pengerjaan
+            </h3>
+            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+              Saat ini tidak ada tiket aktif yang sedang dalam investigasi teknis. Anda dapat meninjau antrean di Tiket On Desk untuk menyetujui alur kerja baru.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const [steps, setSteps] = useState<WorkflowStep[]>(() =>
-    ticket ? (ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)) : []
+    ticket.workflowSteps && ticket.workflowSteps.length > 0 ? ticket.workflowSteps : getTicketWorkflow(ticket)
   );
   const [enableBypass, setEnableBypass] = useState(true);
   const [bypassText, setBypassText] = useState(
@@ -51,13 +94,40 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
   const [escalateSpecialist, setEscalateSpecialist] = useState('Network & Infrastructure Specialist');
   const [escalateReason, setEscalateReason] = useState('');
   const [escalateSuccessToast, setEscalateSuccessToast] = useState<string | null>(null);
+  // Modal states for Specs & Audit
   const [showSpecsModal, setShowSpecsModal] = useState(false);
+  const [showAuditModal, setShowAuditModal] = useState(false);
+
+  // Modal & form states for Buffer Unit Assignment
+  const [showBufferStockModal, setShowBufferStockModal] = useState(false);
+  const [bufferLoanSuccessToast, setBufferLoanSuccessToast] = useState<string | null>(null);
+  const [assignedBufferUnit, setAssignedBufferUnit] = useState<AssetAssignPayload | null>(null);
 
   // Modal & form states for Takeover (Serah Terima Pekerjaan ke Sesama Staf IT - Kecuali IT Manager)
   const [showTakeoverModal, setShowTakeoverModal] = useState(false);
   const [selectedTakeoverStaff, setSelectedTakeoverStaff] = useState<ITStaffMember | null>(null);
   const [takeoverReason, setTakeoverReason] = useState('');
   const [takeoverSuccessToast, setTakeoverSuccessToast] = useState<string | null>(null);
+
+  const handleBufferAssignSuccess = (payload: AssetAssignPayload) => {
+    setAssignedBufferUnit(payload);
+    setBufferLoanSuccessToast(
+      `Unit Pengganti ${payload.assetName} (${payload.assetTag}) berhasil dialokasikan untuk ${payload.assignedTo}. Dokumen: ${payload.bastNumber || 'BAST-REG'}`
+    );
+    if (ticket) {
+      if (!ticket.logs) ticket.logs = [];
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      ticket.logs.push({
+        time: nowStr,
+        tag: '[BUFFER-STOCK]',
+        message: `Unit sementara dipinjamkan: ${payload.assetName} (${payload.assetTag}) ke ${payload.assignedTo} (BAST: ${payload.bastNumber || 'Otomatis'})`,
+        type: 'tech',
+      });
+    }
+    setTimeout(() => {
+      setBufferLoanSuccessToast(null);
+    }, 6000);
+  };
 
   // Per-step justification draft state
   const [stepJustificationInput, setStepJustificationInput] = useState<Record<number, string>>({});
@@ -104,11 +174,6 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
       ? steps[activeStepIndex].stepNumber
       : null;
 
-  // Filter all IN_PROGRESS tickets
-  const inProgressTickets = availableTickets.filter((t) => t.status === 'IN_PROGRESS');
-  const displayTickets = inProgressTickets.some((t) => t.id === ticket.id)
-    ? inProgressTickets
-    : [ticket, ...inProgressTickets];
 
   const handleRunActiveTest = () => {
     setStepTestRan(true);
@@ -407,6 +472,17 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         </div>
       )}
 
+      {/* Buffer Unit Loan Success Alert Toast */}
+      {bufferLoanSuccessToast && (
+        <div className="p-4 rounded-xl bg-[#25a475]/25 border border-[#68dba9]/60 text-[#68dba9] flex items-center justify-between text-xs font-headline font-semibold shadow-lg animate-fade-in">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg">devices_other</span>
+            <span>{bufferLoanSuccessToast}</span>
+          </div>
+          <span className="font-code text-[11px] text-[#dae2fd]">BAST Mutasi Diterbitkan</span>
+        </div>
+      )}
+
       {/* Escalation Success Alert Toast */}
       {escalateSuccessToast && (
         <div className="p-4 rounded-xl bg-[#3131c0]/25 border border-[#c0c1ff]/60 text-[#c0c1ff] flex items-center justify-between text-xs font-headline font-semibold shadow-lg animate-fade-in">
@@ -482,19 +558,29 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
         {/* Full-Width Meta Cards Grid (4 Columns) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-1 text-xs">
           {/* Card 1: Pelapor */}
-          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff] font-bold text-xs shrink-0">
-              {ticket.submitterName.split(' ').map(n => n[0]).join('').slice(0, 2)}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-full bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff] font-bold text-xs shrink-0">
+                {ticket.submitterName.split(' ').map(n => n[0]).join('').slice(0, 2)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[#89929b] text-[10px] font-code block">Pelapor</span>
+                <span className="font-semibold text-[#dae2fd] text-xs truncate block" title={ticket.submitterName}>
+                  {ticket.submitterName}
+                </span>
+                <span className="text-[11px] text-[#89929b] truncate block" title={ticket.submitterDivision}>
+                  {ticket.submitterDivision}
+                </span>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <span className="text-[#89929b] text-[10px] font-code block">Pelapor</span>
-              <span className="font-semibold text-[#dae2fd] text-xs truncate block" title={ticket.submitterName}>
-                {ticket.submitterName}
-              </span>
-              <span className="text-[11px] text-[#89929b] truncate block" title={ticket.submitterDivision}>
-                {ticket.submitterDivision}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => openClientReminderWhatsApp(ticket)}
+              className="w-8 h-8 rounded-lg bg-[#25d366]/15 hover:bg-[#25d366] text-[#25d366] hover:text-[#003814] border border-[#25d366]/30 flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0"
+              title="Hubungi pelapor via WhatsApp resmi"
+            >
+              <span className="material-symbols-outlined text-[16px]">chat</span>
+            </button>
           </div>
 
           {/* Card 2: PIC Saat Ini & Tombol Takeover */}
@@ -572,33 +658,67 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                 <span className="font-code text-[10px] text-[#89929b] truncate block">
                   {ticket.assetTag}
                 </span>
+                {assignedBufferUnit && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 mt-0.5" title={`Unit Buffer: ${assignedBufferUnit.assetName}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
+                    Buffer: {assignedBufferUnit.assetTag}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowBufferStockModal(true)}
+                className={`px-2 py-1.5 rounded-lg border text-[11px] font-code font-semibold flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap ${
+                  assignedBufferUnit
+                    ? 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/40'
+                    : 'bg-[#f59e0b]/15 text-[#fcd34d] hover:bg-[#f59e0b]/25 border-[#f59e0b]/30'
+                }`}
+                title="Pinjamkan Unit Cadangan Sementara (Buffer Stock Unit) kepada Pelapor"
+              >
+                <span className="material-symbols-outlined text-[14px]">
+                  {assignedBufferUnit ? 'check_circle' : 'devices_other'}
+                </span>
+                <span>{assignedBufferUnit ? 'Buffer Aktif' : 'Buffer Unit'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSpecsModal(true)}
+                className="px-2.5 py-1.5 rounded-lg bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/25 border border-[#93ccff]/30 text-[11px] font-code font-semibold flex items-center gap-1 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+                title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+              >
+                <span className="material-symbols-outlined text-[14px]">memory</span>
+                <span>Specs</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card 4: Workbench Lab & Audit Log */}
+          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 rounded-lg bg-[#a882ff]/15 border border-[#a882ff]/30 flex items-center justify-center text-[#c0c1ff] shrink-0">
+                <span className="material-symbols-outlined text-[18px]">lan</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[#89929b] text-[10px] font-code block">Workbench Lab</span>
+                <span className="font-semibold text-[#dae2fd] text-xs truncate block mt-0.5">
+                  {ticket.benchStation || 'Lab NOC Lt. 1'}
+                </span>
+                <span className="text-[10px] font-code text-[#68dba9] truncate block">
+                  Hardware Bench Channel
+                </span>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setShowSpecsModal(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-[#3198dc]/15 text-[#93ccff] hover:bg-[#3198dc]/25 border border-[#93ccff]/30 text-[11px] font-code font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
-              title="Buka Diagnostik Hardware (DxDiag / CPU-Z / Specs)"
+              onClick={() => setShowAuditModal(true)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#222a3d] text-[#93ccff] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[11px] font-code font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition-colors active:scale-95 whitespace-nowrap"
+              title="Buka Log Audit & Rekam Jejak Forensik Tiket"
             >
-              <span className="material-symbols-outlined text-[14px]">memory</span>
-              <span>Specs</span>
+              <span className="material-symbols-outlined text-[14px]">receipt_long</span>
+              <span>Log ({ticket.logs?.length || 0})</span>
             </button>
-          </div>
-
-          {/* Card 4: Workbench Lab */}
-          <div className="bg-[#060e20] p-3 rounded-xl border border-[#3f4850]/40 flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#a882ff]/15 border border-[#a882ff]/30 flex items-center justify-center text-[#c0c1ff] shrink-0">
-              <span className="material-symbols-outlined text-[18px]">lan</span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <span className="text-[#89929b] text-[10px] font-code block">Workbench Lab</span>
-              <span className="font-semibold text-[#dae2fd] text-xs truncate block mt-0.5">
-                {ticket.benchStation || 'Lab NOC Lt. 1'}
-              </span>
-              <span className="text-[10px] font-code text-[#68dba9] truncate block">
-                Hardware Bench Channel
-              </span>
-            </div>
           </div>
         </div>
 
@@ -1552,6 +1672,23 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
           </div>
         </div>
       )}
+
+      {/* Modal Penampil Log Audit Komprehensif */}
+      <AuditLogViewerModal
+        isOpen={showAuditModal}
+        onClose={() => setShowAuditModal(false)}
+        ticket={ticket}
+        title={`Log Audit Pengerjaan Tiket: ${ticket.referenceCode}`}
+      />
+
+      {/* Modal Penautan Aset / Pinjamkan Unit Buffer Pengganti */}
+      <AssetAssignModal
+        isOpen={showBufferStockModal}
+        onClose={() => setShowBufferStockModal(false)}
+        ticket={ticket}
+        mode="buffer_stock"
+        onAssignSuccess={handleBufferAssignSuccess}
+      />
     </div>
   );
 };

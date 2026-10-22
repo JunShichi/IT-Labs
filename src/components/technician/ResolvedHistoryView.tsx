@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Ticket } from '../../types/itsm';
+import { TicketReportPrintModal } from '../common/TicketReportPrintModal';
+import { exportToCSV } from '../../utils/csvExporter';
 
 interface ResolvedHistoryViewProps {
   tickets: Ticket[];
@@ -29,10 +31,149 @@ interface ResolvedItem {
   evidenceCount: number;
 }
 
+const HISTORICAL_RESOLVED_ITEMS: ResolvedItem[] = [
+  {
+    id: 'hist-01',
+    referenceCode: 'TKT-2023-0842',
+    title: 'Konektivitas VPN GlobalProtect Gagal Handshake ke Gateway PaloAlto DC-JKT',
+    description: 'Workstation klien tidak dapat terhubung ke SAP HANA akibat sertifikat CA intermediate yang kedaluwarsa.',
+    category: 'Jaringan & VPN',
+    device: 'ThinkPad T14 Gen 2 (Windows 11)',
+    assetTag: 'NB-FIN-089',
+    submitterName: 'Rian Anggoro',
+    submitterDivision: 'FinOps & Keuangan',
+    technicianName: 'Reza Pratama',
+    technicianRole: 'Staf IT - Teknisi L2',
+    technicianAvatar: 'RP',
+    completedDate: '21 Okt 2026, 11:30 WIB',
+    mttr: '45 Menit',
+    slaStatus: 'TEPAT_WAKTU',
+    rating: 5,
+    managerSignOff: 'Bpk. Hendra Gunawan (IT Manager - Approved)',
+    clientSignOff: 'Rian Anggoro (Verified via Portal)',
+    remediationSummary: 'Validasi Root CA Cert; Update CA bundle gateway PaloAlto; Flush DNS & Reset adapter VPN klien; Uji port 443 SAP HANA.',
+    evidenceCount: 4,
+  },
+  {
+    id: 'hist-02',
+    referenceCode: 'TKT-2023-0839',
+    title: 'BSOD KERNEL_SECURITY_CHECK_FAILURE Pasca Pembaruan Driver Grafis Intel Iris Xe',
+    description: 'Workstation restart berulang kali saat membuka aplikasi Adobe Acrobat Pro dan Google Meet bersamaan.',
+    category: 'Hardware & Lab',
+    device: 'Dell Latitude 5430',
+    assetTag: 'ITL-NBK-2023-55409',
+    submitterName: 'Dewi Lestari',
+    submitterDivision: 'Human Capital & GA',
+    technicianName: 'Budi Prasetyo',
+    technicianRole: 'Staf IT - Teknisi L1',
+    technicianAvatar: 'BP',
+    completedDate: '20 Okt 2026, 16:15 WIB',
+    mttr: '1 Jam 15 Menit',
+    slaStatus: 'TEPAT_WAKTU',
+    rating: 5,
+    managerSignOff: 'Bpk. Hendra Gunawan (IT Manager - Approved)',
+    clientSignOff: 'Dewi Lestari (Verified via Portal)',
+    remediationSummary: 'Rollback driver VGA via Safe Mode DDU; Reinstall OEM WHQL certified driver; Memory diagnostic test PASS.',
+    evidenceCount: 3,
+  },
+  {
+    id: 'hist-03',
+    referenceCode: 'TKT-2023-0820',
+    title: 'Sertifikat TLS/SSL Web Internal Expired & Pemulihan Akses HTTPS Portal Keuangan',
+    description: 'Peringatan NET::ERR_CERT_DATE_INVALID saat staf akuntansi mengakses server laporan internal.',
+    category: 'Database & Server',
+    device: 'Cluster Server Web Internal (Linux Debian 12)',
+    assetTag: 'SRV-WEB-INT-02',
+    submitterName: 'Bpk. Joko Anwar',
+    submitterDivision: 'Accounting & Pajak',
+    technicianName: 'Siti Rahmawati',
+    technicianRole: 'Staf IT Cloud & Security',
+    technicianAvatar: 'SR',
+    completedDate: '18 Okt 2026, 09:40 WIB',
+    mttr: '30 Menit',
+    slaStatus: 'TEPAT_WAKTU',
+    rating: 5,
+    managerSignOff: 'Bpk. Hendra Gunawan (IT Manager - Approved)',
+    clientSignOff: 'Bpk. Joko Anwar (Verified via Portal)',
+    remediationSummary: 'Penerbitan ulang wildcard cert internal CA; Deploy cert ke Nginx reverse proxy; Reload service zero-downtime.',
+    evidenceCount: 2,
+  },
+  {
+    id: 'hist-04',
+    referenceCode: 'TKT-2023-0814',
+    title: 'Penggantian Switch Hub Ruang Rapat Boardroom & Konfigurasi Isolasi VLAN 20',
+    description: 'Port LAN dinding nomor 04-06 mengalami loss packet tinggi 48% saat presentasi hybrid direksi.',
+    category: 'Jaringan & VPN',
+    device: 'Cisco Catalyst 24-Port Gigabit Switch',
+    assetTag: 'NET-SW-BOARD-01',
+    submitterName: 'Budi Santoso',
+    submitterDivision: 'General Affairs & Logistik',
+    technicianName: 'Fajar Nugroho',
+    technicianRole: 'Staf IT Desktop & Network',
+    technicianAvatar: 'FN',
+    completedDate: '15 Okt 2026, 14:20 WIB',
+    mttr: '2 Jam',
+    slaStatus: 'TEPAT_WAKTU',
+    rating: 5,
+    managerSignOff: 'Bpk. Hendra Gunawan (IT Manager - Approved)',
+    clientSignOff: 'Budi Santoso (Verified via Portal)',
+    remediationSummary: 'Penggantian kabel patch Cat6 Belden; Swapping unit switch cadangan buffer; Port trunking configuration.',
+    evidenceCount: 4,
+  },
+];
+
 export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ tickets }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [selectedResolvedItem, setSelectedResolvedItem] = useState<ResolvedItem | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [ticketForPrint, setTicketForPrint] = useState<Ticket | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleOpenBASTPrint = (item: ResolvedItem) => {
+    const matching = (tickets || []).find(
+      (t) => t.id === item.id || t.referenceCode === item.referenceCode
+    );
+    if (matching) {
+      setTicketForPrint(matching);
+    } else {
+      setTicketForPrint({
+        id: item.id,
+        referenceCode: item.referenceCode,
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        device: item.device,
+        assetTag: item.assetTag,
+        ownership: 'Milik Perusahaan (Aset Resmi)',
+        submitterName: item.submitterName,
+        submitterDivision: item.submitterDivision,
+        submitterNik: 'EMP-CORP',
+        technicianName: item.technicianName,
+        technicianRole: item.technicianRole,
+        status: 'CLOSED',
+        statusLabel: 'Ditutup Secara Final',
+        createdAt: 'Arsip Selesai',
+        closedAt: item.completedDate,
+        slaTargetMinutes: 60,
+        slaRemainingMinutes: 0,
+        slaTargetFormatted: '< 1 Jam',
+        progressPercent: 100,
+        isFinalClosed: true,
+        clientRating: item.rating,
+        clientFeedback: 'Pekerjaan terverifikasi tuntas dan sesuai dengan SOP.',
+        priority: 'P2',
+        priorityLabel: 'P2 Tinggi',
+        logs: [],
+      });
+    }
+    setIsPrintModalOpen(true);
+  };
 
   const dynamicResolved: ResolvedItem[] = (tickets || [])
     .filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED')
@@ -61,7 +202,58 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
       evidenceCount: t.evidenceFiles ? t.evidenceFiles.length : 1,
     }));
 
-  const allResolvedItems = dynamicResolved;
+  const allResolvedItems = [
+    ...dynamicResolved,
+    ...HISTORICAL_RESOLVED_ITEMS.filter((h) => !dynamicResolved.some((d) => d.referenceCode === h.referenceCode)),
+  ];
+
+  const handleExportMonthlyRecapCSV = () => {
+    const success = exportToCSV({
+      filename: `Rekap_Bulanan_Insiden_ITLabs_${new Date().toISOString().slice(0, 7)}`,
+      headers: [
+        'No. Tiket',
+        'Kategori',
+        'Judul Kasus',
+        'Perangkat Target',
+        'Nomor Asset Tag',
+        'Nama Pelapor',
+        'Divisi Pelapor',
+        'Teknisi Penanggung Jawab',
+        'Peran Teknisi',
+        'Waktu Selesai (Closed At)',
+        'MTTR (Durasi Penanganan)',
+        'Status Kepatuhan SLA',
+        'Rating Kepuasan Klien',
+        'Otorisasi Tier-1 (IT Manager)',
+        'Otorisasi Tier-2 (Klien)',
+        'Ringkasan Solusi Remediasi',
+      ],
+      rows: filteredItems.map((item) => [
+        item.referenceCode,
+        item.category,
+        item.title,
+        item.device,
+        item.assetTag,
+        item.submitterName,
+        item.submitterDivision,
+        item.technicianName,
+        item.technicianRole,
+        item.completedDate,
+        item.mttr,
+        item.slaStatus,
+        `${item.rating}/5.0`,
+        item.managerSignOff,
+        item.clientSignOff,
+        item.remediationSummary,
+      ]),
+    });
+
+    if (success) {
+      showToast(`✓ Berhasil mengekspor ${filteredItems.length} data riwayat insiden ke Excel/CSV!`);
+    } else {
+      showToast('Gagal mengekspor data ke CSV. Silakan coba kembali.');
+    }
+  };
 
   const filteredItems = allResolvedItems.filter((item) => {
     const matchQuery =
@@ -77,6 +269,14 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border-2 border-[#68dba9] px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-fade-in text-xs font-headline font-semibold text-[#68dba9]">
+          <span className="material-symbols-outlined text-base">table_view</span>
+          <span className="text-[#dae2fd]">{toastMessage}</span>
+        </div>
+      )}
+
       {/* 1. Header & Breadcrumb */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#3f4850]/40">
         <div>
@@ -97,14 +297,28 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
 
         <div className="flex items-center gap-2.5">
           <button
-            onClick={() => alert('Seluruh berkas Berita Acara Serah Terima (BAST) 28 tiket diekspor ke PDF Bundle.')}
-            className="px-3.5 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/40 text-[#dae2fd] font-label text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            type="button"
+            onClick={handleExportMonthlyRecapCSV}
+            className="px-3.5 py-2 rounded-xl bg-[#25a475]/20 hover:bg-[#25a475] text-[#68dba9] hover:text-[#00311f] border border-[#68dba9]/40 font-headline text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
+            title="Unduh rekap bulanan seluruh insiden dalam format CSV kompatibel Excel"
           >
-            <span className="material-symbols-outlined text-[17px] text-[#93ccff]">download</span>
-            <span>Ekspor Bundle QC</span>
+            <span className="material-symbols-outlined text-[17px]">table_view</span>
+            <span>Ekspor Rekap Bulanan (Excel/CSV)</span>
           </button>
           <button
-            onClick={() => alert('Data arsip tersinkronisasi dengan vault audit internal.')}
+            type="button"
+            onClick={() => {
+              const firstItem = filteredItems[0] || allResolvedItems[0];
+              if (firstItem) handleOpenBASTPrint(firstItem);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/40 text-[#dae2fd] font-label text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 shadow-sm"
+            title="Cetak Berita Acara Serah Terima & QC Laporan"
+          >
+            <span className="material-symbols-outlined text-[17px] text-[#93ccff]">picture_as_pdf</span>
+            <span>Ekspor Dokumen BAST</span>
+          </button>
+          <button
+            onClick={() => showToast('Data arsip tersinkronisasi dengan vault audit internal ISO 27001.')}
             className="px-3.5 py-2 rounded-xl bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] font-headline text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[17px]">sync</span>
@@ -410,17 +624,34 @@ export const ResolvedHistoryView: React.FC<ResolvedHistoryViewProps> = ({ ticket
               <span className="font-code text-[11px] text-[#89929b]">
                 Hash SHA-256: 7f8a92...b49c (Tervalidasi ISO 27001)
               </span>
-              <button
-                type="button"
-                onClick={() => setSelectedResolvedItem(null)}
-                className="px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#3198dc] text-[#dae2fd] hover:text-[#002c47] font-headline text-xs font-bold transition-colors cursor-pointer"
-              >
-                Tutup Tinjauan
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => selectedResolvedItem && handleOpenBASTPrint(selectedResolvedItem)}
+                  className="px-3.5 py-2 rounded-xl bg-[#3198dc]/20 hover:bg-[#3198dc]/30 border border-[#93ccff]/40 text-[#93ccff] font-headline text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
+                >
+                  <span className="material-symbols-outlined text-[16px]">print</span>
+                  <span>Cetak Dokumen BAST (PDF)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedResolvedItem(null)}
+                  className="px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#3198dc] text-[#dae2fd] hover:text-[#002c47] font-headline text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Tutup Tinjauan
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Dokumen Formal Cetak BAST & Laporan QC */}
+      <TicketReportPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        ticket={ticketForPrint}
+      />
     </div>
   );
 };

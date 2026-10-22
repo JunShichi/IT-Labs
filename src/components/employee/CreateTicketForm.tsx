@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor, UserProfile } from '../../types/itsm';
+import { Ticket, TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor, UserProfile } from '../../types/itsm';
 import {
   getDeviceSpecification,
   detectClientDeviceEnvironment,
@@ -9,6 +9,7 @@ import {
 } from '../../utils/deviceSpecsHelper';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 import { IT_STAFF_MEMBERS, ITStaffMember } from '../../data/mockData';
+import { detectDuplicateTicket, DuplicateDetectionResult } from '../../utils/duplicateDetector';
 
 interface CreateTicketFormProps {
   onSubmitSuccess: (ticketData: {
@@ -41,6 +42,7 @@ interface CreateTicketFormProps {
   onCancel: () => void;
   isTechnicianEmergencyMode?: boolean;
   technicianUser?: UserProfile;
+  existingTickets?: Ticket[];
 }
 
 export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
@@ -48,6 +50,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   onCancel,
   isTechnicianEmergencyMode = false,
   technicianUser,
+  existingTickets,
 }) => {
   // Status resolusi layar viewport
   const [viewportWidth, setViewportWidth] = useState<number>(
@@ -106,6 +109,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   const [selfResolved, setSelfResolved] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
   const [copiedNotification, setCopiedNotification] = useState<string | null>(null);
+
+  // State Deteksi Duplikasi Tiket (Live Duplicate Prevention)
+  const [isDuplicateConfirmModalOpen, setIsDuplicateConfirmModalOpen] = useState(false);
+  const [bypassDuplicateWarning, setBypassDuplicateWarning] = useState(false);
 
   // Data Master Karyawan Terdaftar di Sistem
   const REGISTERED_EMPLOYEES = [
@@ -232,8 +239,38 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         )
       : activeDetectedSpec;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const duplicateAlert: DuplicateDetectionResult | null =
+    existingTickets && title.trim().length >= 4
+      ? detectDuplicateTicket(
+          {
+            title,
+            submitterNik: isTechnicianEmergencyMode ? reporterNik : (technicianUser?.nik || 'EMP-77102'),
+            submitterName: isTechnicianEmergencyMode ? reporterName : (technicianUser?.name || 'Siti Nurhaliza'),
+            createdAt: 'Hari ini, Baru Saja',
+            device: currentDeviceName,
+          },
+          existingTickets
+        )
+      : null;
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+
+    if (duplicateAlert && !bypassDuplicateWarning) {
+      setIsDuplicateConfirmModalOpen(true);
+      return;
+    }
+
+    processSubmission();
+  };
+
+  const handleConfirmDuplicateBypass = () => {
+    setBypassDuplicateWarning(true);
+    setIsDuplicateConfirmModalOpen(false);
+    processSubmission();
+  };
+
+  const processSubmission = () => {
     setIsSubmitting(true);
 
     setTimeout(() => {
@@ -1573,6 +1610,24 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
               className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] text-xs font-body focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
               required
             />
+            {duplicateAlert && (
+              <div className="mt-2.5 p-3 rounded-xl bg-[#ba1a1a]/15 border border-[#ffb4ab]/50 text-xs space-y-1.5 animate-fadeIn">
+                <div className="flex items-center gap-1.5 text-[#ffb4ab] font-bold font-headline">
+                  <span className="material-symbols-outlined text-base animate-pulse">warning</span>
+                  <span>Peringatan Duplikasi: Kendala Serupa Pernah Diajukan ({duplicateAlert.confidence}% Mirip)</span>
+                </div>
+                <p className="text-[11px] text-[#dae2fd] leading-relaxed">
+                  Sistem mendeteksi pelapor <strong>{duplicateAlert.reporterDetail}</strong> telah mengajukan tiket dengan kendala serupa baru-baru ini:
+                </p>
+                <div className="p-2 rounded-lg bg-[#060e20] border border-[#ffb4ab]/30 font-code text-[11px] flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[#93ccff]">#{duplicateAlert.matchedTicket.referenceCode} • "{duplicateAlert.matchedTicket.title}"</span>
+                  <span className="text-[#ffb4ab] font-bold text-[10px]">Status: {duplicateAlert.matchedTicket.statusLabel}</span>
+                </div>
+                <p className="text-[10px] text-[#bfc7d2]">
+                  Pastikan Anda tidak membuat tiket ganda untuk masalah yang sama agar penanganan IT tidak tumpang tindih.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Grid Realita vs Ekspektasi */}
@@ -2199,6 +2254,83 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
           </p>
         </div>
       </form>
+
+      {/* Modal Konfirmasi Peringatan Duplikat Sebelum Submit */}
+      {isDuplicateConfirmModalOpen && duplicateAlert && (
+        <div
+          className="fixed inset-0 z-[90] bg-[#060e20]/85 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsDuplicateConfirmModalOpen(false);
+          }}
+        >
+          <div className="bg-[#131b2e] border-2 border-[#ffb4ab]/60 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scaleUp">
+            <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#ba1a1a]/25 text-[#ffb4ab] flex items-center justify-center border border-[#ffb4ab]/50">
+                  <span className="material-symbols-outlined text-xl animate-pulse">difference</span>
+                </div>
+                <div>
+                  <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
+                    Peringatan: Terdeteksi Tiket Serupa!
+                  </h3>
+                  <p className="font-code text-[11px] text-[#ffb4ab]">
+                    Tingkat Kemiripan: {duplicateAlert.confidence}% Match
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDuplicateConfirmModalOpen(false)}
+                className="text-[#89929b] hover:text-[#dae2fd] cursor-pointer p-1 rounded-lg hover:bg-[#222a3d] transition-colors"
+                title="Tutup Modal"
+              >
+                <span className="material-symbols-outlined text-base">close</span>
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-[#ba1a1a]/15 border border-[#ffb4ab]/30 space-y-2 text-[#dae2fd]">
+                <p className="text-xs leading-relaxed font-body">
+                  Sistem mendeteksi Anda ({duplicateAlert.reporterDetail}) baru saja mengajukan tiket kendala yang serupa dalam waktu berdekatan.
+                </p>
+                <div className="p-2.5 rounded-lg bg-[#060e20] border border-[#ffb4ab]/30 space-y-1 font-code text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#93ccff] font-bold">#{duplicateAlert.matchedTicket.referenceCode}</span>
+                    <span className="text-[#ffb4ab] font-bold text-[10px]">Status: {duplicateAlert.matchedTicket.statusLabel}</span>
+                  </div>
+                  <div className="text-[#dae2fd]">"{duplicateAlert.matchedTicket.title}"</div>
+                  <div className="text-[#89929b] text-[10px]">{duplicateAlert.timeDetail}</div>
+                </div>
+                <p className="text-[11px] text-[#bfc7d2]">
+                  Jika ini adalah masalah yang sama dan Anda tidak sengaja mengklik dua kali, mohon batalkan pengajuan ini agar staf IT tidak menangani tiket duplikat.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-3 border-t border-[#3f4850]/40">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDuplicateConfirmModalOpen(false);
+                    onCancel();
+                  }}
+                  className="w-full sm:w-auto px-4 py-2.5 text-xs text-[#dae2fd] bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-sm">arrow_back</span>
+                  <span>Batalkan & Lihat Tiket Saya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDuplicateBypass}
+                  className="w-full sm:w-auto px-4 py-2.5 bg-[#ba1a1a] hover:bg-[#ff5449] text-white font-headline text-xs font-bold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <span>Tetap Ajukan Tiket Baru</span>
+                  <span className="material-symbols-outlined text-sm">send</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <DeviceSpecificationModal
         isOpen={showSpecModal}

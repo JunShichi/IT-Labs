@@ -1,5 +1,6 @@
-import React from 'react';
-import { TicketPriority } from '../../types/itsm';
+import React, { useState } from 'react';
+import { TicketPriority, Ticket, DeviceSpecification } from '../../types/itsm';
+import { TicketIntakeDocketPrintModal } from '../common/TicketIntakeDocketPrintModal';
 
 interface TicketCreatedSuccessProps {
   ticketData: {
@@ -11,6 +12,9 @@ interface TicketCreatedSuccessProps {
     ownership?: string;
     priority: TicketPriority;
     description: string;
+    realityDescription?: string;
+    expectationDescription?: string;
+    deviceSpecs?: DeviceSpecification;
   };
   onCreateAnother: () => void;
   onViewMyTickets: () => void;
@@ -21,9 +25,57 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
   onCreateAnother,
   onViewMyTickets,
 }) => {
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+
   const copyCode = () => {
     navigator.clipboard.writeText(ticketData.referenceCode);
     alert(`Nomor tiket ${ticketData.referenceCode} berhasil disalin ke clipboard!`);
+  };
+
+  const ticketToPrint: Ticket = {
+    id: `tkt-${ticketData.referenceCode}`,
+    referenceCode: ticketData.referenceCode,
+    title: ticketData.title,
+    description: ticketData.description,
+    realityDescription: ticketData.realityDescription,
+    expectationDescription: ticketData.expectationDescription,
+    category: ticketData.category,
+    device: ticketData.device,
+    assetTag: ticketData.assetTag,
+    ownership: ticketData.ownership || 'Milik Perusahaan (Aset Inventaris)',
+    priority: ticketData.priority,
+    priorityLabel:
+      ticketData.priority === 'P1'
+        ? 'P1 Kritis'
+        : ticketData.priority === 'P2'
+        ? 'P2 Tinggi'
+        : ticketData.priority === 'P3'
+        ? 'P3 Normal'
+        : 'P4 Rendah',
+    submitterName: 'Pemohon IT Labs',
+    submitterDivision: 'Divisi Karyawan',
+    submitterNik: 'EMP-TICKET',
+    technicianName: 'Meja Triage IT Desk',
+    technicianRole: 'On-Desk Triage',
+    status: 'ON_DESK',
+    statusLabel: 'Menunggu Alokasi & Review On-Desk',
+    createdAt: 'Hari ini, Baru Saja',
+    slaTargetMinutes: ticketData.priority === 'P1' ? 60 : ticketData.priority === 'P2' ? 240 : 480,
+    slaRemainingMinutes: ticketData.priority === 'P1' ? 60 : ticketData.priority === 'P2' ? 240 : 480,
+    slaTargetFormatted: ticketData.priority === 'P1' ? '< 1 Jam' : ticketData.priority === 'P2' ? '< 4 Jam' : '< 8 Jam',
+    progressPercent: 5,
+    location: 'Workstation Karyawan',
+    benchStation: 'Hardware Bench #01 (Lab NOC)',
+    aiConfidence: '98.5%',
+    logs: [
+      {
+        time: 'Baru Saja',
+        tag: '[SUBMIT]',
+        message: 'Tiket baru didaftarkan via Portal Karyawan.',
+        type: 'system',
+      },
+    ],
+    deviceSpecs: ticketData.deviceSpecs,
   };
 
   return (
@@ -182,6 +234,14 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
         {/* Action CTAs */}
         <div className="relative z-10 flex flex-col-reverse sm:flex-row items-center justify-end gap-3.5 pt-4 border-t border-[#3f4850]/40">
           <button
+            type="button"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#3198dc]/30 border border-[#93ccff]/40 text-[#93ccff] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer shadow-sm"
+          >
+            <span className="material-symbols-outlined text-base">receipt_long</span>
+            <span>Cetak Struk Tiket (PDF)</span>
+          </button>
+          <button
             onClick={onCreateAnother}
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95"
           >
@@ -210,6 +270,13 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Modal Cetak Struk Tiket & Work Order (PDF) */}
+      <TicketIntakeDocketPrintModal
+        isOpen={isPrintModalOpen}
+        ticket={ticketToPrint}
+        onClose={() => setIsPrintModalOpen(false)}
+      />
     </div>
   );
 };

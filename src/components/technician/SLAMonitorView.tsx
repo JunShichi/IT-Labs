@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { exportToCSV } from '../../utils/csvExporter';
 
 export const SLAMonitorView: React.FC = () => {
   const [countdownSeconds, setCountdownSeconds] = useState(11 * 60 + 44);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -16,8 +23,48 @@ export const SLAMonitorView: React.FC = () => {
     return `00:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const handleExportSLAReportCSV = () => {
+    const success = exportToCSV({
+      filename: `Laporan_Kepatuhan_SLA_ITLabs_${new Date().toISOString().slice(0, 7)}`,
+      headers: [
+        'Kategori / Departemen',
+        'Tingkat Prioritas / Tipe',
+        'Target Respon Awal (MTTA)',
+        'Realisasi MTTA',
+        'Target Resolusi (MTTR)',
+        'Realisasi MTTR',
+        'Persentase Kepatuhan SLA',
+        'Status Evaluasi Ambang Batas',
+      ],
+      rows: [
+        ['Matriks Prioritas', 'P1 Kritis', '≤ 5 Menit', '3.1 Menit', '≤ 1 Jam', '42 Menit', '100.0%', 'Normal (Memenuhi Target)'],
+        ['Matriks Prioritas', 'P2 Tinggi', '≤ 15 Menit', '8.4 Menit', '≤ 4 Jam', '2.1 Jam', '99.4%', 'Normal (Memenuhi Target)'],
+        ['Matriks Prioritas', 'P3 Sedang', '≤ 30 Menit', '14.0 Menit', '≤ 8 Jam', '3.5 Jam', '99.8%', 'Normal (Memenuhi Target)'],
+        ['Matriks Prioritas', 'P4 Rendah', '≤ 2 Jam', '28.0 Menit', '≤ 24 Jam', '11.0 Jam', '100.0%', 'Normal (Memenuhi Target)'],
+        ['Departemen Bisnis', 'Finance & Tax', '≤ 15 Menit', '7.2 Menit', '≤ 4 Jam', '1.8 Jam', '99.2%', '14 Tiket Selesai • 1 Aktif'],
+        ['Departemen Bisnis', 'Human Capital & GA', '≤ 15 Menit', '5.0 Menit', '≤ 4 Jam', '1.2 Jam', '100.0%', '9 Tiket Selesai • 0 Menunggu'],
+        ['Departemen Bisnis', 'Operasional & Logistik', '≤ 15 Menit', '6.8 Menit', '≤ 4 Jam', '2.0 Jam', '99.9%', '18 Tiket Selesai • 3 Berjalan'],
+        ['Departemen Bisnis', 'Sales & Commercial Ops', '≤ 15 Menit', '8.1 Menit', '≤ 4 Jam', '1.9 Jam', '98.8%', '12 Tiket Selesai'],
+      ],
+    });
+
+    if (success) {
+      showToast('✓ Laporan metrik kepatuhan SLA bulanan berhasil diekspor ke Excel/CSV!');
+    } else {
+      showToast('Gagal mengekspor data SLA.');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border-2 border-[#68dba9] px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-fade-in text-xs font-headline font-semibold text-[#68dba9]">
+          <span className="material-symbols-outlined text-base">table_view</span>
+          <span className="text-[#dae2fd]">{toastMessage}</span>
+        </div>
+      )}
+
       {/* 1. Header & Controls */}
       <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#3f4850]/40 pb-4">
         <div>
@@ -48,8 +95,17 @@ export const SLAMonitorView: React.FC = () => {
           </div>
 
           <button
-            onClick={() => alert('Peringatan eskalasi darurat dikirimkan ke IT Operations Lead.')}
-            className="bg-[#93000a]/50 hover:bg-[#93000a] text-[#ffdad6] border border-[#ffb4ab]/50 font-headline text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm"
+            onClick={handleExportSLAReportCSV}
+            className="bg-[#25a475]/20 hover:bg-[#25a475] text-[#68dba9] hover:text-[#00311f] border border-[#68dba9]/40 font-headline text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
+            title="Unduh laporan matriks SLA & kepatuhan bulanan dalam format CSV kompatibel Excel"
+          >
+            <span className="material-symbols-outlined text-base">table_view</span>
+            <span>Ekspor Rekap SLA (CSV)</span>
+          </button>
+
+          <button
+            onClick={() => showToast('Peringatan eskalasi darurat dikirimkan ke IT Operations Lead via bot telegram.')}
+            className="bg-[#93000a]/50 hover:bg-[#93000a] text-[#ffdad6] border border-[#ffb4ab]/50 font-headline text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-base text-[#ffb4ab]">warning</span>
             <span>Eskalasi Darurat (Breach Alert)</span>

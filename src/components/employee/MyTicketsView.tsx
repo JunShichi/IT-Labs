@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Ticket, DeviceSpecification } from '../../types/itsm';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
+import { OnDeskTicketDetailModal } from './OnDeskTicketDetailModal';
+import { TicketIntakeDocketPrintModal } from '../common/TicketIntakeDocketPrintModal';
 import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
+import { openTechnicianWhatsApp } from '../../utils/whatsappHelper';
 
 interface MyTicketsViewProps {
   initialSubTab?: 'on_desk' | 'in_progress' | 'resolved';
@@ -52,6 +55,11 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [activeSpec, setActiveSpec] = useState<DeviceSpecification | undefined>(undefined);
   const [activeRefCode, setActiveRefCode] = useState<string | undefined>(undefined);
+
+  // States for On-Desk Ticket Detail Overlay & IT Ticket Docket Print Modal
+  const [selectedOnDeskTicket, setSelectedOnDeskTicket] = useState<Ticket | null>(null);
+  const [isDocketPrintOpen, setIsDocketPrintOpen] = useState(false);
+  const [ticketForDocketPrint, setTicketForDocketPrint] = useState<Ticket | null>(null);
 
   const handleOpenSpec = (t: Ticket) => {
     setActiveSpec(t.deviceSpecs || getDeviceSpecification(t.device, t.assetTag));
@@ -238,6 +246,40 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
             </div>
           </div>
 
+          {/* Alert Banner Butuh Klarifikasi Klien */}
+          {onDeskTickets.some((t) => t.clarificationRequest && !t.clarificationRequest.isResolved) && (
+            <div className="p-4 rounded-xl bg-[#2a1708] border border-[#ffb870]/50 flex items-start justify-between gap-3 shadow-lg">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#e06d00]/25 text-[#ffb870] flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="material-symbols-outlined text-xl">contact_support</span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline font-bold text-xs text-[#ffb870]">
+                      Perhatian: Tim IT Labs Memerlukan Klarifikasi Tambahan
+                    </span>
+                    <span className="font-code text-[10px] text-[#89929b]">Action Required</span>
+                  </div>
+                  <p className="font-body text-xs text-[#dae2fd]">
+                    {onDeskTickets.find((t) => t.clarificationRequest && !t.clarificationRequest.isResolved)?.clarificationRequest?.message}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  const target = onDeskTickets.find((t) => t.clarificationRequest && !t.clarificationRequest.isResolved);
+                  if (target) {
+                    setSelectedOnDeskTicket(target);
+                    onSelectTicket(target);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#e06d00] hover:bg-[#b85600] text-white font-headline text-xs font-semibold shadow-sm transition-all shrink-0 cursor-pointer"
+              >
+                Buka Tiket
+              </button>
+            </div>
+          )}
+
           {/* On-Desk Table or Empty State */}
           {onDeskTickets.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 text-center space-y-4">
@@ -319,18 +361,41 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] font-label text-[11px]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff] animate-pulse"></span>
-                          Menunggu Penugasan
-                        </span>
+                        {t.clarificationRequest && !t.clarificationRequest.isResolved ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e06d00]/20 border border-[#ffb870]/40 text-[#ffb870] font-label text-[11px]">
+                            <span className="material-symbols-outlined text-[13px]">contact_support</span>
+                            Butuh Klarifikasi Klien
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] font-label text-[11px]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff] animate-pulse"></span>
+                            Menunggu Penugasan
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
-                            onClick={() => onSelectTicket(t)}
-                            className="px-2.5 py-1 rounded bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] text-xs font-medium transition-colors"
+                            type="button"
+                            onClick={() => {
+                              setSelectedOnDeskTicket(t);
+                              onSelectTicket(t);
+                            }}
+                            className="px-2.5 py-1 rounded bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] text-xs font-medium transition-colors flex items-center gap-1 cursor-pointer active:scale-95"
                           >
-                            Lihat Detail
+                            <span className="material-symbols-outlined text-[14px] text-[#93ccff]">visibility</span>
+                            <span>Lihat Detail</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTicketForDocketPrint(t);
+                              setIsDocketPrintOpen(true);
+                            }}
+                            className="p-1 rounded bg-[#222a3d] hover:bg-[#3198dc]/30 border border-[#3f4850]/50 text-[#93ccff] hover:text-white transition-colors cursor-pointer active:scale-95 flex items-center justify-center"
+                            title="Cetak Tiket IT / Struk Transaksi & Work Order (PDF)"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">print</span>
                           </button>
                         </div>
                       </td>
@@ -544,15 +609,13 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
-                          onClick={() =>
-                            alert(
-                              `Membuka kanal komunikasi intercom ke teknisi ${activeInProgressTicket.technicianName}...`
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => openTechnicianWhatsApp(activeInProgressTicket)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25d366]/15 hover:bg-[#25d366] text-[#25d366] hover:text-[#003814] border border-[#25d366]/40 font-headline text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-sm"
+                          title="Buka obrolan WhatsApp langsung dengan teknisi yang menangani tiket ini"
                         >
-                          <span className="material-symbols-outlined text-sm text-[#93ccff]">forum</span>
-                          <span>Hubungi Teknisi via Chat/Intercom</span>
+                          <span className="material-symbols-outlined text-sm">chat</span>
+                          <span>Hubungi Teknisi via WhatsApp</span>
                         </button>
                         <button
                           onClick={() =>
@@ -1414,6 +1477,25 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
         onClose={() => setSpecModalOpen(false)}
         initialSpec={activeSpec}
         ticketReferenceCode={activeRefCode}
+      />
+
+      {/* Modal Overlay Detail Tiket On-Desk */}
+      <OnDeskTicketDetailModal
+        isOpen={!!selectedOnDeskTicket}
+        ticket={selectedOnDeskTicket}
+        onClose={() => setSelectedOnDeskTicket(null)}
+        onPrintTicket={(t) => {
+          setTicketForDocketPrint(t);
+          setIsDocketPrintOpen(true);
+        }}
+        onOpenSpec={handleOpenSpec}
+      />
+
+      {/* Modal Cetak Struk & Work Order IT (PDF) */}
+      <TicketIntakeDocketPrintModal
+        isOpen={isDocketPrintOpen}
+        ticket={ticketForDocketPrint}
+        onClose={() => setIsDocketPrintOpen(false)}
       />
     </div>
   );

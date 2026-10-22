@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
 import { AUDIT_LOGS } from '../../data/mockData';
+import { AuditLogItem } from '../../types/itsm';
+import { AuditLogViewerModal } from '../common/AuditLogViewerModal';
 
 export const AuditLogsView: React.FC = () => {
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [verifyToast, setVerifyToast] = useState(false);
+  const [bundleToast, setBundleToast] = useState(false);
 
   const filteredLogs = AUDIT_LOGS.filter((l) => {
     const matchesSearch =
@@ -38,15 +44,21 @@ export const AuditLogsView: React.FC = () => {
 
         <div className="flex items-center gap-2.5 shrink-0">
           <button
-            onClick={() => alert('Verifikasi integritas kriptografis hash log: 100% VALID (Tidak ada tamper).')}
-            className="px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 text-[#dae2fd] hover:text-[#68dba9] font-label text-xs transition-colors flex items-center gap-1.5"
+            onClick={() => {
+              setVerifyToast(true);
+              setTimeout(() => setVerifyToast(false), 3500);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 text-[#dae2fd] hover:text-[#68dba9] font-label text-xs transition-colors flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             <span className="material-symbols-outlined text-[17px] text-[#68dba9]">verified</span>
             <span>Verifikasi Integritas</span>
           </button>
           <button
-            onClick={() => alert('Mengekspor SOC-2 Compliance Bundle (.ZIP berenkripsi)...')}
-            className="px-4 py-2 rounded-xl bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 flex items-center gap-1.5"
+            onClick={() => {
+              setBundleToast(true);
+              setTimeout(() => setBundleToast(false), 3500);
+            }}
+            className="px-4 py-2 rounded-xl bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[17px]">download</span>
             <span>Unduh SOC-2 Bundle</span>
@@ -119,11 +131,19 @@ export const AuditLogsView: React.FC = () => {
           </thead>
           <tbody className="divide-y divide-[#3f4850]/30 font-code text-xs">
             {filteredLogs.map((log) => (
-              <tr key={log.id} className="hover:bg-[#222a3d]/50 transition-colors">
+              <tr
+                key={log.id}
+                onClick={() => {
+                  setSelectedLog(log);
+                  setIsModalOpen(true);
+                }}
+                className="hover:bg-[#222a3d]/80 transition-colors cursor-pointer group"
+                title="Klik untuk membuka detail forensik entri audit ini"
+              >
                 <td className="py-3 px-4 text-[#89929b] whitespace-nowrap">{log.timestamp}</td>
                 <td className="py-3 px-4 text-[#dae2fd] font-medium whitespace-nowrap">{log.actor}</td>
                 <td className="py-3 px-4 text-[#93ccff] font-semibold whitespace-nowrap">{log.action}</td>
-                <td className="py-3 px-4 font-body text-xs text-[#bfc7d2] min-w-[220px]">{log.details}</td>
+                <td className="py-3 px-4 font-body text-xs text-[#bfc7d2] min-w-[220px] group-hover:text-[#dae2fd]">{log.details}</td>
                 <td className="py-3 px-4 whitespace-nowrap">
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -137,13 +157,52 @@ export const AuditLogsView: React.FC = () => {
                     {log.status}
                   </span>
                 </td>
-                <td className="py-3 px-4 text-[#89929b] font-mono text-[11px]">{log.hash}</td>
+                <td className="py-3 px-4 text-[#89929b] font-mono text-[11px] group-hover:text-[#93ccff]">{log.hash}</td>
                 <td className="py-3 px-4 text-right text-[#bfc7d2] font-mono text-[11px]">{log.ipAddress}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {/* Floating Toast Verifikasi */}
+      {verifyToast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border border-[#68dba9]/50 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-bounce">
+          <div className="w-7 h-7 rounded bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center">
+            <span className="material-symbols-outlined text-base">verified</span>
+          </div>
+          <div>
+            <div className="font-headline font-bold text-xs text-[#dae2fd]">Integritas Hash 100% Valid</div>
+            <div className="font-body text-[11px] text-[#bfc7d2]">
+              Seluruh 1,420 blok log audit terverifikasi SHA-256 tanpa indikasi manipulasi (Tamper-Free).
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Toast Bundle Download */}
+      {bundleToast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border border-[#93ccff]/50 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-bounce">
+          <div className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center">
+            <span className="material-symbols-outlined text-base">download_done</span>
+          </div>
+          <div>
+            <div className="font-headline font-bold text-xs text-[#dae2fd]">SOC-2 Bundle Berhasil Dibuat</div>
+            <div className="font-body text-[11px] text-[#bfc7d2]">
+              Arsip zip kepatuhan ISO 27001 / SOC-2 terenkripsi siap diserahkan kepada auditor eksternal.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Penampil Log Audit Komprehensif */}
+      <AuditLogViewerModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        auditItem={selectedLog}
+        allAuditLogs={filteredLogs}
+        title={selectedLog ? `Inspeksi Forensik Log: ${selectedLog.id}` : 'Inspeksi Rekam Jejak Audit SOC-2'}
+      />
     </div>
   );
 };

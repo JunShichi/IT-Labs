@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Ticket, DeviceSpecification } from '../../types/itsm';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
+import { TicketReportPrintModal } from '../common/TicketReportPrintModal';
+import { openTechnicianWhatsApp } from '../../utils/whatsappHelper';
 
 interface EmployeeTicketHistoryViewProps {
   tickets: Ticket[];
@@ -40,6 +42,49 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [activeSpec, setActiveSpec] = useState<DeviceSpecification | undefined>(undefined);
   const [activeRefCode, setActiveRefCode] = useState<string | undefined>(undefined);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [ticketForPrint, setTicketForPrint] = useState<Ticket | null>(null);
+
+  const handleOpenBASTPrint = (rec: CompletedTicketRecord) => {
+    const matching = (tickets || []).find(
+      (t) => t.id === rec.id || t.referenceCode === rec.referenceCode
+    );
+    if (matching) {
+      setTicketForPrint(matching);
+    } else {
+      setTicketForPrint({
+        id: rec.id,
+        referenceCode: rec.referenceCode,
+        title: rec.title,
+        description: rec.description,
+        category: rec.category,
+        device: rec.device,
+        assetTag: rec.assetTag,
+        ownership: 'Milik Perusahaan (Aset Resmi)',
+        submitterName: 'Rian Anggoro',
+        submitterDivision: 'FinOps (EMP-88204)',
+        submitterNik: 'EMP-88204',
+        technicianName: rec.technicianName,
+        technicianRole: rec.technicianRole,
+        status: 'CLOSED',
+        statusLabel: 'Ditutup Secara Final',
+        createdAt: 'Hari ini',
+        closedAt: rec.completedAt,
+        slaTargetMinutes: 60,
+        slaRemainingMinutes: 0,
+        slaTargetFormatted: '< 1 Jam',
+        progressPercent: 100,
+        isFinalClosed: true,
+        clientRating: rec.rating,
+        clientFeedback: rec.ratingReview,
+        priority: 'P2',
+        priorityLabel: 'P2 Tinggi',
+        logs: [],
+        deviceSpecs: rec.deviceSpecs,
+      });
+    }
+    setIsPrintModalOpen(true);
+  };
 
   const handleOpenSpec = (device: string, assetTag: string, refCode?: string, specs?: DeviceSpecification) => {
     setActiveSpec(specs || getDeviceSpecification(device, assetTag));
@@ -392,14 +437,34 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
 
             {/* Modal Footer with Action Buttons */}
             <div className="px-6 py-4 bg-[#0b1326] border-t border-[#3f4850]/50 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => alert(`Berita Acara Serah Terima (BAST) untuk tiket ${selectedTicketDetail.referenceCode} berhasil diunduh.`)}
-                className="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[17px] text-[#93ccff]">download</span>
-                <span>Unduh Berita Acara (BAST PDF)</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleOpenBASTPrint(selectedTicketDetail)}
+                  className="px-3.5 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 shadow-sm"
+                  title="Buka pratinjau Berita Acara Serah Terima & cetak dokumen formal PDF"
+                >
+                  <span className="material-symbols-outlined text-[17px] text-[#93ccff]">picture_as_pdf</span>
+                  <span>Unduh / Cetak BAST</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openTechnicianWhatsApp({
+                    referenceCode: selectedTicketDetail.referenceCode,
+                    title: selectedTicketDetail.title,
+                    device: selectedTicketDetail.device,
+                    assetTag: selectedTicketDetail.assetTag,
+                    technicianName: selectedTicketDetail.technicianName,
+                    submitterName: 'Saya (Karyawan)',
+                  })}
+                  className="px-3.5 py-2 rounded-xl bg-[#25d366]/15 hover:bg-[#25d366] text-[#25d366] hover:text-[#003814] border border-[#25d366]/40 font-headline text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                  title="Hubungi teknisi yang menangani kasus ini via WhatsApp resmi"
+                >
+                  <span className="material-symbols-outlined text-[16px]">chat</span>
+                  <span>Hubungi Teknisi ({selectedTicketDetail.technicianName.split(' ')[0]})</span>
+                </button>
+              </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
@@ -425,6 +490,13 @@ export const EmployeeTicketHistoryView: React.FC<EmployeeTicketHistoryViewProps>
         onClose={() => setSpecModalOpen(false)}
         initialSpec={activeSpec}
         ticketReferenceCode={activeRefCode}
+      />
+
+      {/* Dokumen Formal Cetak BAST & Laporan QC */}
+      <TicketReportPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        ticket={ticketForPrint}
       />
     </div>
   );

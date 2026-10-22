@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../../types/itsm';
+import { AssetAssignModal, AssetAssignPayload } from '../common/AssetAssignModal';
+import { exportToCSV } from '../../utils/csvExporter';
 
 export interface OfficeAssetRecord {
   tagNumber: string;
@@ -491,6 +493,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
   // Selected asset for modal view
   const [selectedAssetForDetail, setSelectedAssetForDetail] = useState<OfficeAssetRecord | null>(null);
   const [selectedAssetForBarcode, setSelectedAssetForBarcode] = useState<OfficeAssetRecord | null>(null);
+  const [selectedAssetForAssign, setSelectedAssetForAssign] = useState<OfficeAssetRecord | null>(null);
 
   // Modal Tambah Aset Baru
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -516,6 +519,36 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
     } catch (e) {
       console.error('Error saving assets to localStorage', e);
     }
+  };
+
+  // Handler Penautan Aset / Mutasi Pemegang
+  const handleAssignSuccess = (payload: AssetAssignPayload) => {
+    const updated = assets.map((a) => {
+      if (a.tagNumber === payload.assetTag) {
+        return {
+          ...a,
+          assignedTo: payload.assignedTo,
+          userRoleDept: payload.userRoleDept,
+          location: payload.location,
+          gaDetails: {
+            ...a.gaDetails,
+            bastNumber: payload.bastNumber || a.gaDetails.bastNumber,
+            lastPhysicalAudit: '22 Okt 2026',
+          },
+          notes: payload.notes
+            ? `${a.notes ? a.notes + ' | ' : ''}Mutasi: ${payload.notes}`
+            : a.notes,
+        };
+      }
+      return a;
+    });
+
+    saveAssets(updated);
+    if (selectedAssetForDetail && selectedAssetForDetail.tagNumber === payload.assetTag) {
+      const refreshed = updated.find((a) => a.tagNumber === payload.assetTag);
+      if (refreshed) setSelectedAssetForDetail(refreshed);
+    }
+    showToast(`Berhasil menautkan aset ${payload.assetTag} kepada ${payload.assignedTo} (BAST: ${payload.bastNumber || '-'})`);
   };
 
   // Run barcode verification when input changes
@@ -600,29 +633,45 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
 
   // Handle Export CSV
   const handleExportCSV = () => {
-    const headers = ['Nomor Tag CMDB', 'Nama Perangkat', 'Kategori', 'Pemegang / Lokasi', 'Ruang / Lantai', 'Serial Number', 'Kondisi', 'Status', 'Vendor', 'Nomor PO', 'Nilai Aset'];
-    const rows = assets.map((a) => [
-      `"${a.tagNumber}"`,
-      `"${a.name}"`,
-      `"${a.categoryLabel}"`,
-      `"${a.assignedTo}"`,
-      `"${a.location}"`,
-      `"${a.serialNumber}"`,
-      `"${a.condition}"`,
-      `"${a.status}"`,
-      `"${a.gaDetails.vendor}"`,
-      `"${a.gaDetails.poNumber}"`,
-      `"${a.gaDetails.assetValue}"`,
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `CMDB_Inventaris_Kantor_IT_GA_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('✓ Laporan CSV inventaris kantor berhasil diunduh.');
+    const success = exportToCSV({
+      filename: `CMDB_Inventaris_Kantor_IT_GA_${new Date().toISOString().slice(0, 10)}`,
+      headers: [
+        'Nomor Tag CMDB',
+        'Nama Perangkat',
+        'Kategori',
+        'Pemegang / PIC',
+        'Ruang / Lantai',
+        'Serial Number',
+        'Kondisi Fisik',
+        'Status Operasional',
+        'Vendor Pengadaan',
+        'Nomor PO',
+        'Nomor BAST',
+        'Nilai Aset',
+        'Audit Fisik Terakhir',
+      ],
+      rows: assets.map((a) => [
+        a.tagNumber,
+        a.name,
+        a.categoryLabel,
+        a.assignedTo,
+        a.location,
+        a.serialNumber,
+        a.condition,
+        a.status,
+        a.gaDetails.vendor,
+        a.gaDetails.poNumber,
+        a.gaDetails.bastNumber || '-',
+        a.gaDetails.assetValue,
+        a.gaDetails.lastPhysicalAudit,
+      ]),
+    });
+
+    if (success) {
+      showToast('✓ Laporan CSV inventaris kantor berhasil diunduh (Kompatibel Excel).');
+    } else {
+      showToast('Gagal mengekspor data inventaris ke CSV.');
+    }
   };
 
   return (
@@ -1277,6 +1326,16 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
                             <span className="material-symbols-outlined text-[13px]">print</span>
                             <span>Cetak Barcode</span>
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAssetForAssign(asset)}
+                            className="px-2.5 py-0.5 rounded text-[10px] font-headline text-[#93ccff] hover:text-[#dae2fd] hover:bg-[#3198dc]/20 border border-[#3198dc]/30 flex items-center gap-1 cursor-pointer transition-all"
+                            title="Tautkan pemegang / mutasi lokasi aset"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">person_add</span>
+                            <span>Tautkan</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1427,6 +1486,17 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
                 Status Barcode: <strong className="text-[#68dba9]">Valid di CMDB</strong>
               </span>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedAssetForDetail;
+                    setSelectedAssetForAssign(target);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#3198dc]/20 hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold border border-[#3198dc]/50 flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">swap_horiz</span>
+                  <span>Tautkan / Pindahkan Aset</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1718,6 +1788,15 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
           </div>
         </div>
       )}
+
+      {/* MODAL 4: PENAUTAN ASET & BAST MUTASI */}
+      <AssetAssignModal
+        isOpen={Boolean(selectedAssetForAssign)}
+        onClose={() => setSelectedAssetForAssign(null)}
+        asset={selectedAssetForAssign}
+        mode="reassign_asset"
+        onAssignSuccess={handleAssignSuccess}
+      />
     </div>
   );
 };

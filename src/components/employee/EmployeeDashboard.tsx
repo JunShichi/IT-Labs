@@ -416,14 +416,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             </button>
             <button
               onClick={() => setTableFilter('in_progress')}
-              className={`px-3 py-1 rounded transition-colors flex items-center gap-1.5 ${
+              className={`px-3 py-1 rounded transition-colors ${
                 tableFilter === 'in_progress'
                   ? 'bg-[#222a3d] text-[#93ccff] font-bold shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
               }`}
             >
               Sedang Ditangani ({tickets.filter((t) => t.status === 'IN_PROGRESS').length})
-              <span className="w-1.5 h-1.5 rounded-full bg-[#93ccff]"></span>
             </button>
             <button
               onClick={() => setTableFilter('waiting')}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { exportToCSV } from '../../utils/csvExporter';
 
 export interface DigitalAssetRecord {
   id: string;
@@ -223,6 +224,38 @@ export const DigitalAssetsVaultView: React.FC = () => {
     return matchSearch && matchCat;
   });
 
+  const handleExportVaultCSV = () => {
+    const success = exportToCSV({
+      filename: `Master_Aset_Digital_Lisensi_ITLabs_${new Date().toISOString().slice(0, 10)}`,
+      headers: [
+        'Platform / Layanan',
+        'Kategori Aset',
+        'Email Akun Resmi',
+        'Metode 2FA',
+        'Penanggung Jawab (PIC)',
+        'Siklus Renewal',
+        'Catatan Lisensi & Kebijakan',
+        'Pembaruan Terakhir',
+      ],
+      rows: filteredAssets.map((item) => [
+        item.platform,
+        item.category,
+        item.email,
+        item.authMethod2FA,
+        item.picName,
+        item.renewalDate,
+        item.notes || '-',
+        item.lastUpdated,
+      ]),
+    });
+
+    if (success) {
+      showToast(`✓ Berhasil mengekspor ${filteredAssets.length} aset digital ke Excel/CSV!`);
+    } else {
+      showToast('Gagal mengekspor data aset digital ke CSV.');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Toast Notification */}
@@ -250,13 +283,24 @@ export const DigitalAssetsVaultView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
-        >
-          <span className="material-symbols-outlined text-base">add_moderator</span>
-          <span>Tambah Aset Digital Baru</span>
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={handleExportVaultCSV}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25a475]/20 hover:bg-[#25a475] border border-[#68dba9]/40 text-[#68dba9] hover:text-[#00311f] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+            title="Unduh rekap lisensi & aset digital kantor dalam format CSV kompatibel Excel"
+          >
+            <span className="material-symbols-outlined text-base">table_view</span>
+            <span>Ekspor CSV</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
+          >
+            <span className="material-symbols-outlined text-base">add_moderator</span>
+            <span>Tambah Aset Digital Baru</span>
+          </button>
+        </div>
       </div>
 
       {/* Security Warning Notice */}

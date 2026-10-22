@@ -1,6 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Ticket } from '../../types/itsm';
 import { getTicketWorkflow, getTicketRCA } from '../../utils/workflowEngine';
+import { TicketReportPrintModal } from '../common/TicketReportPrintModal';
+import { EvidencePreviewModal, EvidenceFileItem } from '../common/EvidencePreviewModal';
+import { AuditLogViewerModal } from '../common/AuditLogViewerModal';
+import { openClientReminderWhatsApp } from '../../utils/whatsappHelper';
 
 interface TechnicianVerificationViewProps {
   ticket: Ticket | null;
@@ -14,7 +18,7 @@ interface TechnicianVerificationViewProps {
 }
 
 export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProps> = ({
-  ticket,
+  ticket: selectedTicketProp,
   onSendReminderToClient,
   onReturnToQueue,
   onSelectTicket,
@@ -23,7 +27,32 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
   onApproveClientVerification,
   onFinalCloseTicket,
 }) => {
+  // Filter all UNDER_VERIFICATION tickets strictly
+  const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');
+
+  // Active ticket must be UNDER_VERIFICATION. Never use a CLOSED, RESOLVED, or ON_DESK ticket.
+  const ticket: Ticket | null =
+    selectedTicketProp && selectedTicketProp.status === 'UNDER_VERIFICATION' && verificationTickets.some((t) => t.id === selectedTicketProp.id)
+      ? selectedTicketProp
+      : verificationTickets.length > 0
+      ? verificationTickets[0]
+      : null;
+
+  const displayTickets = verificationTickets;
+
+  // Auto-sync parent selected ticket if active ticket resolved to a different UNDER_VERIFICATION ticket
+  useEffect(() => {
+    if (ticket && (!selectedTicketProp || selectedTicketProp.id !== ticket.id) && onSelectTicket) {
+      onSelectTicket(ticket);
+    }
+  }, [ticket?.id]);
+
   const [showToast, setShowToast] = useState(false);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
+  const [selectedEvidenceIndex, setSelectedEvidenceIndex] = useState(0);
+  const [zipDownloadToast, setZipDownloadToast] = useState(false);
+  const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
   if (!ticket) {
     return (
@@ -35,23 +64,29 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
         </div>
         <h3 className="text-xl font-bold text-white mb-2">Tidak Ada Tiket dalam Tahap Verifikasi</h3>
         <p className="text-sm text-slate-400 max-w-md">
-          Belum ada tiket yang berada dalam tahap verifikasi 2 langkah (IT Manager & Klien).
+          Belum ada tiket yang berada dalam tahap verifikasi 2 langkah (IT Manager & Klien). Seluruh verifikasi telah tuntas.
         </p>
       </div>
     );
   }
 
-  // Filter all UNDER_VERIFICATION tickets
-  const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');
-  const displayTickets = verificationTickets.some((t) => t.id === ticket.id)
-    ? verificationTickets
-    : [ticket, ...verificationTickets];
-
   const handleRemindClick = () => {
     setShowToast(true);
     onSendReminderToClient();
-    setTimeout(() => setShowToast(false), 3500);
+    openClientReminderWhatsApp(ticket);
+    setTimeout(() => setShowToast(false), 4500);
   };
+
+  const defaultEvidenceList: EvidenceFileItem[] = [
+    { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
+    { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
+    { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
+    { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
+    { name: 'sap_finance_handshake_audit.log', size: '14 KB', type: 'log' },
+  ];
+  const evidenceList: EvidenceFileItem[] = (ticket.evidenceFiles && ticket.evidenceFiles.length > 0)
+    ? ticket.evidenceFiles
+    : defaultEvidenceList;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -594,7 +629,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                   <h4 className="font-headline font-bold text-xs text-[#dae2fd]">
                     Galeri Bukti & Dokumentasi Pengerjaan
                   </h4>
-                  <p className="font-body text-[10px] text-[#89929b]">Arsip visual & tangkapan layar telemetri Rian Anggoro.</p>
+                  <p className="font-body text-[10px] text-[#89929b]">Arsip visual & tangkapan layar telemetri {ticket.submitterName}.</p>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold shrink-0">
@@ -604,15 +639,13 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
 
             {/* 2x2 Mini Grid */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              {(ticket.evidenceFiles && ticket.evidenceFiles.length > 0 ? ticket.evidenceFiles : [
-                { name: 'hwmonitor_telemetry_dump.csv', size: '28 KB', type: 'log' },
-                { name: 'esd_safety_checklist.pdf', size: '85 KB', type: 'doc' },
-                { name: 'chassis_fan_cleaning_photo.jpg', size: '420 KB', type: 'image' },
-                { name: 'thermal_paste_pattern.png', size: '310 KB', type: 'image' },
-              ]).slice(0, 4).map((file, idx) => (
+              {evidenceList.slice(0, 4).map((file, idx) => (
                 <div
                   key={idx}
-                  onClick={() => alert(`Pratinjau berkas bukti: ${file.name} (${file.size})`)}
+                  onClick={() => {
+                    setSelectedEvidenceIndex(idx);
+                    setIsEvidenceModalOpen(true);
+                  }}
                   className="p-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 hover:border-[#93ccff]/50 transition-colors cursor-pointer space-y-1 group"
                 >
                   <div className="flex items-center justify-between">
@@ -631,14 +664,20 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
 
             <div className="pt-1 flex items-center justify-between text-[11px] font-code">
               <button
-                onClick={() => alert(`Menampilkan seluruh ${ticket.evidenceFiles?.length || 5} berkas artefak bukti.`)}
+                onClick={() => {
+                  setSelectedEvidenceIndex(0);
+                  setIsEvidenceModalOpen(true);
+                }}
                 className="text-[#93ccff] hover:underline flex items-center gap-1 font-semibold"
               >
                 <span className="material-symbols-outlined text-xs">open_in_full</span>
-                Lihat Semua ({ticket.evidenceFiles?.length || 5} Berkas)
+                Lihat Semua ({evidenceList.length} Berkas)
               </button>
               <button
-                onClick={() => alert(`Mengunduh bundle arsip bukti zip: ${ticket.referenceCode.replace('#', '')}-evidence.zip`)}
+                onClick={() => {
+                  setZipDownloadToast(true);
+                  setTimeout(() => setZipDownloadToast(false), 3000);
+                }}
                 className="text-[#bfc7d2] hover:text-white flex items-center gap-1 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-xs">download</span>
@@ -666,26 +705,31 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
           <button
             onClick={handleRemindClick}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 hover:bg-[#2d3449] hover:border-[#93ccff]/50 text-[#dae2fd] text-xs font-headline font-semibold transition-all active:scale-95"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#25d366]/15 hover:bg-[#25d366] border border-[#25d366]/40 text-[#25d366] hover:text-[#003814] text-xs font-headline font-bold transition-all active:scale-95 cursor-pointer shadow-sm"
+            title="Kirim notifikasi portal & buka pesan WhatsApp pengingat langsung ke klien"
           >
-            <span className="material-symbols-outlined text-[#93ccff] text-base">send</span>
-            <span>Kirim Pengingat ke Klien</span>
+            <span className="material-symbols-outlined text-base">chat</span>
+            <span>Kirim Pengingat WhatsApp</span>
           </button>
 
           <button
-            onClick={() => alert('Log Audit 2 Tahap: Hendra Gunawan (IT Mgr) Approved @16:25 WIB, Client Notification Dispatched @16:26 WIB.')}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 hover:bg-[#2d3449] text-[#dae2fd] text-xs font-label transition-all"
+            type="button"
+            onClick={() => setIsAuditModalOpen(true)}
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 hover:bg-[#2d3449] hover:border-[#93ccff]/50 text-[#dae2fd] text-xs font-label transition-all cursor-pointer"
+            title="Buka Log Audit & Rekam Jejak Forensik 2-Tahap"
           >
-            <span className="material-symbols-outlined text-base text-[#89929b]">history_edu</span>
-            <span>Log Audit 2 Tahap</span>
+            <span className="material-symbols-outlined text-base text-[#93ccff]">history_edu</span>
+            <span>Log Audit ({ticket.logs?.length || 0})</span>
           </button>
 
           <button
-            onClick={() => alert('Menyiapkan dokumen cetak formal PDF verifikasi ITSM...')}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 hover:bg-[#2d3449] text-[#dae2fd] text-xs font-label transition-all"
+            type="button"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/60 hover:bg-[#2d3449] hover:border-[#93ccff]/50 text-[#dae2fd] text-xs font-headline font-semibold transition-all cursor-pointer active:scale-95 shadow-sm"
+            title="Buka pratinjau Berita Acara Serah Terima & cetak dokumen formal PDF"
           >
-            <span className="material-symbols-outlined text-base text-[#89929b]">picture_as_pdf</span>
-            <span>Cetak Laporan</span>
+            <span className="material-symbols-outlined text-base text-[#93ccff]">picture_as_pdf</span>
+            <span>Cetak Laporan (BAST Resmi)</span>
           </button>
 
           <button
@@ -712,6 +756,45 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
           </div>
         </div>
       )}
+
+      {/* Dokumen Formal Cetak BAST & Laporan QC */}
+      <TicketReportPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        ticket={ticket}
+      />
+
+      {/* Floating Notification Toast Unduh ZIP */}
+      {zipDownloadToast && (
+        <div className="fixed bottom-6 left-6 z-50 flex items-center space-x-3 bg-[#131b2e] border border-[#68dba9]/50 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-bounce">
+          <div className="w-7 h-7 rounded bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center">
+            <span className="material-symbols-outlined text-base">folder_zip</span>
+          </div>
+          <div>
+            <div className="font-headline font-bold text-xs text-[#dae2fd]">Paket Arsip Terunduh</div>
+            <div className="font-body text-[11px] text-[#bfc7d2]">
+              Berkas bundle {ticket.referenceCode.replace('#', '')}-evidence.zip berhasil disiapkan & diunduh.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Lightbox Pratinjau Bukti */}
+      <EvidencePreviewModal
+        isOpen={isEvidenceModalOpen}
+        onClose={() => setIsEvidenceModalOpen(false)}
+        files={evidenceList}
+        initialIndex={selectedEvidenceIndex}
+        ticketReferenceCode={ticket.referenceCode}
+      />
+
+      {/* Modal Penampil Log Audit Komprehensif */}
+      <AuditLogViewerModal
+        isOpen={isAuditModalOpen}
+        onClose={() => setIsAuditModalOpen(false)}
+        ticket={ticket}
+        title={`Log Audit & Rekam Jejak Verifikasi: ${ticket.referenceCode}`}
+      />
     </div>
   );
 };

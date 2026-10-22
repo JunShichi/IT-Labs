@@ -1,5 +1,7 @@
 import { Ticket, WorkflowStep, Runbook, AuditLogItem, AppNotification } from '../types/itsm';
 
+export type { AuditLogItem };
+
 export const WORKFLOW_STEPS_0842: WorkflowStep[] = [
   {
     stepNumber: 1,
@@ -126,6 +128,7 @@ export const WORKFLOW_STEPS_0855: WorkflowStep[] = [
 export const INITIAL_TICKETS: Ticket[] = [
   {
     id: 'tkt-004',
+    isDemoTicket: true,
     referenceCode: 'TKT-2023-0855',
     title: 'Penggantian Thermal Paste & Pembersihan Kipas Workstation Overheating',
     description: 'Suhu prosesor mencapai 94.8°C saat rendering laporan data warehouse mingguan, kipas berbunyi bising dan terjadi thermal throttling drastis.',
@@ -137,9 +140,9 @@ export const INITIAL_TICKETS: Ticket[] = [
     device: 'Laptop ThinkPad T14 Gen 3 (Windows 11 Pro)',
     assetTag: 'LNV-T14-2023-088',
     ownership: 'Milik Perusahaan (Aset Inventaris)',
-    submitterName: 'Siti Nurhaliza',
-    submitterDivision: 'Human Capital & HR (EMP-77102)',
-    submitterNik: 'EMP-77102',
+    submitterName: 'Budi Santoso (Kasus Demo)',
+    submitterDivision: 'Divisi Logistik & Operasional (EMP-11099)',
+    submitterNik: 'EMP-11099',
     technicianName: 'Reza Pratama',
     technicianRole: 'Staf IT - Teknisi L2 (Hardware & Maintenance)',
     technicianAvatar: 'RP',
@@ -165,7 +168,7 @@ export const INITIAL_TICKETS: Ticket[] = [
       { name: 'telemetri_intake_0855.log', size: '18 KB', type: 'log', verified: true },
     ],
     logs: [
-      { time: '10:20 WIB', tag: '[INGEST]', message: 'Tiket diajukan oleh pemohon Siti Nurhaliza via Portal Karyawan.', type: 'system' },
+      { time: '10:20 WIB', tag: '[INGEST]', message: 'Tiket sampel demo diajukan oleh pemohon Budi Santoso (Divisi Logistik) via Portal Karyawan.', type: 'system' },
       { time: '10:22 WIB', tag: '[TRIAGE]', message: 'Sistem AI Auto-Sentinel mendeteksi degradasi Thermal Interface Material (TIM). Otomatis masuk antrean On-Desk Workspace Teknisi.', type: 'ai' },
     ],
   },
@@ -371,7 +374,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
     id: 'notif-thermal-03',
     type: 'ON_DESK_NEW',
     title: 'Tiket Baru di Meja On-Desk',
-    message: 'Tiket #TKT-2023-0855 ("Penggantian Thermal Paste ThinkPad T14") diajukan oleh Siti Nurhaliza. Workflow & analitik RCA siap ditinjau di On-Desk Planner.',
+    message: 'Tiket #TKT-2023-0855 ("Penggantian Thermal Paste ThinkPad T14") diajukan oleh Budi Santoso (Kasus Demo). Workflow & analitik RCA siap ditinjau di On-Desk Planner.',
     timestamp: '1 jam lalu',
     read: true,
     ticketId: 'tkt-004',

@@ -82,6 +82,24 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
           badgeText: 'Arsip Riwayat (Staf IT)',
           actionHint: 'Lihat di Closed Vault →',
         };
+      case 'CLARIFICATION_REQUESTED':
+        return {
+          icon: 'contact_support',
+          color: 'text-[#ffb870]',
+          bgColor: 'bg-[#e06d00]/20',
+          borderColor: 'border-[#ffb870]/40',
+          badgeText: 'Klarifikasi On-Desk',
+          actionHint: 'Buka Tiket On-Desk →',
+        };
+      case 'TICKET_REJECTED':
+        return {
+          icon: 'cancel',
+          color: 'text-[#ffb4ab]',
+          bgColor: 'bg-[#ba1a1a]/20',
+          borderColor: 'border-[#ffb4ab]/40',
+          badgeText: 'Tiket Ditolak',
+          actionHint: 'Lihat Alasan Penolakan →',
+        };
       default:
         return {
           icon: 'notifications',

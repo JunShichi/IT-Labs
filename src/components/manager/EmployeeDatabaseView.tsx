@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { exportToCSV } from '../../utils/csvExporter';
 
 export interface EmployeeRecord {
   nik: string;
@@ -12,7 +13,7 @@ export interface EmployeeRecord {
   joinDate: string;
 }
 
-const INITIAL_EMPLOYEES: EmployeeRecord[] = [
+export const INITIAL_EMPLOYEES: EmployeeRecord[] = [
   {
     nik: 'HC-00105',
     name: 'Ibu Ratna Paramitha',
@@ -150,22 +151,24 @@ const ROLE_OPTIONS = [
   'Admin Divisi (Finance)',
 ];
 
-const STORAGE_KEY = 'bantu_teman_employee_database_v2';
+export const EMPLOYEE_STORAGE_KEY = 'bantu_teman_employee_database_v2';
+
+export const getStoredEmployees = (): EmployeeRecord[] => {
+  try {
+    try { localStorage.removeItem('bantu_teman_employee_database_v1'); } catch (e) {}
+    const saved = localStorage.getItem(EMPLOYEE_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {
+    console.error('Failed to load registered employees', e);
+  }
+  return INITIAL_EMPLOYEES;
+};
 
 export const EmployeeDatabaseView: React.FC = () => {
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(() => {
-    try {
-      try { localStorage.removeItem('bantu_teman_employee_database_v1'); } catch (e) {}
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return INITIAL_EMPLOYEES;
-  });
+  const [employees, setEmployees] = useState<EmployeeRecord[]>(getStoredEmployees);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('ALL');
@@ -192,7 +195,7 @@ export const EmployeeDatabaseView: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(employees));
+      localStorage.setItem(EMPLOYEE_STORAGE_KEY, JSON.stringify(employees));
     } catch (e) {
       console.error(e);
     }
@@ -353,6 +356,38 @@ export const EmployeeDatabaseView: React.FC = () => {
 
   const divisionsList = Array.from(new Set(employees.map((e) => e.division)));
 
+  const handleExportEmployeeCSV = () => {
+    const success = exportToCSV({
+      filename: `Master_Direktori_Karyawan_ITLabs_${new Date().toISOString().slice(0, 10)}`,
+      headers: [
+        'NIK',
+        'Nama Karyawan',
+        'Email Google Workspace',
+        'Divisi / Unit Kerja',
+        'Peran Sistem ITSM',
+        'Status Akun Google',
+        'Asset Tag Perangkat Terpasang',
+        'Tanggal Bergabung',
+      ],
+      rows: filteredEmployees.map((e) => [
+        e.nik,
+        e.name,
+        e.email,
+        e.division,
+        e.role,
+        e.googleStatus,
+        e.deviceAssetTag || '-',
+        e.joinDate,
+      ]),
+    });
+
+    if (success) {
+      showToast(`✓ Berhasil mengekspor ${filteredEmployees.length} data karyawan ke Excel/CSV!`);
+    } else {
+      showToast('Gagal mengekspor data karyawan ke CSV.');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Toast Notification */}
@@ -381,6 +416,15 @@ export const EmployeeDatabaseView: React.FC = () => {
 
         {/* Action Buttons: Import Google & Tambah */}
         <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            onClick={handleExportEmployeeCSV}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25a475]/20 hover:bg-[#25a475] border border-[#68dba9]/40 text-[#68dba9] hover:text-[#00311f] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+            title="Unduh seluruh data direktori karyawan dalam format CSV kompatibel Excel"
+          >
+            <span className="material-symbols-outlined text-base">table_view</span>
+            <span>Ekspor CSV</span>
+          </button>
+
           <button
             onClick={() => setIsGoogleModalOpen(true)}
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1a73e8] to-[#1557b0] hover:from-[#1557b0] hover:to-[#0d47a1] text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer border border-[#8ab4f8]/30"

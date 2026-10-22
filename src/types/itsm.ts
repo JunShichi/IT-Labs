@@ -101,12 +101,23 @@ export interface Ticket {
     resolvedAt?: string;
   }[];
   workflowSteps?: WorkflowStep[];
+  clarificationRequest?: {
+    requestedAt: string;
+    type: 'clarification' | 'rejection';
+    message: string;
+    technicianName: string;
+    channels: string[];
+    isResolved?: boolean;
+    clientResponse?: string;
+    clientRespondedAt?: string;
+  };
   rcaAnalysis?: RCAAnalysis;
   deviceSpecs?: DeviceSpecification;
   targetDeviceType?: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service';
   otherDeviceName?: string;
   isOtherDevice?: boolean;
   isNonDeviceService?: boolean;
+  isDemoTicket?: boolean;
 }
 
 export interface RCAAnalysis {
@@ -166,7 +177,9 @@ export type NotificationType =
   | 'CLIENT_VALIDATION'         // 3b. Karyawan: Verifikasi & validasi pekerjaan staf IT di portal karyawan
   | 'TICKET_CLOSED_HISTORY'     // 4. Staf IT: Tiket ditutup & tersimpan di riwayat pekerjaan
   | 'REVISION_REQUIRED'         // IT Manager meminta revisi / perbaikan ke Teknisi
-  | 'RE_VERIFICATION_SUBMITTED';// Teknisi kirim ulang perbaikan ke IT Manager
+  | 'RE_VERIFICATION_SUBMITTED' // Teknisi kirim ulang perbaikan ke IT Manager
+  | 'CLARIFICATION_REQUESTED'   // Permintaan klarifikasi informasi tiket on-desk
+  | 'TICKET_REJECTED';          // Penolakan tiket on-desk
 
 export interface AppNotification {
   id: string;
