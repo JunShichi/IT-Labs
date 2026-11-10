@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { UserRole, UserProfile } from '../../types/itsm';
 import { getLiveClientHardwareSpecs, detectClientGpu } from '../../utils/deviceSpecsHelper';
 import { COMPANY_CONFIG } from '../../config/company.config';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { useTranslation } from '../../i18n';
 
 interface LogoutOverlayModalProps {
   isOpen: boolean;
@@ -18,6 +20,7 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
   currentRole,
   userProfile,
 }) => {
+  const { t, language } = useTranslation();
   const liveSpecs = useMemo(() => getLiveClientHardwareSpecs(), []);
   const gpuInfo = useMemo(() => detectClientGpu(), []);
 
@@ -270,13 +273,24 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
                 </span>
               </div>
               <div className="space-y-0.5">
-                <span className="text-[#89929b] block text-[10px]">STATUS SESI</span>
+                <span className="text-[#89929b] block text-[10px]">
+                  {language === 'en' ? 'SESSION STATUS' : 'STATUS SESI'}
+                </span>
                 <span className="text-[#68dba9] font-medium flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
-                  Aktif & Terverifikasi
+                  {language === 'en' ? 'Active & Verified' : 'Aktif & Terverifikasi'}
                 </span>
               </div>
             </div>
+          </div>
+
+          {/* Interactive Language Selector */}
+          <div className="p-3 rounded-xl bg-[#060e20]/80 border border-[#3f4850]/60 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[#dae2fd]">
+              <span className="material-symbols-outlined text-[18px] text-[#93ccff]">translate</span>
+              <span className="font-semibold">{t.language.selectLanguage}</span>
+            </div>
+            <LanguageSwitcher variant="pill" />
           </div>
 
           {/* Logout Warning / Confirmation Callout */}
@@ -285,9 +299,13 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
               logout
             </span>
             <div className="space-y-0.5 font-body">
-              <p className="font-semibold font-headline">Konfirmasi Logout Sesi</p>
+              <p className="font-semibold font-headline">
+                {language === 'en' ? 'Confirm Session Logout' : 'Konfirmasi Logout Sesi'}
+              </p>
               <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
-                Apakah Anda yakin ingin keluar? Sesi aktif di perangkat ini akan diakhiri dan dialihkan kembali ke Gerbang Otentikasi SSO.
+                {language === 'en'
+                  ? 'Are you sure you want to sign out? Your active session on this device will be terminated and redirected to the Authentication Gateway.'
+                  : 'Apakah Anda yakin ingin keluar? Sesi aktif di perangkat ini akan diakhiri dan dialihkan kembali ke Gerbang Otentikasi SSO.'}
               </p>
             </div>
           </div>
@@ -300,7 +318,7 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
             onClick={onClose}
             className="px-3.5 py-2 rounded-xl bg-[#171f33] hover:bg-[#222a3d] text-[#bfc7d2] hover:text-[#dae2fd] border border-[#3f4850]/50 text-xs font-headline font-semibold transition-colors"
           >
-            Tetap di Sesi
+            {language === 'en' ? 'Stay in Session' : 'Tetap di Sesi'}
           </button>
 
           <button
@@ -312,7 +330,7 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
             className="px-4 py-2 rounded-xl bg-[#93000a] hover:bg-[#ba1a1a] text-white font-headline text-xs font-bold flex items-center gap-1.5 transition-all shadow-md active:scale-95 border border-[#ffb4ab]/30"
           >
             <span className="material-symbols-outlined text-[16px]">logout</span>
-            <span>Keluar Sesi (Logout)</span>
+            <span>{language === 'en' ? 'Sign Out (Logout)' : 'Keluar Sesi (Logout)'}</span>
           </button>
         </div>
       </div>

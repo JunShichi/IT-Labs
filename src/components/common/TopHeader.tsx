@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { UserRole, UserProfile, AppNotification } from '../../types/itsm';
 import { COMPANY_CONFIG } from '../../config/company.config';
 import { NotificationDropdown } from './NotificationDropdown';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { useTranslation } from '../../i18n';
 
 interface TopHeaderProps {
   currentRole: UserRole;
@@ -34,6 +36,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onRefreshData,
   isRefreshing = false,
 }) => {
+  const { t, language } = useTranslation();
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const isEmployee = currentRole === 'EMPLOYEE';
   const isManager = currentRole === 'IT_MANAGER';
@@ -42,13 +45,25 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const admin = COMPANY_CONFIG.initialAdmin;
   const userName =
     userProfile?.name ||
-    (isGA ? 'Staff GA / HC' : isManager ? (admin?.name || 'Administrator IT') : isEmployee ? 'Karyawan Pengguna' : 'Staf IT Support');
+    (isGA
+      ? language === 'en' ? 'GA / HC Staff' : 'Staff GA / HC'
+      : isManager
+      ? admin?.name || (language === 'en' ? 'IT Administrator' : 'Administrator IT')
+      : isEmployee
+      ? language === 'en' ? 'Corporate Employee' : 'Karyawan Pengguna'
+      : language === 'en' ? 'IT Support Staff' : 'Staf IT Support');
   const userNik =
     userProfile?.nik ||
     (isGA ? 'GA-00001' : isManager ? (admin?.nik || 'ITM-00001') : isEmployee ? 'EMP-00001' : 'TECH-00001');
   const userDivision =
     userProfile?.division ||
-    (isGA ? 'General Affairs & Human Capital' : isManager ? (admin?.division || 'IT Operations Management') : isEmployee ? 'Divisi Operasional' : 'IT Support & Operations');
+    (isGA
+      ? language === 'en' ? 'General Affairs & Human Capital' : 'General Affairs & Human Capital'
+      : isManager
+      ? admin?.division || (language === 'en' ? 'IT Operations Management' : 'IT Operations Management')
+      : isEmployee
+      ? language === 'en' ? 'Operations Division' : 'Divisi Operasional'
+      : language === 'en' ? 'IT Support & Operations' : 'IT Support & Operations');
   const userAvatar =
     userProfile?.avatar ||
     (isGA ? 'GA' : isManager ? (admin?.avatar || 'AI') : isEmployee ? 'KP' : 'IT');
@@ -126,12 +141,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
             <span>
               {isGA
-                ? COMPANY_CONFIG.roles.generalAffairs.portalTitle
+                ? t.roles.generalAffairs.portalTitle
                 : isManager
-                ? COMPANY_CONFIG.roles.manager.portalTitle
+                ? t.roles.manager.portalTitle
                 : isEmployee
-                ? COMPANY_CONFIG.roles.employee.portalTitle
-                : COMPANY_CONFIG.roles.technician.portalTitle}
+                ? t.roles.employee.portalTitle
+                : t.roles.technician.portalTitle}
             </span>
             <span className="opacity-75 text-[10px] font-mono border-l border-current/30 pl-1.5 hidden sm:inline">
               {isGA
@@ -157,10 +172,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               window.dispatchEvent(new CustomEvent('itsm_navigate_tracking', { detail: { code: '' } }));
             }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#222a3d]/90 hover:bg-[#2d3449] border border-[#3f4850]/70 hover:border-[#93ccff]/50 text-[#93ccff] text-[11px] sm:text-xs font-semibold transition-all cursor-pointer shadow-sm active:scale-95 whitespace-nowrap"
-            title="Buka halaman pelacakan progres tiket mandiri tanpa perlu login"
+            title={t.header.trackTicketTooltip}
           >
             <span className="material-symbols-outlined text-[16px] text-[#68dba9]">track_changes</span>
-            <span>Lacak Status Tiket Saya (Tanpa Login)</span>
+            <span>{t.header.trackTicketShort}</span>
           </button>
         </div>
       ) : (
@@ -168,11 +183,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <button
             onClick={onOpenSearch}
             className="w-full relative flex items-center bg-[#060e20]/80 border border-[#3f4850]/60 hover:border-[#93ccff]/50 rounded-lg pl-9 pr-12 py-2 text-left text-xs font-body text-[#89929b] hover:text-[#dae2fd] transition-all shadow-inner group cursor-pointer"
+            title={t.header.searchTooltip}
           >
             <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#89929b] group-hover:text-[#93ccff] text-[18px] transition-colors">
               search
             </span>
-            <span className="truncate">Cari ID tiket, serial, kendala, atau skrip runbook...</span>
+            <span className="truncate">{t.header.searchPlaceholder}</span>
             <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-code bg-[#222a3d] border border-[#3f4850]/60 text-[#bfc7d2] px-1.5 py-0.5 rounded shadow-sm">
               ⌘K
             </kbd>
@@ -180,16 +196,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </div>
       )}
 
-      {/* Right Controls: Notifications, User Profile with Logout Click */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto">
+      {/* Right Controls: Language Switcher, Notifications, User Profile */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
         {/* Search icon button for screens below xl (Hanya untuk internal Manajemen & Staf IT) */}
         {!isEmployee && (
           <button
             type="button"
             onClick={onOpenSearch}
             className="xl:hidden p-1.5 sm:p-2 rounded-lg bg-[#060e20]/60 hover:bg-[#222a3d] border border-[#3f4850]/40 text-[#dae2fd] hover:text-[#93ccff] transition-all cursor-pointer shrink-0"
-            title="Cari (⌘K)"
-            aria-label="Cari tiket atau skrip"
+            title={t.header.searchTooltip}
+            aria-label={t.common.search}
           >
             <span className="material-symbols-outlined text-[18px] sm:text-[19px]">search</span>
           </button>
@@ -205,7 +221,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 ? 'bg-[#e0b757]/15 border-[#e0b757]/40 text-[#ffe082]'
                 : 'bg-[#93000a]/25 border-[#ffb4ab]/60 text-[#ffb4ab] animate-pulse'
             }`}
-            title={`Batas Sesi: 30 Menit (Auto-Save 1 Menit Aktif)\nSisa Waktu Sesi: ${Math.floor(sessionRemainingSeconds / 60)} menit ${sessionRemainingSeconds % 60} detik\nSistem membatasi 30 menit per sesi demi stabilitas performa server.`}
+            title={t.header.sessionLimitTooltip.replace(
+              '{time}',
+              `${Math.floor(sessionRemainingSeconds / 60)}m ${sessionRemainingSeconds % 60}s`
+            )}
           >
             <span className="material-symbols-outlined text-[15px] sm:text-[16px] shrink-0">
               {sessionRemainingSeconds <= 180 ? 'timer_off' : 'timer'}
@@ -218,7 +237,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               {(sessionRemainingSeconds % 60).toString().padStart(2, '0')}
             </span>
             <span className="hidden md:inline-block text-[9px] uppercase px-1 py-0.5 rounded bg-black/30 font-bold opacity-80">
-              Sesi
+              {t.header.session}
             </span>
           </div>
         )}
@@ -230,17 +249,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             onClick={onRefreshData}
             disabled={isRefreshing}
             className="flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#222a3d]/80 hover:bg-[#2d3449] border border-[#3f4850]/60 hover:border-[#68dba9]/50 text-[#bfc7d2] hover:text-[#68dba9] transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
-            title="Segarkan & Sinkronisasi Seluruh Data Real-Time (Cloud Firestore & Local Database)"
-            aria-label="Segarkan Data Real-Time"
+            title={t.header.refreshData}
+            aria-label={t.header.refreshData}
           >
             <span className={`material-symbols-outlined text-[16px] sm:text-[17px] text-[#68dba9] ${isRefreshing ? 'animate-spin' : ''}`}>
               sync
             </span>
             <span className="hidden xl:inline text-[11px] font-code font-semibold">
-              {isRefreshing ? 'Menyinkronkan...' : 'Segarkan Data'}
+              {isRefreshing ? t.header.syncing : t.header.refreshData}
             </span>
           </button>
         )}
+
+        {/* Interactive Multi-Language Switcher (EN | ID) */}
+        <LanguageSwitcher variant="compact" />
 
         {/* Notifications Button & Dropdown Container */}
         <div className="relative shrink-0">
@@ -251,7 +273,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 ? 'bg-[#222a3d] border-[#93ccff]/60 text-[#93ccff] shadow-sm ring-1 ring-[#93ccff]/30'
                 : 'bg-[#060e20]/60 hover:bg-[#222a3d] border-[#3f4850]/40 text-[#dae2fd]'
             }`}
-            title="Pemberitahuan Sistem (Notifikasi)"
+            title={t.header.notificationsTitle}
             onClick={() => setIsNotificationOpen(!isNotificationOpen)}
           >
             <span className="material-symbols-outlined text-[18px] sm:text-[19px]">notifications</span>
@@ -283,8 +305,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           type="button"
           onClick={onOpenLogout}
           className="flex items-center gap-1.5 sm:gap-2 pl-1 sm:pl-1.5 pr-1.5 sm:pr-2 py-0.5 sm:py-1 rounded-xl hover:bg-[#222a3d]/80 border border-transparent hover:border-[#3f4850]/60 transition-all text-left group cursor-pointer shrink-0"
-          title="Profil Pengguna & Keluar Sesi (Logout)"
-          aria-label="Profil Pengguna & Logout"
+          title={t.header.profileTooltip}
+          aria-label={t.header.profileTooltip}
         >
           {isGA ? (
             <>

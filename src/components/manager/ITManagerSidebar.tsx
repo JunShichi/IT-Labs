@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../../i18n';
 
 interface ITManagerSidebarProps {
   currentMenu: string;
@@ -39,6 +40,9 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
     inventoryCount: 0,
   },
 }) => {
+  const { t, language } = useTranslation();
+  const isEn = language === 'en';
+
   const handleItemClick = (menuId: string) => {
     onSelectMenu(menuId);
     onCloseMobile?.();
@@ -55,14 +59,14 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
         <div className="flex items-center gap-2 text-[#c0a2ff]">
           <span className="material-symbols-outlined text-[20px]">manage_accounts</span>
           <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
-            Menu IT Manager
+            {isEn ? 'IT Manager Portal' : 'Menu IT Manager'}
           </span>
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
           className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 flex items-center justify-center text-[#bfc7d2] hover:text-[#ffb4ab] active:scale-95"
-          aria-label="Tutup navigasi"
+          aria-label={t.common.close}
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -71,7 +75,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
         {/* 1. SEKSI UTAMA: Tinjauan & Approval */}
         <div className="space-y-1">
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#a882ff]">
-            Verifikasi & Approval
+            {isEn ? 'Review & Approvals' : 'Verifikasi & Approval'}
           </p>
 
           <button
@@ -90,7 +94,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 fact_check
               </span>
-              <span>Verifikasi & Review Pekerjaan</span>
+              <span>{t.nav.verification}</span>
             </div>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-code font-bold ${
@@ -99,7 +103,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
                   : 'bg-[#222a3d] text-[#89929b]'
               }`}
             >
-              {counts.verification} Tiket
+              {counts.verification} {isEn ? 'Tickets' : 'Tiket'}
             </span>
           </button>
         </div>
@@ -107,7 +111,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
         {/* 2. DIREKTORI & EKOSISTEM (Pembeda Eksklusif IT Manager) */}
         <div className="space-y-1">
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#93ccff]">
-            Direktori & Tata Kelola IT
+            {isEn ? 'Directory & Governance' : 'Direktori & Tata Kelola IT'}
           </p>
 
           {/* Database Inventaris Kantor (Kolaborasi IT Manager & General Affairs) */}
@@ -128,7 +132,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
                 inventory_2
               </span>
               <div className="flex flex-col leading-tight">
-                <span>Database Inventaris Kantor</span>
+                <span>{t.nav.cmdbInventory}</span>
                 <span className="text-[10px] font-code text-[#89929b] font-normal">CMDB IT × GA / HC</span>
               </div>
             </div>
@@ -154,7 +158,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 badge
               </span>
-              <span>Database Karyawan</span>
+              <span>{t.nav.employeeDatabase}</span>
             </div>
             <span className="px-1.5 py-0.2 rounded text-[9px] font-code bg-[#3198dc]/20 text-[#93ccff] font-semibold border border-[#93ccff]/30">
               Google Sync
@@ -178,10 +182,10 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 key
               </span>
-              <span>Database Aset Digital</span>
+              <span>{t.nav.digitalAssets}</span>
             </div>
             <span className="px-1.5 py-0.2 rounded text-[9px] font-code bg-[#e0b757]/20 text-[#e0b757] font-semibold border border-[#e0b757]/30">
-              Sandi Vault
+              {isEn ? 'Vault' : 'Sandi Vault'}
             </span>
           </button>
 
@@ -202,10 +206,10 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 hub
               </span>
-              <span>Ekosistem Digital</span>
+              <span>{t.nav.ecosystemStatus}</span>
             </div>
             <span className="px-1.5 py-0.2 rounded text-[9px] font-code bg-[#25a475]/20 text-[#68dba9] font-bold border border-[#68dba9]/30">
-              6 Sistem
+              {isEn ? '6 Systems' : '6 Sistem'}
             </span>
           </button>
         </div>
@@ -213,7 +217,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
         {/* 3. WORKSPACE OPERASIONAL (Sama dengan Workspace Teknisi) */}
         <div className="space-y-1">
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#89929b]">
-            Operasional Tiket
+            {t.nav.operations}
           </p>
 
           <button
@@ -232,7 +236,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 inbox
               </span>
-              <span>Antrean Tiket Global</span>
+              <span>{isEn ? 'Global Ticket Queue' : 'Antrean Tiket Global'}</span>
             </div>
             <span className="font-code text-[11px] text-[#89929b]">{counts.queue}</span>
           </button>
@@ -253,7 +257,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 desktop_windows
               </span>
-              <span>On Desk & Planner</span>
+              <span>{t.nav.onDesk}</span>
             </div>
             <span className="font-code text-[11px] text-[#89929b]">{counts.onDesk}</span>
           </button>
@@ -274,7 +278,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 construction
               </span>
-              <span>Dalam Pengerjaan (Live)</span>
+              <span>{t.nav.inProgress}</span>
             </div>
             <span className="font-code text-[11px] text-[#68dba9] font-bold">{counts.inProgress}</span>
           </button>
@@ -295,7 +299,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 history_edu
               </span>
-              <span>Riwayat Selesai (Vault)</span>
+              <span>{t.nav.resolvedHistory}</span>
             </div>
             <span className="font-code text-[11px] text-[#89929b]">{counts.resolvedHistory}</span>
           </button>
@@ -304,7 +308,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
         {/* 4. PERALATAN & ANALITIK MANAJEMEN */}
         <div className="space-y-1">
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#89929b]">
-            Analitik & Kepatuhan SOP
+            {t.nav.systemTools}
           </p>
 
           <button
@@ -323,7 +327,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 monitoring
               </span>
-              <span>Pemantau SLA & KPI</span>
+              <span>{t.nav.slaMonitor}</span>
             </div>
           </button>
 
@@ -343,7 +347,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 receipt_long
               </span>
-              <span>Log Audit Sistem</span>
+              <span>{t.nav.auditLogs}</span>
             </div>
           </button>
 
@@ -363,7 +367,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 psychology
               </span>
-              <span>Diagnostik AI & RCA</span>
+              <span>{t.nav.aiDiagnostic}</span>
             </div>
             <span className="text-[9px] font-code px-1.5 py-0.2 rounded bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
               Off
@@ -386,7 +390,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 menu_book
               </span>
-              <span>Katalog Layanan</span>
+              <span>{t.nav.serviceCatalog}</span>
             </div>
           </button>
 
@@ -406,7 +410,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 terminal
               </span>
-              <span>Skrip Otomasi</span>
+              <span>{t.nav.automationScripts}</span>
             </div>
           </button>
         </div>
@@ -419,7 +423,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#131b2e] hover:bg-[#222a3d] text-[#bfc7d2] hover:text-[#dae2fd] border border-[#3f4850]/50 text-xs font-headline font-semibold transition-colors"
         >
           <span className="material-symbols-outlined text-sm text-[#93ccff]">devices</span>
-          <span>Inspeksi Spek Perangkat</span>
+          <span>{isEn ? 'Inspect Device Hardware' : 'Inspeksi Spek Perangkat'}</span>
         </button>
 
         {/* Tombol Logout Khusus Mobile Drawer */}
@@ -433,7 +437,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
             className="lg:hidden w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#93000a]/20 hover:bg-[#93000a]/35 text-[#ffb4ab] border border-[#ffb4ab]/40 text-xs font-headline font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">logout</span>
-            <span>Keluar Sesi (Logout)</span>
+            <span>{t.common.logout}</span>
           </button>
         )}
       </div>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AppNotification, NotificationType, UserRole, UserProfile } from '../../types/itsm';
+import { useTranslation } from '../../i18n';
 
 interface NotificationDropdownProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
   onSelectNotification,
   onMarkAllAsRead,
 }) => {
+  const { t } = useTranslation();
   const [activeFilter, setActiveFilter] = useState<'all' | 'unread'>('all');
 
   if (!isOpen) return null;
@@ -179,22 +181,22 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
-                  Pemberitahuan Sistem
+                  {t.notifications.title}
                 </h3>
                 {unreadCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-code font-bold bg-[#ffb4ab] text-[#410002]">
-                    {unreadCount} Baru
+                    {unreadCount} {t.notifications.newBadge}
                   </span>
                 )}
               </div>
               <p className="text-[10px] font-code text-[#89929b]">
                 {currentRole === 'EMPLOYEE'
-                  ? 'Portal Karyawan'
+                  ? t.roles.employee.portalTitle
                   : currentRole === 'IT_MANAGER'
-                  ? 'Portal IT Manager'
+                  ? t.roles.manager.portalTitle
                   : currentRole === 'GENERAL_AFFAIRS'
-                  ? 'Portal GA / Asset'
-                  : 'Workspace Teknisi IT'}
+                  ? t.roles.generalAffairs.portalTitle
+                  : t.roles.technician.portalTitle}
               </p>
             </div>
           </div>
@@ -205,9 +207,9 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
                 type="button"
                 onClick={onMarkAllAsRead}
                 className="px-2 py-1 rounded text-[10px] font-code text-[#93ccff] hover:bg-[#222a3d] transition-colors cursor-pointer"
-                title="Tandai semua telah dibaca"
+                title={t.notifications.markAllRead}
               >
-                Tandai Dibaca
+                {t.notifications.markAllRead}
               </button>
             )}
             <button
@@ -231,7 +233,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
                 : 'text-[#89929b] hover:text-[#dae2fd]'
             }`}
           >
-            Semua ({roleFiltered.length})
+            {t.notifications.allTab} ({roleFiltered.length})
           </button>
           <button
             type="button"
@@ -242,7 +244,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
                 : 'text-[#89929b] hover:text-[#dae2fd]'
             }`}
           >
-            Belum Dibaca ({unreadCount})
+            {t.notifications.unreadTab} ({unreadCount})
           </button>
         </div>
 
@@ -255,8 +257,8 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
               </span>
               <p className="text-xs text-[#89929b]">
                 {activeFilter === 'unread'
-                  ? 'Semua pemberitahuan telah dibaca.'
-                  : 'Belum ada pemberitahuan sistem.'}
+                  ? (t.common.status === 'Status' ? 'All notifications have been read.' : 'Semua pemberitahuan telah dibaca.')
+                  : t.notifications.emptyNotice}
               </p>
             </div>
           ) : (

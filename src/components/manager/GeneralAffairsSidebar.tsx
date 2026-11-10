@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getStoredEmployees } from './EmployeeDatabaseView';
 import { getStoredOfficeAssets } from './OfficeInventoryDatabaseView';
+import { useTranslation } from '../../i18n';
 
 interface GeneralAffairsSidebarProps {
   currentMenu?: string;
@@ -23,6 +24,8 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
   onCloseMobile,
   onOpenLogout,
 }) => {
+  const { t, language } = useTranslation();
+  const isEn = language === 'en';
   const [restrictedNotice, setRestrictedNotice] = useState<string | null>(null);
 
   // Live Count Real-Time Terhubung ke LocalStorage / Master Database
@@ -127,14 +130,14 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
         <div className="flex items-center gap-2 text-[#ffe082]">
           <span className="material-symbols-outlined text-[20px]">domain</span>
           <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
-            Menu GA / HC
+            {isEn ? 'GA / HC Portal' : 'Menu GA / HC'}
           </span>
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
           className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 flex items-center justify-center text-[#bfc7d2] hover:text-[#ffb4ab] active:scale-95"
-          aria-label="Tutup navigasi"
+          aria-label={t.common.close}
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -161,7 +164,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
         {/* Section: DIREKTORI & TATA KELOLA IT */}
         <div className="space-y-2">
           <p className="px-3 text-[10px] font-code font-bold uppercase tracking-wider text-[#93ccff]">
-            Direktori & Tata Kelola IT
+            {isEn ? 'Directory & Governance' : 'Direktori & Tata Kelola IT'}
           </p>
 
           {/* 1. Database Inventaris Kantor (CMDB IT x General Affairs) */}
@@ -185,7 +188,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                 <span className="material-symbols-outlined text-[20px]">inventory_2</span>
               </div>
               <div className="flex flex-col leading-tight">
-                <span className="text-[#dae2fd] text-xs font-bold">Database Inventaris Kantor</span>
+                <span className="text-[#dae2fd] text-xs font-bold">{t.nav.cmdbInventory}</span>
                 <span className="text-[10px] font-code text-[#89929b] font-normal mt-0.5">
                   CMDB IT × GA / HC
                 </span>
@@ -223,7 +226,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                 <span className="material-symbols-outlined text-[20px]">badge</span>
               </div>
               <div className="flex flex-col leading-tight">
-                <span className="text-[#dae2fd] text-xs font-bold">Database Karyawan</span>
+                <span className="text-[#dae2fd] text-xs font-bold">{t.nav.employeeDatabase}</span>
                 <span className="text-[10px] font-code text-[#89929b] font-normal mt-0.5">
                   Human Capital & Google Sync
                 </span>
@@ -261,9 +264,9 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                 <span className="material-symbols-outlined text-[20px]">key</span>
               </div>
               <div className="flex flex-col leading-tight">
-                <span className="text-[#dae2fd] text-xs font-bold">Database Aset Digital</span>
+                <span className="text-[#dae2fd] text-xs font-bold">{t.nav.digitalAssets}</span>
                 <span className="text-[10px] font-code text-[#89929b] font-normal mt-0.5">
-                  Sandi Vault & Lisensi Akun
+                  {isEn ? 'Vault & Account Licenses' : 'Sandi Vault & Lisensi Akun'}
                 </span>
               </div>
             </div>
@@ -274,7 +277,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                   : 'bg-[#222a3d] text-[#89929b] border-[#3f4850]/40'
               }`}
             >
-              Sandi<br />Vault
+              {isEn ? 'Vault' : 'Sandi Vault'}
             </span>
           </button>
 
@@ -299,9 +302,9 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                 <span className="material-symbols-outlined text-[20px]">add_circle</span>
               </div>
               <div className="flex flex-col leading-tight">
-                <span className="text-[#dae2fd] text-xs font-bold">Buat Tiket Baru</span>
+                <span className="text-[#dae2fd] text-xs font-bold">{t.nav.newTicket}</span>
                 <span className="text-[10px] font-code text-[#89929b] font-normal mt-0.5">
-                  Lapor Kendala IT / Fasilitas
+                  {isEn ? 'Report IT / Facility Issue' : 'Lapor Kendala IT / Fasilitas'}
                 </span>
               </div>
             </div>
@@ -312,7 +315,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
                   : 'bg-[#222a3d] text-[#89929b] border-[#3f4850]/40'
               }`}
             >
-              Tiket<br />Baru
+              {isEn ? 'New' : 'Tiket'}<br />{isEn ? 'Ticket' : 'Baru'}
             </span>
           </button>
         </div>
@@ -349,7 +352,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
             className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#93000a]/20 hover:bg-[#93000a]/35 text-[#ffb4ab] border border-[#ffb4ab]/40 text-xs font-headline font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">logout</span>
-            <span>Keluar Sesi (Logout)</span>
+            <span>{t.common.logout}</span>
           </button>
         </div>
       )}

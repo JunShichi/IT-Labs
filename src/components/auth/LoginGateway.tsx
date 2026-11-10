@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { UserRole, UserProfile } from '../../types/itsm';
 import { COMPANY_CONFIG } from '../../config/company.config';
 import { CORPORATE_MASTER_EMPLOYEES } from '../../data/corporateMasterEmployees';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useTranslation } from '../../i18n';
 import {
   getStoredEmployees,
   saveStoredEmployees,
@@ -13,6 +15,7 @@ interface LoginGatewayProps {
 }
 
 export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) => {
+  const { t, language } = useTranslation();
   const isMasterInitialized = checkIsMasterDbInitialized();
   const [isMasterDbInit, setIsMasterDbInit] = useState(isMasterInitialized);
   const [identity, setIdentity] = useState('');
@@ -212,6 +215,11 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
       {/* Ambient Tech Grid Backdrop */}
       <div className="absolute inset-0 grid-lines pointer-events-none opacity-40"></div>
 
+      {/* Top Floating Language Switcher */}
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageSwitcher variant="compact" />
+      </div>
+
       {/* Main Authentication Center */}
       <main className="w-full max-w-[440px] z-10 py-6">
         <div className="space-y-6">
@@ -220,11 +228,11 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#222a3d] border border-[#3f4850]/60 mb-1">
               <span className="material-symbols-outlined text-[15px] text-[#93ccff]">terminal</span>
               <span className="font-code text-[11px] text-[#93ccff] uppercase tracking-wider font-semibold">
-                Enterprise IT Service Management
+                {t.auth.systemBadge}
               </span>
             </div>
             <h2 className="font-headline font-extrabold text-2xl md:text-3xl text-[#dae2fd] tracking-tight">
-              Masuk ke {COMPANY_CONFIG.brand.name}
+              {language === 'en' ? 'Sign in to' : 'Masuk ke'} {COMPANY_CONFIG.brand.name}
             </h2>
             <p className="font-body text-xs text-[#89929b] font-medium tracking-wide">
               {COMPANY_CONFIG.brand.tagline}
@@ -258,7 +266,7 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
               <div>
                 <div className="flex items-center justify-between mb-1.5 text-xs font-label">
                   <label htmlFor="identity" className="text-[#dae2fd] font-medium">
-                    Email Kantor
+                    {t.auth.emailLabel}
                   </label>
                   <span className="text-[#68dba9] font-code text-[11px] flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span> Akun {COMPANY_CONFIG.brand.shortName}
@@ -293,12 +301,12 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
                 {isLoading ? (
                   <>
                     <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
-                    <span>Mengotentikasi Akun Google...</span>
+                    <span>{t.auth.authenticating}</span>
                   </>
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[20px]">login</span>
-                    <span>Masuk ke Sistem</span>
+                    <span>{t.auth.loginButton}</span>
                     <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                   </>
                 )}
@@ -308,7 +316,9 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
             {/* Public Ticket Tracking Quick Access */}
             <div className="pt-3 border-t border-[#3f4850]/50 text-center space-y-2">
               <span className="font-body text-[11px] text-[#89929b] block">
-                Sudah memiliki tiket dan ingin memantau progres?
+                {language === 'en'
+                  ? 'Already have a ticket and want to track progress?'
+                  : 'Sudah memiliki tiket dan ingin memantau progres?'}
               </span>
               <button
                 type="button"
@@ -319,7 +329,7 @@ export const LoginGateway: React.FC<LoginGatewayProps> = ({ onLoginSuccess }) =>
                 className="w-full py-2.5 px-3 rounded-xl bg-[#222a3d]/80 hover:bg-[#2d3449] border border-[#3f4850]/60 hover:border-[#93ccff]/40 text-[#93ccff] hover:text-white font-headline text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
               >
                 <span className="material-symbols-outlined text-[16px] text-[#68dba9]">track_changes</span>
-                <span>Lacak Progres Tiket Tanpa Login</span>
+                <span>{t.header.trackTicketShort}</span>
                 <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
               </button>
             </div>

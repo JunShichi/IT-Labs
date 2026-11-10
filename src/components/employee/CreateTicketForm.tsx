@@ -16,6 +16,7 @@ import { detectDuplicateTicket, DuplicateDetectionResult } from '../../utils/dup
 import { getStoredEmployees } from '../manager/EmployeeDatabaseView';
 import { getStoredOfficeAssets } from '../manager/OfficeInventoryDatabaseView';
 import { COMPANY_CONFIG } from '../../config/company.config';
+import { useTranslation } from '../../i18n';
 
 interface CreateTicketFormProps {
   onSubmitSuccess: (ticketData: {
@@ -60,6 +61,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   currentUser,
   existingTickets,
 }) => {
+  const { t, language } = useTranslation();
   // Status resolusi layar viewport
   const [viewportWidth, setViewportWidth] = useState<number>(
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -742,17 +744,21 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-headline font-bold text-sm sm:text-lg md:text-xl text-[#dae2fd] tracking-tight">
-              {isTechnicianEmergencyMode ? 'Input Tiket Permasalahan IT Baru' : 'Buat Tiket Permasalahan IT Baru'}
+              {isTechnicianEmergencyMode
+                ? (language === 'en' ? 'Direct Technical Incident Intake' : 'Input Tiket Permasalahan IT Baru')
+                : t.ticket.intakeTitle}
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 font-medium whitespace-nowrap">
-              {isTechnicianEmergencyMode ? 'Alur Pengerjaan Langsung' : 'ITSM Intake Modul'}
+              {isTechnicianEmergencyMode ? (language === 'en' ? 'Direct Workflow' : 'Alur Pengerjaan Langsung') : 'ITSM Intake Modul'}
             </span>
           </div>
 
           <p className="font-body text-[11px] text-[#bfc7d2]/90 mt-0.5 max-w-2xl leading-normal">
             {isTechnicianEmergencyMode
-              ? 'Tiket langsung masuk status Dalam Pengerjaan dengan pilihan staf IT sebagai PIC penanganan.'
-              : 'Laporkan kendala perangkat keras, software, jaringan, atau permintaan akses dengan auto-save berkala.'}
+              ? (language === 'en'
+                  ? 'Ticket immediately enters Work-in-Progress with technician assigned as PIC.'
+                  : 'Tiket langsung masuk status Dalam Pengerjaan dengan pilihan staf IT sebagai PIC penanganan.')
+              : t.ticket.intakeSubtitle}
           </p>
         </div>
 
@@ -770,7 +776,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
           {/* Indikator Auto-Save Live (Interval 1 Menit & Sesi 30 Menit) */}
           <div
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 text-[#89929b] text-[10px] sm:text-[11px] font-code whitespace-nowrap shadow-xs select-none"
-            title="Sistem Auto-Save aktif otomatis setiap interval 1 menit untuk mengamankan data input Anda."
+            title="Auto-Save"
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 transition-all ${isAutoSaving
@@ -781,7 +787,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 }`}
             ></span>
             <span className="text-[#dae2fd] font-medium">
-              {isAutoSaving ? 'Menyimpan...' : 'Auto-Save'}
+              {isAutoSaving ? (language === 'en' ? 'Saving...' : 'Menyimpan...') : t.ticket.autoSaveNotice}
             </span>
             <span className="text-[10px] text-[#89929b]">
               {lastAutoSavedTime ? `(${lastAutoSavedTime})` : '(1m)'}
@@ -792,10 +798,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             type="button"
             onClick={handleReset}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#222a3d]/70 hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#ffb4ab] border border-[#3f4850]/50 hover:border-[#ffb4ab]/40 font-label text-[11px] sm:text-xs whitespace-nowrap transition-colors cursor-pointer"
-            title="Bersihkan seluruh isian form dan reset ke awal"
+            title={t.ticket.resetForm}
           >
             <span className="material-symbols-outlined text-[15px]">restart_alt</span>
-            <span>Reset Form</span>
+            <span>{t.ticket.resetForm}</span>
           </button>
 
           {!isTechnicianEmergencyMode && (
@@ -807,10 +813,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 window.dispatchEvent(new CustomEvent('itsm_navigate_tracking', { detail: { code: '' } }));
               }}
               className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#3198dc]/20 hover:bg-[#3198dc]/35 text-[#93ccff] hover:text-white border border-[#93ccff]/40 font-label text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Lacak progres tiket Anda tanpa perlu login"
+              title={t.header.trackTicketTooltip}
             >
               <span className="material-symbols-outlined text-[15px] text-[#68dba9]">track_changes</span>
-              <span>Lacak Tiket Tanpa Login</span>
+              <span>{t.header.trackTicketShort}</span>
             </button>
           )}
         </div>
@@ -2879,33 +2885,45 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
               {isSubmitting ? (
                 <>
                   <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
-                  <span>Mendaftarkan Tiket & Menugaskan ke {selectedTechnicianPIC.name.split(' ')[0]}...</span>
+                  <span>{t.ticket.submitting}</span>
                 </>
               ) : isTechnicianEmergencyMode ? (
                 <>
                   <span className="material-symbols-outlined text-[20px]">assignment_turned_in</span>
-                  <span>Terbitkan Tiket & Tugaskan ke {selectedTechnicianPIC.name.split(' ')[0]} (PIC)</span>
+                  <span>
+                    {language === 'en'
+                      ? `Dispatch Ticket & Assign to ${selectedTechnicianPIC.name.split(' ')[0]} (PIC)`
+                      : `Terbitkan Tiket & Tugaskan ke ${selectedTechnicianPIC.name.split(' ')[0]} (PIC)`}
+                  </span>
                 </>
               ) : (
                 <>
                   <span className="material-symbols-outlined text-[20px]">send</span>
-                  <span>Kirim Laporan Tiket (Teruskan ke Staf IT)</span>
+                  <span>{t.ticket.submitTicket}</span>
                 </>
               )}
             </button>
 
             <button
               type="button"
-              onClick={() => alert('Draf tiket pelaporan karyawan berhasil disimpan secara lokal.')}
+              onClick={() =>
+                alert(
+                  language === 'en'
+                    ? 'Ticket draft saved successfully to browser cache.'
+                    : 'Draf tiket pelaporan karyawan berhasil disimpan secara lokal.'
+                )
+              }
               className="w-full sm:w-auto py-3 px-5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[17px]">bookmark_border</span>
-              <span>Simpan sebagai Draf</span>
+              <span>{language === 'en' ? 'Save Draft' : 'Simpan sebagai Draf'}</span>
             </button>
           </div>
 
           <p className="text-[11px] text-center text-[#89929b]">
-            Dengan mengirim laporan, data diagnostik perangkat dan log kendala dicatat ke repositori ITSM sesuai Kebijakan TI Enterprise.
+            {language === 'en'
+              ? 'By submitting, device telemetry diagnostics and incident logs are securely recorded in compliance with Corporate IT Policies.'
+              : 'Dengan mengirim laporan, data diagnostik perangkat dan log kendala dicatat ke repositori ITSM sesuai Kebijakan TI Enterprise.'}
           </p>
         </div>
       </form>

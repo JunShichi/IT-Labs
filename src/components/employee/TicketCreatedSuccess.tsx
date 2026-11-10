@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { TicketPriority, Ticket, DeviceSpecification } from '../../types/itsm';
 import { TicketIntakeDocketPrintModal } from '../common/TicketIntakeDocketPrintModal';
+import { useTranslation } from '../../i18n';
 
 interface TicketCreatedSuccessProps {
   ticketData: {
@@ -27,6 +28,8 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
   onViewMyTickets,
   onOpenTracking,
 }) => {
+  const { t, language } = useTranslation();
+  const isEn = language === 'en';
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -109,14 +112,14 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
       <nav className="flex items-center space-x-2 font-label text-xs text-[#89929b]">
         <span className="flex items-center space-x-1 text-[#bfc7d2]">
           <span className="material-symbols-outlined text-[15px]">home</span>
-          <span>Portal Karyawan</span>
+          <span>{t.roles.employee.portalTitle}</span>
         </span>
         <span className="text-[#3f4850]">/</span>
-        <span className="text-[#bfc7d2]">Tiket Baru</span>
+        <span className="text-[#bfc7d2]">{t.nav.newTicket}</span>
         <span className="text-[#3f4850]">/</span>
         <span className="text-[#68dba9] font-semibold flex items-center space-x-1">
           <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] mr-1"></span>
-          Tiket Berhasil Dibuat
+          {isEn ? 'Ticket Registered' : 'Tiket Berhasil Dibuat'}
         </span>
       </nav>
 
@@ -138,10 +141,10 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
           </div>
 
           <h2 className="font-headline font-bold text-xl sm:text-2xl text-[#dae2fd] tracking-tight">
-            Tiket Berhasil Didaftarkan ke Sistem!
+            {t.ticket.createdSuccessTitle}
           </h2>
           <p className="font-body text-xs text-[#bfc7d2] max-w-xl leading-relaxed">
-            Laporan kendala Anda telah masuk ke antrean triage meja staf IT. Gunakan kode unik dan alamat web di bawah ini untuk memantau progres penanganan secara real-time.
+            {t.ticket.createdSuccessSubtitle}
           </p>
         </div>
 
@@ -150,11 +153,13 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
           <div className="flex items-center gap-2 text-[#ffe082]">
             <span className="material-symbols-outlined text-2xl font-bold animate-pulse">warning</span>
             <h3 className="font-headline font-bold text-sm sm:text-base tracking-wide uppercase">
-              PENTING: KODE UNIK INI HARUS ANDA SIMPAN!
+              {isEn ? 'IMPORTANT: SAVE THIS UNIQUE TRACKING CODE!' : 'PENTING: KODE UNIK INI HARUS ANDA SIMPAN!'}
             </h3>
           </div>
           <p className="font-body text-xs text-[#dae2fd] leading-relaxed">
-            Portal Karyawan difokuskan langsung untuk pengisian formulir tiket baru. Seluruh pemantauan progres pengerjaan teknisi, status verifikasi, dan penyelesaian kendala dapat Anda akses kapan pun <strong className="text-[#ffe082]">tanpa harus login</strong> melalui kode unik dan alamat web khusus di bawah ini.
+            {isEn
+              ? 'The Employee Portal is streamlined directly for reporting issues. You can monitor technician progress, review approvals, and verify completion anytime without logging in using your unique code and private link below.'
+              : 'Portal Karyawan difokuskan langsung untuk pengisian formulir tiket baru. Seluruh pemantauan progres pengerjaan teknisi, status verifikasi, dan penyelesaian kendala dapat Anda akses kapan pun tanpa harus login melalui kode unik dan alamat web khusus di bawah ini.'}
           </p>
         </div>
 
@@ -167,7 +172,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
               </div>
               <div>
                 <span className="font-code text-[11px] text-[#89929b] block uppercase tracking-wider font-semibold">
-                  Kode Unik Tiket Anda
+                  {t.ticket.referenceCodeLabel}
                 </span>
                 <div className="flex items-center space-x-2.5 mt-0.5">
                   <span className="font-code font-extrabold text-xl sm:text-2xl text-[#68dba9] tracking-wider">
@@ -180,7 +185,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
                     <span className="material-symbols-outlined text-[14px]">
                       {copiedCode ? 'check' : 'content_copy'}
                     </span>
-                    <span>{copiedCode ? 'Tersalin' : 'Salin Kode'}</span>
+                    <span>{copiedCode ? t.common.copied : (isEn ? 'Copy Code' : 'Salin Kode')}</span>
                   </button>
                 </div>
               </div>
@@ -189,11 +194,11 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="px-3 py-1.5 rounded-full bg-[#3198dc]/15 border border-[#93ccff]/30 flex items-center space-x-2">
                 <span className="w-2 h-2 rounded-full bg-[#93ccff] animate-ping"></span>
-                <span className="font-label text-xs text-[#93ccff] font-semibold">Status: On-Desk Triage</span>
+                <span className="font-label text-xs text-[#93ccff] font-semibold">{isEn ? 'Status: On-Desk Triage' : 'Status: On-Desk Triage'}</span>
               </div>
               <div className="px-3 py-1.5 rounded-full bg-[#93000a]/25 border border-[#ffb4ab]/30 flex items-center space-x-1.5">
                 <span className="material-symbols-outlined text-[14px] text-[#ffb4ab]">schedule</span>
-                <span className="font-label text-xs text-[#ffb4ab] font-medium">Urgensi {ticketData.priority}</span>
+                <span className="font-label text-xs text-[#ffb4ab] font-medium">{isEn ? 'Urgency' : 'Urgensi'} {ticketData.priority}</span>
               </div>
             </div>
           </div>
@@ -201,7 +206,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
           {/* DEDICATED TRACKING URL BOX */}
           <div className="pt-3 border-t border-[#3f4850]/50 space-y-1.5">
             <span className="font-code text-[11px] text-[#89929b] uppercase tracking-wider font-semibold block">
-              Alamat Web Khusus Pelacakan Tiket (Tanpa Perlu Login):
+              {isEn ? 'Dedicated Tracking Web Address (No Login Required):' : 'Alamat Web Khusus Pelacakan Tiket (Tanpa Perlu Login):'}
             </span>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="flex-1 bg-[#131b2e] border border-[#3f4850]/80 rounded-xl px-3.5 py-2.5 font-code text-xs text-[#93ccff] truncate select-all">
@@ -216,7 +221,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
                   <span className="material-symbols-outlined text-[16px]">
                     {copiedLink ? 'check' : 'link'}
                   </span>
-                  <span>{copiedLink ? 'Tautan Tersalin' : 'Salin Tautan'}</span>
+                  <span>{copiedLink ? (isEn ? 'Link Copied' : 'Tautan Tersalin') : (isEn ? 'Copy Link' : 'Salin Tautan')}</span>
                 </button>
 
                 <button
@@ -225,7 +230,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
                   className="px-4 py-2.5 rounded-xl bg-[#3198dc] hover:bg-[#93ccff] text-[#002b44] hover:text-[#002033] text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#3198dc]/20 transition-all cursor-pointer active:scale-95"
                 >
                   <span className="material-symbols-outlined text-[16px]">open_in_new</span>
-                  <span>Buka Tracking</span>
+                  <span>{isEn ? 'Open Tracking' : 'Buka Tracking'}</span>
                 </button>
               </div>
             </div>
@@ -285,7 +290,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#3198dc]/30 border border-[#93ccff]/40 text-[#93ccff] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer shadow-sm"
           >
             <span className="material-symbols-outlined text-base">receipt_long</span>
-            <span>Cetak Struk Tiket (PDF)</span>
+            <span>{isEn ? 'Print Docket (PDF)' : 'Cetak Struk Tiket (PDF)'}</span>
           </button>
 
           <button
@@ -293,14 +298,14 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">add</span>
-            <span>Buat Tiket Baru Lainnya</span>
+            <span>{t.ticket.createAnotherButton}</span>
           </button>
 
           <button
             onClick={handleOpenTracking}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-[#25a475]/30 transition-all active:scale-95 cursor-pointer"
           >
-            <span>Buka Pelacakan Tiket (Live Tracking)</span>
+            <span>{t.ticket.trackTicketButton}</span>
             <span className="material-symbols-outlined text-base font-bold">arrow_forward</span>
           </button>
         </div>

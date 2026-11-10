@@ -97,6 +97,17 @@ export interface CompanyConfig {
     /** Avatar inisial */
     avatar?: string;
   };
+
+  i18n?: {
+    /** Bahasa default sistem ('en' untuk publik open-source, 'id' untuk internal organisasi) */
+    defaultLanguage: 'en' | 'id' | string;
+    /** Daftar bahasa yang didukung oleh sistem */
+    supportedLanguages: Array<{
+      code: string;
+      label: string;
+      flag?: string;
+    }>;
+  };
 }
 
 /**
@@ -176,6 +187,14 @@ export const GENERIC_DEFAULT_COMPANY_CONFIG: CompanyConfig = {
     nik: 'ITM-00001',
     division: 'IT Operations Management',
     avatar: 'AI',
+  },
+
+  i18n: {
+    defaultLanguage: 'en',
+    supportedLanguages: [
+      { code: 'en', label: 'English', flag: 'EN' },
+      { code: 'id', label: 'Bahasa Indonesia', flag: 'ID' },
+    ],
   },
 };
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from '../../i18n';
 
 interface TechnicianSidebarProps {
   currentMenu: string; // 'queue' | 'on_desk' | 'in_progress' | 'verification' | 'resolved_history' | 'ai_diagnostic' | 'service_catalog' | 'automation_scripts' | 'sla_monitor' | 'audit_logs'
@@ -28,6 +29,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
   onCloseMobile,
   onOpenLogout,
 }) => {
+  const { t, language } = useTranslation();
   const [toolsOpen, setToolsOpen] = useState(true);
 
   const handleItemClick = (menuId: string) => {
@@ -74,8 +76,8 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[19px]">space_dashboard</span>
               <div className="flex flex-col leading-tight">
-                <span>Dashboard</span>
-                <span className="text-[10px] font-code text-[#89929b]">Antrean & Metrik Insiden</span>
+                <span>{t.nav.dashboard}</span>
+                <span className="text-[10px] font-code text-[#89929b]">{language === 'en' ? 'Incident Ops & Metrics' : 'Antrean & Metrik Insiden'}</span>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -102,8 +104,8 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
                 add_circle
               </span>
               <div className="flex flex-col leading-tight">
-                <span className="font-semibold text-[#dae2fd]">Tiket Baru</span>
-                <span className="text-[10px] font-code text-[#89929b]">Input Pelaporan Karyawan</span>
+                <span className="font-semibold text-[#dae2fd]">{t.nav.newTicket}</span>
+                <span className="text-[10px] font-code text-[#89929b]">{language === 'en' ? 'Direct Technical Intake' : 'Input Pelaporan Karyawan'}</span>
               </div>
             </div>
             {currentMenu === 'create_ticket' && (
@@ -122,7 +124,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[18px]">desk</span>
-              <span>Tiket On Desk</span>
+              <span>{t.nav.onDesk}</span>
             </div>
             <span className="font-code text-[11px] bg-[#171f33] text-[#bfc7d2] px-1.5 py-0.2 rounded border border-[#3f4850]/30">
               {counts.onDesk}
@@ -140,7 +142,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[18px]">checklist</span>
-              <span>Tiket Dalam Pengerjaan</span>
+              <span>{t.nav.inProgress}</span>
             </div>
             <span className="font-code text-[11px] bg-[#3198dc]/20 text-[#93ccff] px-1.5 py-0.2 rounded border border-[#93ccff]/40 font-semibold">
               {counts.inProgress}
@@ -158,10 +160,10 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[18px]">hourglass_top</span>
-              <span>Verifikasi</span>
+              <span>{t.nav.verification}</span>
             </div>
             <span className="font-code text-[10px] bg-[#3131c0]/25 text-[#c0c1ff] border border-[#c0c1ff]/30 px-1.5 py-0.2 rounded font-semibold">
-              {counts.verification} Menunggu
+              {counts.verification} {language === 'en' ? 'Pending' : 'Menunggu'}
             </span>
           </button>
 
@@ -176,7 +178,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[18px]">task_alt</span>
-              <span>Riwayat Selesai</span>
+              <span>{t.nav.resolvedHistory}</span>
             </div>
             <span className="font-code text-[11px] text-[#68dba9] bg-[#25a475]/15 border border-[#68dba9]/30 px-1.5 py-0.2 rounded font-bold">
               {counts.resolvedHistory}

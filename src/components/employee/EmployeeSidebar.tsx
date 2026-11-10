@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../../i18n';
 
 interface EmployeeSidebarProps {
   currentTab: string; // 'dashboard' | 'create_ticket' | 'my_tickets' | 'ticket_history' | 'self_service'
@@ -27,6 +28,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
   onCloseMobile,
   onOpenLogout,
 }) => {
+  const { t, language } = useTranslation();
   const handleTabClick = (tab: string, subTab?: 'on_desk' | 'in_progress' | 'resolved') => {
     onSelectTab(tab, subTab);
     onCloseMobile?.();
@@ -69,8 +71,8 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
         >
           <span className="material-symbols-outlined text-[19px]">space_dashboard</span>
           <div className="flex flex-col flex-1 leading-tight">
-            <span>Dashboard IT</span>
-            <span className="text-[10px] font-code text-[#89929b]">Monitoring Aktif</span>
+            <span>{t.nav.dashboard}</span>
+            <span className="text-[10px] font-code text-[#89929b]">{language === 'en' ? 'Live Telemetry' : 'Monitoring Aktif'}</span>
           </div>
           {currentTab === 'dashboard' && (
             <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-ping"></span>
@@ -88,8 +90,8 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
         >
           <span className="material-symbols-outlined text-[19px]">add_circle</span>
           <div className="flex flex-col flex-1 leading-tight">
-            <span>Tiket Baru</span>
-            <span className="text-[10px] font-code text-[#89929b]">Form Pelaporan AI-Assisted</span>
+            <span>{t.nav.newTicket}</span>
+            <span className="text-[10px] font-code text-[#89929b]">{language === 'en' ? 'AI-Assisted Intake' : 'Form Pelaporan AI-Assisted'}</span>
           </div>
         </button>
 
@@ -105,7 +107,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[19px]">confirmation_number</span>
-              <span>Tiket Saya</span>
+              <span>{language === 'en' ? 'My Tickets' : 'Tiket Saya'}</span>
             </div>
             <span className="font-code text-[11px] bg-[#171f33] text-[#93ccff] px-1.5 py-0.2 rounded font-bold border border-[#3f4850]/50">
               {counts.totalMyTickets}
@@ -125,7 +127,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
             >
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[15px] text-[#89929b]">schedule</span>
-                <span>On Desk</span>
+                <span>{language === 'en' ? 'On Desk' : 'On Desk'}</span>
               </div>
               <span className="font-code text-[10px] bg-[#171f33] text-[#bfc7d2] px-1.5 py-0.2 rounded">
                 {counts.onDesk}
@@ -143,7 +145,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
             >
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[15px] text-[#c0c1ff] animate-pulse">engineering</span>
-                <span>Dalam Pengerjaan</span>
+                <span>{language === 'en' ? 'In Progress' : 'Dalam Pengerjaan'}</span>
               </div>
               <span className="inline-flex items-center gap-1 font-code text-[10px] text-[#68dba9] bg-[#25a475]/15 border border-[#68dba9]/30 px-1.5 py-0.2 rounded font-semibold">
                 <span className="w-1 h-1 rounded-full bg-[#68dba9] pulse-dot"></span>
@@ -162,7 +164,7 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
             >
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[15px] text-[#68dba9]">check_circle</span>
-                <span>Selesai & Verifikasi</span>
+                <span>{language === 'en' ? 'Resolved & Review' : 'Selesai & Verifikasi'}</span>
               </div>
               <span className="font-code text-[10px] bg-[#171f33] text-[#68dba9] px-1.5 py-0.2 rounded font-semibold">
                 {counts.resolved}
@@ -182,8 +184,8 @@ export const EmployeeSidebar: React.FC<EmployeeSidebarProps> = ({
         >
           <span className="material-symbols-outlined text-[19px]">history</span>
           <div className="flex flex-col flex-1 leading-tight">
-            <span>Riwayat Tiket</span>
-            <span className="text-[10px] font-code text-[#89929b]">Arsip & Tinjau Kasus Selesai</span>
+            <span>{t.nav.resolvedHistory}</span>
+            <span className="text-[10px] font-code text-[#89929b]">{language === 'en' ? 'Audit & Sign-Off' : 'Arsip & Bukti Selesai'}</span>
           </div>
           <span className="font-code text-[10px] bg-[#171f33] text-[#68dba9] px-1.5 py-0.2 rounded font-semibold border border-[#3f4850]/30">
             {counts.history ?? 18}

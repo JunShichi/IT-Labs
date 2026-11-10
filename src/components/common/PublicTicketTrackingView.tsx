@@ -3,6 +3,8 @@ import { Ticket, TicketPriority } from '../../types/itsm';
 import { COMPANY_CONFIG } from '../../config/company.config';
 import { TicketIntakeDocketPrintModal } from './TicketIntakeDocketPrintModal';
 import { fetchTicketsFromFirestore } from '../../services/firebase';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { useTranslation } from '../../i18n';
 
 interface PublicTicketTrackingViewProps {
   initialCode?: string;
@@ -17,6 +19,7 @@ export const PublicTicketTrackingView: React.FC<PublicTicketTrackingViewProps> =
   onNavigateToUserPortal,
   onNavigateToLogin,
 }) => {
+  const { t, language } = useTranslation();
   const [searchInput, setSearchInput] = useState(initialCode);
   const [activeCode, setActiveCode] = useState(initialCode);
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
@@ -166,16 +169,20 @@ export const PublicTicketTrackingView: React.FC<PublicTicketTrackingViewProps> =
               </h1>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-semibold hidden sm:inline-flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
-                Pelacakan Publik (Tanpa Login)
+                {language === 'en' ? 'Public Tracking (No Login)' : 'Pelacakan Publik (Tanpa Login)'}
               </span>
             </div>
             <p className="font-body text-[11px] text-[#89929b] hidden xs:block">
-              Pantau progres penanganan kendala IT Anda secara real-time
+              {language === 'en'
+                ? 'Monitor your IT incident resolution progress in real-time'
+                : 'Pantau progres penanganan kendala IT Anda secara real-time'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          <LanguageSwitcher variant="compact" />
+
           <button
             type="button"
             onClick={() => {
@@ -188,7 +195,7 @@ export const PublicTicketTrackingView: React.FC<PublicTicketTrackingViewProps> =
             className="px-3.5 py-1.5 rounded-xl bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white font-headline text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#3198dc]/20 transition-all cursor-pointer active:scale-95"
           >
             <span className="material-symbols-outlined text-[16px]">add_circle</span>
-            <span>Buat Tiket Baru</span>
+            <span>{t.nav.newTicket}</span>
           </button>
 
           <button
@@ -201,10 +208,10 @@ export const PublicTicketTrackingView: React.FC<PublicTicketTrackingViewProps> =
               }
             }}
             className="px-3 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#bfc7d2] hover:text-[#dae2fd] font-headline text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-            title="Masuk ke Portal Internal Staf / Manajemen"
+            title={language === 'en' ? 'Sign in to Staff Portal' : 'Masuk ke Portal Internal Staf / Manajemen'}
           >
             <span className="material-symbols-outlined text-[16px]">login</span>
-            <span className="hidden sm:inline">Login Staf</span>
+            <span className="hidden sm:inline">{language === 'en' ? 'Staff Login' : 'Login Staf'}</span>
           </button>
         </div>
       </header>
