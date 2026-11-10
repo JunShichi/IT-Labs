@@ -145,3 +145,4 @@ export interface TranslationDictionary {
     indonesian: string;
   };
 }
+

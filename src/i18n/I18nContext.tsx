@@ -97,3 +97,4 @@ export const useTranslation = (): I18nContextType => {
   }
   return context;
 };
+

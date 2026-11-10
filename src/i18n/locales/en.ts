@@ -145,3 +145,4 @@ export const en: TranslationDictionary = {
     indonesian: 'Bahasa Indonesia',
   },
 };
+
