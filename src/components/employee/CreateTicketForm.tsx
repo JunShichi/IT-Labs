@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Ticket, TicketPriority, DeviceSpecification, DevicePlatform, DeviceFormFactor, UserProfile } from '../../types/itsm';
 import {
   getDeviceSpecification,
@@ -6,10 +6,16 @@ import {
   detectDeviceResolutionMode,
   FORM_FACTOR_OPTIONS,
   extractHardwareSerialOrImei,
+  getLiveClientHardwareSpecs,
+  getAllPlatformExtractionGuides,
+  PlatformExtractionGuideItem,
 } from '../../utils/deviceSpecsHelper';
 import { DeviceSpecificationModal } from '../common/DeviceSpecificationModal';
 import { IT_STAFF_MEMBERS, ITStaffMember } from '../../data/mockData';
 import { detectDuplicateTicket, DuplicateDetectionResult } from '../../utils/duplicateDetector';
+import { getStoredEmployees } from '../manager/EmployeeDatabaseView';
+import { getStoredOfficeAssets } from '../manager/OfficeInventoryDatabaseView';
+import { COMPANY_CONFIG } from '../../config/company.config';
 
 interface CreateTicketFormProps {
   onSubmitSuccess: (ticketData: {
@@ -42,6 +48,7 @@ interface CreateTicketFormProps {
   onCancel: () => void;
   isTechnicianEmergencyMode?: boolean;
   technicianUser?: UserProfile;
+  currentUser?: UserProfile;
   existingTickets?: Ticket[];
 }
 
@@ -50,6 +57,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   onCancel,
   isTechnicianEmergencyMode = false,
   technicianUser,
+  currentUser,
   existingTickets,
 }) => {
   // Status resolusi layar viewport
@@ -77,15 +85,15 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
     clientEnv.recommendedFormFactor === 'pc'
       ? 'pc'
       : clientEnv.recommendedFormFactor === 'tablet'
-      ? 'tablet'
-      : clientEnv.recommendedFormFactor === 'smartphone'
-      ? 'smartphone'
-      : 'laptop';
+        ? 'tablet'
+        : clientEnv.recommendedFormFactor === 'smartphone'
+          ? 'smartphone'
+          : 'laptop';
 
   // State pemilihan form factor dinamis (Laptop / PC / Handphone / Tablet)
   const [activeFormFactor, setActiveFormFactor] = useState<'laptop' | 'pc' | 'smartphone' | 'tablet'>(initialFormFactor);
   const [activePlatform, setActivePlatform] = useState<DevicePlatform>(() => clientEnv.recommendedPlatform);
-  
+
   // Slot pemilihan perangkat: 'active_detected' (unit kerja aktif) | 'tv' | 'projector' | 'printer' | 'router'
   const [selectedDeviceSlot, setSelectedDeviceSlot] = useState<
     'active_detected' | 'tv' | 'projector' | 'printer' | 'router'
@@ -105,6 +113,16 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   const [expectationDescription, setExpectationDescription] = useState('');
   const [urgency, setUrgency] = useState<TicketPriority>('P3');
   const [attachedFile, setAttachedFile] = useState<{ name: string; size: string } | null>(null);
+  const evidenceFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleEvidenceFileChange = (file?: File | null) => {
+    if (!file) return;
+    const sizeFormatted = file.size > 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.round(file.size / 1024)} KB`;
+    setAttachedFile({ name: file.name, size: sizeFormatted });
+  };
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selfResolved, setSelfResolved] = useState(false);
   const [showSpecModal, setShowSpecModal] = useState(false);
@@ -114,34 +132,77 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
   const [isDuplicateConfirmModalOpen, setIsDuplicateConfirmModalOpen] = useState(false);
   const [bypassDuplicateWarning, setBypassDuplicateWarning] = useState(false);
 
-  // Data Master Karyawan Terdaftar di Sistem
-  const REGISTERED_EMPLOYEES = [
-    { name: 'Rian Anggoro', division: 'FinOps & Keuangan', nik: 'EMP-88204' },
-    { name: 'Siti Nurhaliza', division: 'Human Capital & HR', nik: 'EMP-77102' },
-    { name: 'Dewi Lestari', division: 'Human Capital & General Affairs', nik: 'GA-55409' },
-    { name: 'Budi Santoso', division: 'Human Capital & General Affairs', nik: 'GA-33105' },
-    { name: 'Ibu Ratna Paramitha', division: 'Human Capital & General Affairs', nik: 'HC-00105' },
-    { name: 'Ahmad Fauzi', division: 'Human Capital & General Affairs', nik: 'GA-22108' },
-    { name: 'Hendra Wijaya', division: 'Engineering & Dev', nik: 'EMP-44210' },
-    { name: 'Maya Indah', division: 'Legal & Compliance', nik: 'EMP-22108' },
-    { name: 'Kevin Pratama', division: 'Business Intelligence & Data', nik: 'EMP-11904' },
-    { name: 'Putri Ananda', division: 'Public Relations & CSR', nik: 'EMP-55112' },
-    { name: 'Dimas Wicaksono', division: 'Enterprise Sales', nik: 'EMP-66290' },
-  ];
+  // Data Master Karyawan & Aset Terdaftar di Sistem (Tersinkronisasi Real-Time dengan IT Manager & GA)
+  const [storedEmployees, setStoredEmployees] = useState(getStoredEmployees);
+  const [storedOfficeAssets, setStoredOfficeAssets] = useState(getStoredOfficeAssets);
 
-  // State Identitas Karyawan Pelapor (Workspace Teknisi)
+  useEffect(() => {
+    const handleEmpUpdate = () => {
+      setStoredEmployees(getStoredEmployees());
+    };
+    const handleAssetUpdate = () => {
+      setStoredOfficeAssets(getStoredOfficeAssets());
+    };
+    window.addEventListener('itsm_employees_updated', handleEmpUpdate);
+    window.addEventListener('itsm_assets_updated', handleAssetUpdate);
+    window.addEventListener('itsm_master_db_state_changed', handleEmpUpdate);
+    window.addEventListener('itsm_master_db_state_changed', handleAssetUpdate);
+    return () => {
+      window.removeEventListener('itsm_employees_updated', handleEmpUpdate);
+      window.removeEventListener('itsm_assets_updated', handleAssetUpdate);
+      window.removeEventListener('itsm_master_db_state_changed', handleEmpUpdate);
+      window.removeEventListener('itsm_master_db_state_changed', handleAssetUpdate);
+    };
+  }, []);
+
+  const REGISTERED_EMPLOYEES = storedEmployees.map((emp) => ({
+    name: emp.name,
+    division: emp.division,
+    nik: emp.nik,
+  }));
+
+  const initialEmp = currentUser
+    ? {
+      name: currentUser.name,
+      division: currentUser.division,
+      nik: currentUser.nik,
+    }
+    : REGISTERED_EMPLOYEES[0] || {
+      name: COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT',
+      division: COMPANY_CONFIG.initialAdmin?.division || 'IT Operations Management',
+      nik: COMPANY_CONFIG.initialAdmin?.nik || 'ITM-00001',
+    };
+
+  // State Identitas Karyawan Pelapor (Workspace Teknisi & Portal Karyawan)
   // Nama: input sendiri / manual dengan search otomatis dari yang terdaftar di sistem
-  // Bidang Pekerjaan: otomatis dari pencarian nama karena sudah terdaftar di sistem
-  const [reporterName, setReporterName] = useState('Rian Anggoro');
-  const [reporterDivision, setReporterDivision] = useState('FinOps & Keuangan (EMP-88204)');
-  const [reporterNik, setReporterNik] = useState('EMP-88204');
+  // Ketika Workspace Teknisi (isTechnicianEmergencyMode = true), kolom pelapor WAJIB KOSONG sejak awal (tanpa sampel bawaan)
+  const [reporterName, setReporterName] = useState(() => (isTechnicianEmergencyMode ? '' : initialEmp.name));
+  const [reporterDivision, setReporterDivision] = useState(() => (isTechnicianEmergencyMode ? '' : `${initialEmp.division} (${initialEmp.nik})`));
+  const [reporterNik, setReporterNik] = useState(() => (isTechnicianEmergencyMode ? '' : initialEmp.nik));
   const [isReporterDropdownOpen, setIsReporterDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (currentUser && !isTechnicianEmergencyMode) {
+      setReporterName(currentUser.name);
+      setReporterDivision(`${currentUser.division} (${currentUser.nik})`);
+      setReporterNik(currentUser.nik);
+    } else if (isTechnicianEmergencyMode) {
+      setReporterName('');
+      setReporterDivision('');
+      setReporterNik('');
+    }
+  }, [currentUser, isTechnicianEmergencyMode]);
 
   // Helper pencarian live karyawan
   const handleReporterNameChange = (val: string) => {
     setReporterName(val);
-    setIsReporterDropdownOpen(true);
+    setIsReporterDropdownOpen(Boolean(val.trim()));
     // Cek apakah ada kecocokan nama langsung (case-insensitive) di sistem
+    if (!val.trim()) {
+      setReporterDivision('');
+      setReporterNik('');
+      return;
+    }
     const matched = REGISTERED_EMPLOYEES.find(
       (emp) => emp.name.toLowerCase() === val.trim().toLowerCase()
     );
@@ -169,16 +230,225 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
     );
   });
 
-  const matchedEmployee = REGISTERED_EMPLOYEES.find(
-    (emp) => emp.name.toLowerCase() === reporterName.trim().toLowerCase()
-  );
+  const matchedEmployee = reporterName.trim()
+    ? REGISTERED_EMPLOYEES.find(
+      (emp) => emp.name.toLowerCase() === reporterName.trim().toLowerCase()
+    )
+    : undefined;
 
-  // Filter pilihan staf IT yang bisa menangani tiket (kecuali IT Manager)
-  const AVAILABLE_IT_STAFF = IT_STAFF_MEMBERS.filter((s) => !s.isManager);
+  // Filter pilihan staf IT yang bisa menangani tiket (hanya staf teknisi IT aktif, kecuali IT Manager)
+  const AVAILABLE_IT_STAFF: ITStaffMember[] = useMemo(() => {
+    // Ambil dari database karyawan lokal jika terdapat staf IT terdaftar
+    const dbItStaff = storedEmployees
+      .filter((e) => e.role === 'IT Staff' || e.role === 'IT Support' || e.nik === 'TECH-00101')
+      .map((e) => ({
+        name: e.name,
+        role: 'Staf IT Hardware & Systems Specialist',
+        specialty: 'Hardware Diagnostik, Jaringan, & IT Service Desk',
+        nik: e.nik,
+        avatar: e.avatar || (e.name ? e.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'HM'),
+        status: 'ONLINE' as const,
+        activeTicketsCount: 0,
+      }));
+
+    if (dbItStaff.length > 0) {
+      return dbItStaff;
+    }
+    return IT_STAFF_MEMBERS.filter((s) => !s.isManager);
+  }, [storedEmployees]);
+
   const [selectedTechnicianPIC, setSelectedTechnicianPIC] = useState<ITStaffMember>(() => {
-    const matched = AVAILABLE_IT_STAFF.find((s) => s.name === technicianUser?.name);
+    const matched = AVAILABLE_IT_STAFF.find(
+      (s) =>
+        s.nik === technicianUser?.nik ||
+        s.name.toLowerCase() === (technicianUser?.name || '').toLowerCase() ||
+        s.name.toLowerCase().includes('harits')
+    );
     return matched || AVAILABLE_IT_STAFF[0];
   });
+
+  // ================= DRAFT & AUTO-SAVE INTERVAL 1 MENIT =================
+  // Key Storage Draft Tiket Unik per User / NIK
+  const DRAFT_STORAGE_KEY = `itsm_ticket_form_draft_${currentUser?.nik || reporterNik || 'anonymous'}`;
+  const [lastAutoSavedTime, setLastAutoSavedTime] = useState<string | null>(null);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [draftRestoredNotice, setDraftRestoredNotice] = useState<{ savedAt: string } | null>(null);
+
+  // Ref penampung state formulir terkini untuk mencegah closure stale pada interval auto-save 1 menit
+  const currentFormStateRef = useRef({
+    title,
+    category,
+    ownership,
+    activeFormFactor,
+    activePlatform,
+    selectedDeviceSlot,
+    otherDeviceName,
+    otherDevicePlatform,
+    tagRegStatus,
+    customAssetTag,
+    realityDescription,
+    expectationDescription,
+    urgency,
+    reporterName,
+    reporterDivision,
+    reporterNik,
+  });
+
+  useEffect(() => {
+    currentFormStateRef.current = {
+      title,
+      category,
+      ownership,
+      activeFormFactor,
+      activePlatform,
+      selectedDeviceSlot,
+      otherDeviceName,
+      otherDevicePlatform,
+      tagRegStatus,
+      customAssetTag,
+      realityDescription,
+      expectationDescription,
+      urgency,
+      reporterName,
+      reporterDivision,
+      reporterNik,
+    };
+  }, [
+    title,
+    category,
+    ownership,
+    activeFormFactor,
+    activePlatform,
+    selectedDeviceSlot,
+    otherDeviceName,
+    otherDevicePlatform,
+    tagRegStatus,
+    customAssetTag,
+    realityDescription,
+    expectationDescription,
+    urgency,
+    reporterName,
+    reporterDivision,
+    reporterNik,
+  ]);
+
+  // Fitur Pemulihan Draft (Auto-Restore) saat Form Pertama Kali Dimuat
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (saved) {
+        const draft = JSON.parse(saved);
+        if (
+          draft.title ||
+          draft.realityDescription ||
+          draft.expectationDescription ||
+          draft.otherDeviceName
+        ) {
+          if (draft.title) setTitle(draft.title);
+          if (draft.category) setCategory(draft.category);
+          if (draft.ownership) setOwnership(draft.ownership);
+          if (draft.activeFormFactor) setActiveFormFactor(draft.activeFormFactor);
+          if (draft.activePlatform) setActivePlatform(draft.activePlatform);
+          if (draft.selectedDeviceSlot) setSelectedDeviceSlot(draft.selectedDeviceSlot);
+          if (draft.otherDeviceName) setOtherDeviceName(draft.otherDeviceName);
+          if (draft.otherDevicePlatform) setOtherDevicePlatform(draft.otherDevicePlatform);
+          if (draft.tagRegStatus) setTagRegStatus(draft.tagRegStatus);
+          if (draft.customAssetTag) setCustomAssetTag(draft.customAssetTag);
+          if (draft.realityDescription) setRealityDescription(draft.realityDescription);
+          if (draft.expectationDescription) setExpectationDescription(draft.expectationDescription);
+          if (draft.urgency) setUrgency(draft.urgency);
+          const adminName = COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT';
+          const adminNik = COMPANY_CONFIG.initialAdmin?.nik || 'ITM-00001';
+          if (draft.reporterName && isTechnicianEmergencyMode && draft.reporterName !== adminName) {
+            setReporterName(draft.reporterName);
+          }
+          if (draft.reporterDivision && isTechnicianEmergencyMode && !draft.reporterDivision.includes(adminNik)) {
+            setReporterDivision(draft.reporterDivision);
+          }
+          if (draft.reporterNik && isTechnicianEmergencyMode && draft.reporterNik !== adminNik) {
+            setReporterNik(draft.reporterNik);
+          }
+
+          setLastAutoSavedTime(draft.savedAt || 'Sesi Sebelumnya');
+          setDraftRestoredNotice({ savedAt: draft.savedAt || 'Sesi Sebelumnya' });
+        }
+      }
+    } catch (err) {
+      console.warn('Gagal memulihkan draft tiket:', err);
+    }
+  }, [DRAFT_STORAGE_KEY, isTechnicianEmergencyMode]);
+
+  // Fitur Auto-Save Interval 1 Menit (60.000 ms) & Proteksi Sesi 30 Menit
+  useEffect(() => {
+    const executeAutoSave = () => {
+      const current = currentFormStateRef.current;
+      const hasContent = Boolean(
+        current.title.trim() ||
+        current.realityDescription.trim() ||
+        current.expectationDescription.trim() ||
+        current.otherDeviceName.trim()
+      );
+      if (!hasContent) return;
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+
+      const draftPayload = {
+        ...current,
+        savedAt: `${timeStr} WIB`,
+        savedTimestamp: now.getTime(),
+      };
+
+      try {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftPayload));
+        setLastAutoSavedTime(`${timeStr} WIB`);
+        setIsAutoSaving(true);
+        setTimeout(() => setIsAutoSaving(false), 2000);
+      } catch (err) {
+        console.warn('Peringatan auto-save local storage:', err);
+      }
+    };
+
+    // Jalankan auto-save berkala setiap interval 1 menit (60 detik)
+    const intervalTimer = setInterval(executeAutoSave, 60000);
+
+    // Tangkap sinyal darurat (misal timeout sesi 30 menit atau browser ditutup)
+    const handleEmergencySave = () => executeAutoSave();
+    window.addEventListener('itsm_force_autosave', handleEmergencySave);
+    window.addEventListener('beforeunload', handleEmergencySave);
+
+    return () => {
+      clearInterval(intervalTimer);
+      window.removeEventListener('itsm_force_autosave', handleEmergencySave);
+      window.removeEventListener('beforeunload', handleEmergencySave);
+    };
+  }, [DRAFT_STORAGE_KEY]);
+
+  // Handler Hapus / Buang Draft
+  const handleDiscardDraft = () => {
+    if (window.confirm('Buang draf formulir yang tersimpan dan bersihkan isian?')) {
+      try {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch (e) { }
+      setTitle('');
+      setRealityDescription('');
+      setExpectationDescription('');
+      setOtherDeviceName('');
+      setDraftRestoredNotice(null);
+      setLastAutoSavedTime(null);
+      setCustomAssetTag(FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag);
+      setTagRegStatus('registered');
+      if (isTechnicianEmergencyMode) {
+        setReporterName('');
+        setReporterDivision('');
+        setReporterNik('');
+      }
+    }
+  };
 
   // Kategori Perangkat & Konektivitas menentukan visibilitas pemilihan perangkat dan status kepemilikan aset
   const isHardwareCategory = category === 'hardware_network';
@@ -205,18 +475,51 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
     setTimeout(() => setCopiedNotification(null), 2500);
   };
 
-  // Spesifikasi aktif perangkat yang terdeteksi
-  const activeDetectedSpec = getDeviceSpecification(activePlatform);
+  // Spesifikasi aktif perangkat yang terdeteksi langsung dari peramban
+  const liveClientSpec = getLiveClientHardwareSpecs();
+  const activeDetectedSpec = liveClientSpec;
   const activeHardwareIdentity = extractHardwareSerialOrImei(activeDetectedSpec);
+
+  // State untuk penyesuaian Serial Number / IMEI manual jika pengguna ingin memasukkan S/N fisik
+  const [manualSerialNumber, setManualSerialNumber] = useState<string>('');
+  const [isEditingSerial, setIsEditingSerial] = useState<boolean>(false);
+  const [tempManualSerial, setTempManualSerial] = useState<string>('');
+  const [showExtractionGuide, setShowExtractionGuide] = useState<boolean>(false);
+  const [activeGuidePlatform, setActiveGuidePlatform] = useState<string>('all');
+  const allExtractionGuides = useMemo(() => getAllPlatformExtractionGuides(), []);
+
+  // Identitas hardware efektif: jika pengguna memasukkan S/N fisik manual, gunakan itu; jika tidak, gunakan telemetri live
+  const effectiveHardwareIdentity = useMemo(() => {
+    if (manualSerialNumber.trim()) {
+      const clean = manualSerialNumber.trim();
+      const rawDigits = clean.replace(/[\s-]/g, '');
+      const isImei = /^\d{15}$/.test(rawDigits);
+      const displayString = isImei
+        ? `IMEI: ${rawDigits}`
+        : clean.toUpperCase().startsWith('S/N:') || clean.toUpperCase().startsWith('SN:')
+          ? clean.toUpperCase()
+          : `S/N: ${clean.toUpperCase()}`;
+      return {
+        displayString,
+        serialNumber: clean.replace(/^(?:S\/N|SN|IMEI):\s*/i, '').toUpperCase(),
+        imei: isImei ? rawDigits : undefined,
+        isCellular: isImei || activeHardwareIdentity.isCellular,
+        isManualOverride: true,
+      };
+    }
+    return {
+      ...activeHardwareIdentity,
+      isManualOverride: false,
+    };
+  }, [manualSerialNumber, activeHardwareIdentity]);
 
   // Perangkat aktif yang sedang dimuat
   const getDynamicDeviceName = () => {
-    if (selectedDeviceSlot === 'tv') return 'Smart TV / Display Ruang Rapat';
-    if (selectedDeviceSlot === 'projector') return 'Proyektor Ruang Rapat & Presentasi';
-    if (selectedDeviceSlot === 'printer') return 'Printer Jaringan Multi-fungsi';
-    if (selectedDeviceSlot === 'router') return 'Router & Core Switch Jaringan';
-    const foundPlatform = FORM_FACTOR_OPTIONS[activeFormFactor].platforms.find((p) => p.platform === activePlatform);
-    return foundPlatform ? foundPlatform.modelName : activeDetectedSpec.modelName;
+    if (selectedDeviceSlot === 'tv') return 'Televisi Ruang Rapat';
+    if (selectedDeviceSlot === 'projector') return 'Proyektor Ruang Rapat';
+    if (selectedDeviceSlot === 'printer') return 'Printer Jaringan Kantor';
+    if (selectedDeviceSlot === 'router') return 'Router & Switch Jaringan';
+    return activeDetectedSpec.modelName;
   };
 
   const currentDeviceName = getDynamicDeviceName();
@@ -225,36 +528,41 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
   const detectedSpec: DeviceSpecification =
     selectedDeviceSlot === 'tv'
-      ? getDeviceSpecification('Smart TV Display', customAssetTag)
+      ? getDeviceSpecification('Smart TV Display', customAssetTag || 'ITL-TV-2026-001')
       : selectedDeviceSlot === 'projector'
-      ? getDeviceSpecification('Proyektor Ruang Rapat', customAssetTag)
-      : selectedDeviceSlot === 'printer'
-      ? getDeviceSpecification('Printer Jaringan', customAssetTag)
-      : selectedDeviceSlot === 'router'
-      ? getDeviceSpecification('Router & Core Switch', customAssetTag)
-      : ownership === 'other_device'
-      ? getDeviceSpecification(
-          otherDevicePlatform === 'other' ? (otherDeviceName || 'Perangkat Bersama') : otherDevicePlatform,
-          customAssetTag
-        )
-      : activeDetectedSpec;
+        ? getDeviceSpecification('Proyektor Ruang Rapat', customAssetTag || 'ITL-PRJ-2026-001')
+        : selectedDeviceSlot === 'printer'
+          ? getDeviceSpecification('Printer Jaringan', customAssetTag || 'ITL-PRN-2026-001')
+          : selectedDeviceSlot === 'router'
+            ? getDeviceSpecification('Router & Core Switch', customAssetTag || 'ITL-NET-2026-001')
+            : ownership === 'other_device'
+              ? getDeviceSpecification(
+                otherDevicePlatform === 'other' ? (otherDeviceName || 'Perangkat Bersama') : otherDevicePlatform,
+                customAssetTag
+              )
+              : activeDetectedSpec;
 
   const duplicateAlert: DuplicateDetectionResult | null =
     existingTickets && title.trim().length >= 4
       ? detectDuplicateTicket(
-          {
-            title,
-            submitterNik: isTechnicianEmergencyMode ? reporterNik : (technicianUser?.nik || 'EMP-77102'),
-            submitterName: isTechnicianEmergencyMode ? reporterName : (technicianUser?.name || 'Siti Nurhaliza'),
-            createdAt: 'Hari ini, Baru Saja',
-            device: currentDeviceName,
-          },
-          existingTickets
-        )
+        {
+          title,
+          submitterNik: isTechnicianEmergencyMode ? reporterNik : (technicianUser?.nik || 'EMP-77102'),
+          submitterName: isTechnicianEmergencyMode ? reporterName : (technicianUser?.name || 'Karyawan'),
+          createdAt: 'Hari ini, Baru Saja',
+          device: currentDeviceName,
+        },
+        existingTickets
+      )
       : null;
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
+    if (isTechnicianEmergencyMode && !reporterName.trim()) {
+      alert('Mohon masukkan atau pilih Nama Karyawan Pelapor terlebih dahulu.');
+      return;
+    }
 
     if (duplicateAlert && !bypassDuplicateWarning) {
       setIsDuplicateConfirmModalOpen(true);
@@ -280,33 +588,56 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         category === 'hardware_network'
           ? 'Perangkat & Konektivitas'
           : category === 'software'
-          ? 'ERP, Office & Aplikasi'
-          : category === 'access_account'
-          ? 'Manajemen Akun & Akses'
-          : 'Konsultasi & Layanan IT';
+            ? 'ERP, Office & Aplikasi'
+            : category === 'access_account'
+              ? 'Manajemen Akun & Akses'
+              : 'Konsultasi & Layanan IT';
 
       let deviceContextNote = '';
       let targetDeviceType: 'personal_workstation' | 'personal_byod' | 'other_device' | 'non_device_service' = 'personal_workstation';
       let finalDeviceName = currentDeviceName;
       let finalAssetTag = customAssetTag;
       let resolvedSpecs = detectedSpec;
-      const hwIdentity = extractHardwareSerialOrImei(resolvedSpecs);
+      const hwIdentity = selectedDeviceSlot === 'active_detected'
+        ? effectiveHardwareIdentity
+        : extractHardwareSerialOrImei(resolvedSpecs);
 
       if (!isHardwareCategory) {
         targetDeviceType = 'non_device_service';
         finalDeviceName = 'Layanan Non-Perangkat (Akses/Software)';
         finalAssetTag = 'N/A (Layanan Non-Perangkat)';
         deviceContextNote = `[KONTEKS LINGKUP LAYANAN]:\n• Status: Layanan Sistem / Akun / Software Korporat (Bukan Kerusakan Fisik Hardware)\n• Kondisi Workstation Pelapor: Normal & Operasional\n• Catatan: Tiket ditujukan untuk konfigurasi sistem/hak akses, bukan perbaikan fisik hardware workstation.\n\n`;
+      } else if (selectedDeviceSlot === 'tv') {
+        targetDeviceType = 'other_device';
+        finalDeviceName = 'Televisi Ruang Rapat (Sarana Presentasi)';
+        finalAssetTag = customAssetTag || 'ITL-TV-2026-001';
+        resolvedSpecs = undefined as any;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: SARANA TELEVISI PRESENTASI RUANG RAPAT (Fasilitas Bersama Kantor)\n• Unit: Televisi Ruang Rapat (Layar Presentasi)\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
+      } else if (selectedDeviceSlot === 'projector') {
+        targetDeviceType = 'other_device';
+        finalDeviceName = 'Proyektor Ruang Rapat (Sarana Presentasi)';
+        finalAssetTag = customAssetTag || 'ITL-PRJ-2026-001';
+        resolvedSpecs = undefined as any;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: SARANA PROYEKTOR PRESENTASI RUANG RAPAT (Fasilitas Bersama Kantor)\n• Unit: Proyektor Ruang Rapat (Sistem Proyeksi)\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
+      } else if (selectedDeviceSlot === 'printer') {
+        targetDeviceType = 'other_device';
+        finalDeviceName = 'Printer Jaringan Kantor (Periferal)';
+        finalAssetTag = customAssetTag || 'ITL-PRN-2026-001';
+        resolvedSpecs = undefined as any;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERIFERAL PRINTER JARINGAN KANTOR (Fasilitas Bersama Kantor)\n• Unit: Printer Jaringan Kantor (Multi-Function)\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
+      } else if (selectedDeviceSlot === 'router') {
+        targetDeviceType = 'other_device';
+        finalDeviceName = 'Router & Switch Jaringan (Infrastruktur)';
+        finalAssetTag = customAssetTag || 'ITL-NET-2026-001';
+        resolvedSpecs = undefined as any;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: INFRASTRUKTUR JARINGAN KANTOR (Fasilitas Jaringan Gedung)\n• Unit: Router & Core Switch Jaringan Kantor\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
       } else if (ownership === 'other_device') {
         targetDeviceType = 'other_device';
         const customName = otherDeviceName.trim() || 'Perangkat Fasilitas Kantor';
         finalDeviceName = `${customName} (${currentDeviceName})`;
         finalAssetTag = customAssetTag || 'FASILITAS-BERSAMA';
-        resolvedSpecs = getDeviceSpecification(
-          otherDevicePlatform === 'other' ? 'Perangkat Bersama' : otherDevicePlatform,
-          finalAssetTag
-        );
-        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT LAIN / BERSAMA (Bukan Perangkat Kerja Pribadi Pelapor)\n• Nama Unit Target: ${customName}\n• Tipe Platform: ${resolvedSpecs.platformLabel}\n• Catatan: Tiket dilaporkan untuk unit bersama/fasilitas kantor/rekan kerja, bukan perangkat utama yang sedang digunakan karyawan saat melapor.\n\n`;
+        resolvedSpecs = undefined as any;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT LAIN / BERSAMA (Bukan Perangkat Kerja Pribadi Pelapor)\n• Nama Unit Target: ${customName}\n• Catatan: Tiket dilaporkan untuk unit bersama/fasilitas kantor/rekan kerja, bukan perangkat utama yang sedang digunakan karyawan saat melapor.\n\n`;
       } else if (ownership === 'byod') {
         targetDeviceType = 'personal_byod';
         finalDeviceName = `${currentDeviceName} (BYOD Pribadi)`;
@@ -314,54 +645,20 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         resolvedSpecs = detectedSpec;
         deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT PRIBADI (BYOD KARYAWAN)\n• Jenis Form Factor: ${FORM_FACTOR_OPTIONS[activeFormFactor].label}\n• Unit: ${currentDeviceName}\n• Telemetri Hardware (Auto-Detected): ${hwIdentity.displayString}\n• Tag Inventaris Kantor: Tidak Diperlukan (Perangkat Pribadi / BYOD Terverifikasi via Serial/IMEI)\n\n`;
       } else {
-        // Aset Dinas / Inventaris Resmi Kantor
-        if (selectedDeviceSlot === 'tv') {
-          targetDeviceType = 'other_device';
-          finalDeviceName = `${currentDeviceName} (Fasilitas Ruang Rapat)`;
-          finalAssetTag = customAssetTag || 'ITL-TV-2023-072';
-          resolvedSpecs = detectedSpec;
-          deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: SARANA PRESENTASI & DISPLAY RUANG RAPAT (Aset Resmi Perusahaan)\n• Unit: ${currentDeviceName}\n• Peruntukan: Sarana Presentasi Ruang Rapat & Kolaborasi (Screen Mirroring, HDMI, Video Conference)\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
-        } else if (selectedDeviceSlot === 'projector') {
-          targetDeviceType = 'other_device';
-          finalDeviceName = `${currentDeviceName} (Fasilitas Ruang Rapat)`;
-          finalAssetTag = customAssetTag || 'ITL-PRJ-2023-019';
-          resolvedSpecs = detectedSpec;
-          deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: SARANA PROYEKTOR PRESENTASI RUANG RAPAT (Aset Resmi Perusahaan)\n• Unit: ${currentDeviceName}\n• Peruntukan: Sarana Proyeksi Rapat & Pertemuan (HDMI / VGA Presentation)\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
-        } else if (selectedDeviceSlot === 'printer') {
-          targetDeviceType = 'other_device';
-          finalDeviceName = `${currentDeviceName} (Periferal Kantor)`;
-          finalAssetTag = customAssetTag || 'ITL-PRN-2023-44102';
-          resolvedSpecs = detectedSpec;
-          deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERIFERAL CETAK KANTOR (Aset Resmi Perusahaan)\n• Unit: ${currentDeviceName}\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
-        } else if (selectedDeviceSlot === 'router') {
-          targetDeviceType = 'other_device';
-          finalDeviceName = `${currentDeviceName} (Infrastruktur)`;
-          finalAssetTag = customAssetTag || 'ITL-NET-2023-11029';
-          resolvedSpecs = detectedSpec;
-          deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: INFRASTRUKTUR JARINGAN KANTOR (Aset Resmi Perusahaan)\n• Unit: ${currentDeviceName}\n• Tag Inventaris CMDB: ${finalAssetTag}\n\n`;
-        } else {
-          targetDeviceType = 'personal_workstation';
-          finalDeviceName = `${currentDeviceName} (Aset Dinas)`;
-          if (tagRegStatus === 'pending_registration') {
-            finalAssetTag = '[PENDING-REG] IT Manager Hendra Gunawan';
-          } else {
-            finalAssetTag = customAssetTag || FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag;
-          }
-          resolvedSpecs = detectedSpec;
-          deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: ASET INVENTARIS KANTOR RESMI\n• Jenis Form Factor: ${FORM_FACTOR_OPTIONS[activeFormFactor].label}\n• Unit: ${currentDeviceName}\n• Telemetri Hardware (Auto-Detected): ${hwIdentity.displayString}\n• Status Tag Inventaris: ${
-            tagRegStatus === 'pending_registration'
-              ? 'Menunggu Registrasi & Penerbitan Tag di Portal IT Manager (Hendra Gunawan)'
-              : `Terdaftar Resmi (${finalAssetTag})`
-          }\n\n`;
-        }
+        // Aset Dinas / Inventaris Resmi Kantor (PC / Laptop Workstation)
+        targetDeviceType = 'personal_workstation';
+        finalDeviceName = `${currentDeviceName} (Perangkat Aktif Pelapor)`;
+        finalAssetTag = tagRegStatus === 'pending_registration' ? '[NON-CMDB] Telemetri Live' : (customAssetTag || 'TELEMETRI-LIVE-SESSION');
+        resolvedSpecs = detectedSpec;
+        deviceContextNote = `[KONTEKS TARGET PERANGKAT]:\n• Status: PERANGKAT AKTIF PELAPOR (Live Browser Telemetry Probe)\n• Unit: ${currentDeviceName}\n• Telemetri Hardware (Live WebGL/Browser): ${hwIdentity.displayString}\n• Status CMDB: NON-REGISTERED (Hanya Telemetri • Tidak Didaftarkan Otomatis ke Master Inventaris Kantor)\n\n`;
       }
 
       const ownershipLabel = isHardwareCategory
         ? ownership === 'company_asset'
           ? 'Milik Perusahaan (Aset Dinas Aktif)'
           : ownership === 'byod'
-          ? 'Milik Pribadi (BYOD Karyawan Aktif)'
-          : 'Perangkat Lain (Fasilitas Kantor / Bersama)'
+            ? 'Milik Pribadi (BYOD Karyawan Aktif)'
+            : 'Perangkat Lain (Fasilitas Kantor / Bersama)'
         : 'Layanan Terpusat Perusahaan (Non-Perangkat)';
 
       const combinedDescription = `${deviceContextNote}[Kondisi Realita Saat Ini]:\n${realityDescription}\n\n[Ekspektasi yang Diinginkan]:\n${expectationDescription}`;
@@ -377,116 +674,205 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         description: combinedDescription,
         realityDescription,
         expectationDescription,
-        deviceSpecs: isHardwareCategory ? resolvedSpecs : undefined,
+        deviceSpecs: isHardwareCategory && selectedDeviceSlot === 'active_detected' ? resolvedSpecs : undefined,
         targetDeviceType,
         otherDeviceName: ownership === 'other_device' ? (otherDeviceName.trim() || 'Perangkat Fasilitas Kantor') : undefined,
         isOtherDevice: ownership === 'other_device',
         isNonDeviceService: !isHardwareCategory,
-        reporterName: isTechnicianEmergencyMode ? (reporterName.trim() || 'Karyawan Pelapor') : undefined,
-        reporterDivision: isTechnicianEmergencyMode ? (reporterDivision.trim() || 'Divisi Karyawan') : undefined,
-        reporterNik: isTechnicianEmergencyMode ? (reporterNik.trim() || 'EMP-INTERNAL') : undefined,
+        reporterName: reporterName.trim() || undefined,
+        reporterDivision: reporterDivision.trim() || undefined,
+        reporterNik: reporterNik.trim() || undefined,
         isEmergencyTechnicianIntake: isTechnicianEmergencyMode,
         assignedTechnician: isTechnicianEmergencyMode
           ? {
-              name: selectedTechnicianPIC.name,
-              role: selectedTechnicianPIC.role,
-              avatar: selectedTechnicianPIC.avatar,
-              nik: selectedTechnicianPIC.nik,
-            }
+            name: selectedTechnicianPIC.name,
+            role: selectedTechnicianPIC.role,
+            avatar: selectedTechnicianPIC.avatar,
+            nik: selectedTechnicianPIC.nik,
+          }
           : undefined,
       });
+
+      // Hapus draft tersimpan saat tiket berhasil diajukan
+      try {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch (e) { }
     }, 900);
   };
 
   const handleReset = () => {
     if (window.confirm('Bersihkan isian formulir dan kembalikan ke nilai awal?')) {
+      try {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch (e) { }
       setTitle('');
       setRealityDescription('');
       setExpectationDescription('');
       setCustomAssetTag(FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag);
       setTagRegStatus('registered');
       setOtherDeviceName('');
+      setDraftRestoredNotice(null);
+      setLastAutoSavedTime(null);
+      if (isTechnicianEmergencyMode) {
+        setReporterName('');
+        setReporterDivision('');
+        setReporterNik('');
+      }
     }
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-3 sm:space-y-4 pb-6 sm:pb-10">
       {/* Header & Sub-Actions */}
-      {/* Header & Sub-Actions */}
-      <header className="pb-5 border-b border-[#3f4850]/40 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <nav className="flex items-center gap-2 text-xs font-label text-[#89929b] mb-1.5">
+      <header className="pb-2.5 sm:pb-3.5 border-b border-[#3f4850]/40 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+        <div className="min-w-0">
+          <nav className="flex items-center gap-1.5 text-[10px] sm:text-xs font-label text-[#89929b] mb-1">
             <button onClick={onCancel} className="hover:text-[#93ccff] transition-colors flex items-center gap-1 cursor-pointer">
-              <span className="material-symbols-outlined text-[14px]">
+              <span className="material-symbols-outlined text-[13px] sm:text-[14px]">
                 {isTechnicianEmergencyMode ? 'build' : 'home'}
               </span>
               {isTechnicianEmergencyMode ? 'Workspace Teknisi' : 'Portal Karyawan'}
             </button>
             <span className="text-[#3f4850]">/</span>
             <span className="text-[#93ccff] font-semibold flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">add_circle</span>
+              <span className="material-symbols-outlined text-[13px] sm:text-[14px]">add_circle</span>
               Tiket Baru
             </span>
           </nav>
-          <h2 className="font-headline font-bold text-2xl text-[#dae2fd] tracking-tight flex items-center gap-3">
-            {isTechnicianEmergencyMode ? 'Input Tiket Permasalahan IT Baru' : 'Buat Tiket Permasalahan IT Baru'}
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 font-medium">
-              {isTechnicianEmergencyMode ? 'Alur Langsung Dalam Pengerjaan' : 'ITSM Intake Modul'}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-headline font-bold text-sm sm:text-lg md:text-xl text-[#dae2fd] tracking-tight">
+              {isTechnicianEmergencyMode ? 'Input Tiket Permasalahan IT Baru' : 'Buat Tiket Permasalahan IT Baru'}
+            </h2>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 font-medium whitespace-nowrap">
+              {isTechnicianEmergencyMode ? 'Alur Pengerjaan Langsung' : 'ITSM Intake Modul'}
             </span>
-          </h2>
-          <p className="font-body text-xs text-[#bfc7d2] mt-1 max-w-2xl">
+          </div>
+
+          <p className="font-body text-[11px] text-[#bfc7d2]/90 mt-0.5 max-w-2xl leading-normal">
             {isTechnicianEmergencyMode
-              ? 'Formulir input tiket permasalahan IT karyawan. Tiket langsung diajukan ke status Dalam Pengerjaan dengan pilihan staf IT yang ditugaskan sebagai PIC penanganan.'
-              : 'Laporkan kendala perangkat keras, software, jaringan, atau permintaan akses dengan bantuan AI Diagnostic Analyzer.'}
+              ? 'Tiket langsung masuk status Dalam Pengerjaan dengan pilihan staf IT sebagai PIC penanganan.'
+              : 'Laporkan kendala perangkat keras, software, jaringan, atau permintaan akses dengan auto-save berkala.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
-          {isTechnicianEmergencyMode ? (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 text-[#93ccff]">
-              <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse"></span>
-              <span className="font-code text-[11px] font-bold">PIC Ditugaskan: {selectedTechnicianPIC.name}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 text-[#89929b]">
-              <span className="w-2 h-2 rounded-full bg-[#68dba9]"></span>
-              <span className="font-code text-[11px] text-[#dae2fd]">Draft Tersimpan Otomatis</span>
-              <span className="font-code text-[10px] text-[#89929b]">14:28:10</span>
+        {/* Action & Status Toolbar - Compact, responsive single-line pills */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Status PIC Teknisi (Jika Mode Teknisi) */}
+          {isTechnicianEmergencyMode && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 text-[#93ccff] text-[10px] sm:text-[11px] font-code whitespace-nowrap shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse shrink-0"></span>
+              <span className="text-[#89929b]">PIC:</span>
+              <span className="text-[#dae2fd] font-semibold">{selectedTechnicianPIC.name}</span>
             </div>
           )}
+
+          {/* Indikator Auto-Save Live (Interval 1 Menit & Sesi 30 Menit) */}
+          <div
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 text-[#89929b] text-[10px] sm:text-[11px] font-code whitespace-nowrap shadow-xs select-none"
+            title="Sistem Auto-Save aktif otomatis setiap interval 1 menit untuk mengamankan data input Anda."
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 transition-all ${isAutoSaving
+                  ? 'bg-[#93ccff] scale-125 animate-ping'
+                  : lastAutoSavedTime
+                    ? 'bg-[#68dba9]'
+                    : 'bg-[#e0b757]'
+                }`}
+            ></span>
+            <span className="text-[#dae2fd] font-medium">
+              {isAutoSaving ? 'Menyimpan...' : 'Auto-Save'}
+            </span>
+            <span className="text-[10px] text-[#89929b]">
+              {lastAutoSavedTime ? `(${lastAutoSavedTime})` : '(1m)'}
+            </span>
+          </div>
+
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d]/70 hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] border border-[#3f4850]/50 hover:border-[#93ccff]/50 font-label text-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#222a3d]/70 hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#ffb4ab] border border-[#3f4850]/50 hover:border-[#ffb4ab]/40 font-label text-[11px] sm:text-xs whitespace-nowrap transition-colors cursor-pointer"
+            title="Bersihkan seluruh isian form dan reset ke awal"
           >
-            <span className="material-symbols-outlined text-[16px]">restart_alt</span>
+            <span className="material-symbols-outlined text-[15px]">restart_alt</span>
             <span>Reset Form</span>
           </button>
+
+          {!isTechnicianEmergencyMode && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = '/track';
+                window.history.pushState({ trackingCode: '' }, '', target);
+                window.dispatchEvent(new CustomEvent('itsm_navigate_tracking', { detail: { code: '' } }));
+              }}
+              className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#3198dc]/20 hover:bg-[#3198dc]/35 text-[#93ccff] hover:text-white border border-[#93ccff]/40 font-label text-[11px] sm:text-xs whitespace-nowrap transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Lacak progres tiket Anda tanpa perlu login"
+            >
+              <span className="material-symbols-outlined text-[15px] text-[#68dba9]">track_changes</span>
+              <span>Lacak Tiket Tanpa Login</span>
+            </button>
+          )}
         </div>
       </header>
 
+      {/* Banner Notifikasi Pemulihan Draft Otomatis */}
+      {draftRestoredNotice && (
+        <div className="p-3 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 text-[#68dba9] text-xs font-body flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 shadow-md animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[20px] text-[#68dba9] shrink-0">history_edu</span>
+            <div>
+              <p className="font-headline font-bold text-xs text-[#dae2fd]">
+                Draft Formulir Otomatis Dipulihkan ({draftRestoredNotice.savedAt})
+              </p>
+              <p className="text-[11px] text-[#bfc7d2] leading-tight">
+                Data isian field yang Anda ketik sebelumnya telah diamankan oleh sistem Auto-Save (interval 1 menit).
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setDraftRestoredNotice(null)}
+              className="px-2.5 py-0.5 rounded-lg bg-[#25a475]/30 hover:bg-[#25a475]/50 text-[#dae2fd] text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              Lanjutkan
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              className="px-2.5 py-0.5 rounded-lg bg-[#93000a]/30 hover:bg-[#93000a]/50 text-[#ffb4ab] text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              Buang Draft
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Frame Identitas Karyawan Pelapor (Khusus Workspace Teknisi) */}
       {isTechnicianEmergencyMode && (
-        <div className="bg-[#171f33] border border-[#3f4850]/50 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center shadow-inner">
-                <span className="material-symbols-outlined text-xl">person_search</span>
+        <div className="bg-[#171f33] border border-[#3f4850]/50 rounded-xl sm:rounded-2xl p-3 sm:p-4 md:p-5 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-[#3f4850]/40">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center shadow-inner shrink-0 mt-0.5 sm:mt-0">
+                <span className="material-symbols-outlined text-base sm:text-lg">person_search</span>
               </div>
-              <div>
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd] flex items-center gap-2">
-                  Identitas Karyawan Pelapor
-                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <h3 className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">
+                    Identitas Karyawan Pelapor
+                  </h3>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 shrink-0">
                     Direktori Karyawan Aktif
                   </span>
-                </h3>
-                <p className="text-xs text-[#89929b]">
-                  Ketik nama karyawan atau gunakan fitur pencarian otomatis terdaftar. Bidang pekerjaan (departemen/divisi) terisi otomatis dari sistem.
+                </div>
+                <p className="text-[11px] text-[#89929b] mt-0.5 leading-normal">
+                  Ketik nama karyawan atau gunakan pencarian otomatis. Bidang pekerjaan terisi otomatis dari sistem.
                 </p>
               </div>
             </div>
             {matchedEmployee && (
-              <div className="flex items-center gap-1.5 text-xs font-code text-[#68dba9] bg-[#131b2e] px-3 py-1 rounded-lg border border-[#68dba9]/30 self-start sm:self-auto">
+              <div className="flex items-center gap-1.5 text-xs font-code text-[#68dba9] bg-[#131b2e] px-2.5 py-0.5 rounded-lg border border-[#68dba9]/30 self-start sm:self-auto shrink-0">
                 <span className="material-symbols-outlined text-sm">verified</span>
                 Terdaftar: {matchedEmployee.nik}
               </div>
@@ -511,10 +897,11 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 </span>
                 <input
                   type="text"
+                  required={isTechnicianEmergencyMode}
                   value={reporterName}
                   onChange={(e) => handleReporterNameChange(e.target.value)}
                   onFocus={() => setIsReporterDropdownOpen(true)}
-                  placeholder="Ketik nama karyawan (misal: Rian, Siti, Ahmad, Dewi...)"
+                  placeholder="Ketik nama karyawan atau NIK..."
                   className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/60 text-xs text-[#dae2fd] placeholder:text-[#89929b]/60 focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 outline-none transition-all"
                 />
                 {reporterName && (
@@ -607,31 +994,62 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
       {/* Single-Column Vertical Scroll Form */}
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* SECTION 01: KATEGORI BANTUAN IT */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 01
               </span>
-              <div>
-                <label className="font-headline font-bold text-sm text-[#dae2fd] block">Kategori Bantuan IT</label>
-                <span className="text-xs text-[#89929b]">Pilih domain utama kendala teknis atau layanan yang Anda butuhkan</span>
+              <div className="min-w-0 flex-1">
+                <label className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">Kategori Bantuan IT</label>
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">Pilih domain utama kendala teknis atau layanan yang Anda butuhkan</p>
               </div>
             </div>
-            <span className="text-xs font-code text-[#93ccff] bg-[#222a3d] px-2.5 py-1 rounded border border-[#3f4850]/40 font-medium">
-              Wajib Dipilih
-            </span>
+            <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+              <span className="text-[11px] font-code text-[#93ccff] bg-[#222a3d] px-2.5 py-0.5 sm:py-1 rounded border border-[#3f4850]/40 font-medium">
+                Wajib Dipilih
+              </span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* Tampilan Mobile: Dropdown Pilihan Kategori */}
+          <div className="sm:hidden space-y-2">
+            <label className="text-[11px] font-code text-[#93ccff] font-semibold flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">category</span>
+              <span>Pilih Kategori Kendala IT:</span>
+            </label>
+            <div className="relative">
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as any)}
+                className="w-full appearance-none bg-[#0b1326] border-2 border-[#3198dc]/60 rounded-xl px-3.5 py-3 pr-10 text-xs font-headline font-semibold text-[#dae2fd] focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 shadow-inner"
+              >
+                <option value="hardware_network">Hardware • Perangkat & Konektivitas (Laptop, Monitor, LAN, Wi-Fi)</option>
+                <option value="software">Software • ERP, Office & Aplikasi (Crash SAP, M365, OS)</option>
+                <option value="access_account">Security • Manajemen Akun & Akses (Password SSO, 2FA, VPN)</option>
+                <option value="support_user">Layanan • Onboarding & Digital (Akun baru, periferal, asistensi)</option>
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#93ccff]">
+                <span className="material-symbols-outlined text-[20px]">expand_more</span>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#89929b] font-body">
+              {category === 'hardware_network' && 'Mencakup kendala fisik PC/laptop, printer, kabel LAN, dan sinyal Wi-Fi kantor.'}
+              {category === 'software' && 'Mencakup aplikasi enterprise, lisensi Office, freeze, atau error aplikasi kerja.'}
+              {category === 'access_account' && 'Mencakup permohonan akses shared drive, pemulihan 2FA, dan reset password domain.'}
+              {category === 'support_user' && 'Mencakup pendampingan perangkat baru dan panduan operasional IT kantor.'}
+            </p>
+          </div>
+
+          {/* Tampilan Desktop: Kartu Pilihan Kategori */}
+          <div className="hidden sm:grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {/* Card 1 */}
             <div
               onClick={() => setCategory('hardware_network')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${
-                category === 'hardware_network'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${category === 'hardware_network'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e]/70 hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between">
@@ -656,11 +1074,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* Card 2 */}
             <div
               onClick={() => setCategory('software')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${
-                category === 'software'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${category === 'software'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e]/70 hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between">
@@ -685,11 +1102,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* Card 3 */}
             <div
               onClick={() => setCategory('access_account')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${
-                category === 'access_account'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${category === 'access_account'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e]/70 hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between">
@@ -714,11 +1130,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* Card 4 */}
             <div
               onClick={() => setCategory('support_user')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${
-                category === 'support_user'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[160px] ${category === 'support_user'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e]/70 hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-start justify-between">
@@ -766,28 +1181,27 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         {isHardwareCategory && (
           <>
             {/* SECTION 02: JENIS PERANGKAT */}
-            <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+            <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                     02
                   </span>
-                  <div>
-                    <label className="font-headline font-bold text-sm text-[#dae2fd] block">
+                  <div className="min-w-0 flex-1">
+                    <label className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                       Jenis Perangkat yang Mengalami Kendala
                     </label>
-                    <span className="text-xs text-[#89929b]">
+                    <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">
                       Pendeteksian otomatis PC/Laptop/Tablet atau pilih sarana presentasi rapat (TV, Proyektor), printer & jaringan
-                    </span>
+                    </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap pl-9 sm:pl-0 shrink-0">
                   <span
-                    className={`text-[10px] font-code px-2 py-0.5 rounded font-bold border ${
-                      resolutionMode === 'desktop'
+                    className={`text-[10px] font-code px-2 py-0.5 rounded font-bold border ${resolutionMode === 'desktop'
                         ? 'bg-[#3198dc]/20 text-[#93ccff] border-[#93ccff]/40'
                         : 'bg-[#ffb77c]/20 text-[#ffb77c] border-[#ffb77c]/40'
-                    }`}
+                      }`}
                   >
                     {resolutionMode === 'desktop' ? '🖥️ Layar Desktop / Tablet' : '📱 Layar Mobile Smartphone'} ({viewportWidth}px)
                   </span>
@@ -795,9 +1209,55 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 </div>
               </div>
 
-              {/* Lima Kartu Pilihan Perangkat (Workstation Aktif, TV Presentasi, Proyektor, Printer, Router) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                {/* KARTU 1: Perangkat Aktif Pelapor (PC / Laptop / Handphone / Tablet) */}
+              {/* Tampilan Mobile: Dropdown Jenis Perangkat */}
+              <div className="sm:hidden space-y-2">
+                <label className="text-[11px] font-code text-[#93ccff] font-semibold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">devices</span>
+                  <span>Pilih Jenis Perangkat yang Terkendala:</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={selectedDeviceSlot}
+                    onChange={(e) => {
+                      const val = e.target.value as 'active_detected' | 'tv' | 'projector' | 'printer' | 'router';
+                      setSelectedDeviceSlot(val);
+                      if (val === 'active_detected') {
+                        if (tagRegStatus === 'registered') {
+                          setCustomAssetTag(FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag);
+                        }
+                      } else if (val === 'tv') {
+                        setCustomAssetTag('ITL-TV-2026-001');
+                        setOwnership('company_asset');
+                      } else if (val === 'projector') {
+                        setCustomAssetTag('ITL-PRJ-2026-001');
+                        setOwnership('company_asset');
+                      } else if (val === 'printer') {
+                        setCustomAssetTag('ITL-PRN-2026-001');
+                        setOwnership('company_asset');
+                      } else if (val === 'router') {
+                        setCustomAssetTag('ITL-NET-2026-001');
+                        setOwnership('company_asset');
+                      }
+                    }}
+                    className="w-full appearance-none bg-[#0b1326] border-2 border-[#3198dc]/60 rounded-xl px-3.5 py-3 pr-10 text-xs font-headline font-semibold text-[#dae2fd] focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 shadow-inner"
+                  >
+                    <option value="active_detected">
+                      Perangkat Anda ({activeDetectedSpec.modelName.split('(')[0].trim()}) • Live Telemetri
+                    </option>
+                    <option value="tv">Televisi Rapat • Smart TV Fasilitas Presentasi</option>
+                    <option value="projector">Proyektor Rapat • Laser / LCD Sarana Rapat</option>
+                    <option value="printer">Printer Jaringan • Periferal Cetak Kantor</option>
+                    <option value="router">Router & Switch • Infrastruktur Jaringan LAN</option>
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#93ccff]">
+                    <span className="material-symbols-outlined text-[20px]">expand_more</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tampilan Desktop: Lima Kartu Pilihan Perangkat */}
+              <div className="hidden sm:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {/* KARTU 1: Perangkat Anda (Live Telemetri) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -806,43 +1266,47 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                       setCustomAssetTag(FORM_FACTOR_OPTIONS[activeFormFactor].defaultAssetTag);
                     }
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden ${
-                    selectedDeviceSlot === 'active_detected'
+                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden cursor-pointer ${selectedDeviceSlot === 'active_detected'
                       ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
-                  }`}
+                    }`}
                 >
                   <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
                     <span className="text-[8px] font-code text-[#68dba9] font-bold">Auto</span>
                   </div>
                   <span className="material-symbols-outlined text-[26px] mb-1 text-[#93ccff]">
-                    {FORM_FACTOR_OPTIONS[activeFormFactor].icon}
+                    {activeDetectedSpec.formFactor === 'smartphone'
+                      ? 'smartphone'
+                      : activeDetectedSpec.formFactor === 'tablet'
+                        ? 'tablet'
+                        : activeDetectedSpec.platform === 'mac'
+                          ? 'laptop_mac'
+                          : 'laptop_windows'}
                   </span>
                   <span className="text-xs font-bold leading-tight text-[#dae2fd]">
-                    {FORM_FACTOR_OPTIONS[activeFormFactor].label.split('/')[0].trim()}
+                    Perangkat Anda
                   </span>
                   <span className="text-[10px] font-code text-[#93ccff] mt-0.5 max-w-[90%] truncate">
                     {activeDetectedSpec.modelName.split('(')[0].trim()}
                   </span>
-                  <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                    {activeDetectedSpec.osVersion.split('(')[0].trim()}
+                  <span className="text-[9px] font-code text-[#68dba9] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#68dba9]/40 font-semibold">
+                    Live Telemetri
                   </span>
                 </button>
 
-                {/* KARTU 2: Televisi Ruang Rapat (Sarana Presentasi) */}
+                {/* KARTU 2: Televisi Rapat */}
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedDeviceSlot('tv');
-                    setCustomAssetTag('ITL-TV-2023-072');
+                    setCustomAssetTag('ITL-TV-2026-001');
                     setOwnership('company_asset');
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden ${
-                    selectedDeviceSlot === 'tv'
+                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden cursor-pointer ${selectedDeviceSlot === 'tv'
                       ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
-                  }`}
+                    }`}
                 >
                   <div className="absolute top-1.5 right-1.5">
                     <span className="text-[8px] font-code font-bold px-1.5 py-0.2 rounded bg-[#7c4dff]/20 text-[#d1c4e9] border border-[#7c4dff]/40">
@@ -853,23 +1317,22 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                   <span className="text-xs font-bold leading-tight text-[#dae2fd]">Televisi Rapat</span>
                   <span className="text-[10px] font-code text-[#89929b] mt-0.5">Smart TV Presentasi</span>
                   <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                    Samsung 75" 4K
+                    Fasilitas Rapat
                   </span>
                 </button>
 
-                {/* KARTU 3: Proyektor Ruang Rapat (Sarana Presentasi) */}
+                {/* KARTU 3: Proyektor Rapat */}
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedDeviceSlot('projector');
-                    setCustomAssetTag('ITL-PRJ-2023-019');
+                    setCustomAssetTag('ITL-PRJ-2026-001');
                     setOwnership('company_asset');
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden ${
-                    selectedDeviceSlot === 'projector'
+                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden cursor-pointer ${selectedDeviceSlot === 'projector'
                       ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
-                  }`}
+                    }`}
                 >
                   <div className="absolute top-1.5 right-1.5">
                     <span className="text-[8px] font-code font-bold px-1.5 py-0.2 rounded bg-[#7c4dff]/20 text-[#d1c4e9] border border-[#7c4dff]/40">
@@ -880,7 +1343,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                   <span className="text-xs font-bold leading-tight text-[#dae2fd]">Proyektor Rapat</span>
                   <span className="text-[10px] font-code text-[#89929b] mt-0.5">Laser / LCD Proyeksi</span>
                   <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                    Epson 5,000 Lm
+                    Fasilitas Rapat
                   </span>
                 </button>
 
@@ -889,325 +1352,221 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                   type="button"
                   onClick={() => {
                     setSelectedDeviceSlot('printer');
-                    setCustomAssetTag('ITL-PRN-2023-44102');
+                    setCustomAssetTag('ITL-PRN-2026-001');
                     setOwnership('company_asset');
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden ${
-                    selectedDeviceSlot === 'printer'
+                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden cursor-pointer ${selectedDeviceSlot === 'printer'
                       ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
-                  }`}
+                    }`}
                 >
                   <div className="absolute top-1.5 right-1.5">
                     <span className="text-[8px] font-code font-bold px-1.5 py-0.2 rounded bg-[#ff9800]/20 text-[#ffe082] border border-[#ff9800]/40">
                       Periferal
                     </span>
                   </div>
-                  <span className="material-symbols-outlined text-[26px] mb-1 text-[#bfc7d2]">print</span>
+                  <span className="material-symbols-outlined text-[26px] mb-1 text-[#ffe082]">print</span>
                   <span className="text-xs font-bold leading-tight text-[#dae2fd]">Printer Jaringan</span>
                   <span className="text-[10px] font-code text-[#89929b] mt-0.5">Periferal Cetak</span>
                   <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                    HP LaserJet MFP
+                    Periferal Kantor
                   </span>
                 </button>
 
-                {/* KARTU 5: Router & Core Switch */}
+                {/* KARTU 5: Router & Switch */}
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedDeviceSlot('router');
-                    setCustomAssetTag('ITL-NET-2023-11029');
+                    setCustomAssetTag('ITL-NET-2026-001');
                     setOwnership('company_asset');
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden ${
-                    selectedDeviceSlot === 'router'
+                  className={`flex flex-col items-center justify-center p-3 rounded-xl border transition-all text-center relative overflow-hidden cursor-pointer ${selectedDeviceSlot === 'router'
                       ? 'border-2 border-[#93ccff] bg-[#3198dc]/15 text-[#93ccff] shadow-md ring-1 ring-[#93ccff]/30'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b] text-[#bfc7d2]'
-                  }`}
+                    }`}
                 >
                   <div className="absolute top-1.5 right-1.5">
                     <span className="text-[8px] font-code font-bold px-1.5 py-0.2 rounded bg-[#00bcd4]/20 text-[#80deea] border border-[#00bcd4]/40">
                       Jaringan
                     </span>
                   </div>
-                  <span className="material-symbols-outlined text-[26px] mb-1 text-[#bfc7d2]">router</span>
+                  <span className="material-symbols-outlined text-[26px] mb-1 text-[#80deea]">router</span>
                   <span className="text-xs font-bold leading-tight text-[#dae2fd]">Router & Switch</span>
                   <span className="text-[10px] font-code text-[#89929b] mt-0.5">Infrastruktur LAN</span>
                   <span className="text-[9px] font-code text-[#89929b] mt-1 bg-[#060e20] px-2 py-0.5 rounded border border-[#3f4850]/40">
-                    Cisco / AP Wi-Fi
+                    Infrastruktur LAN
                   </span>
                 </button>
               </div>
 
-              {/* PANEL KONTROL: DETEKSI PC / LAPTOP / HANDPHONE / TABLET BESERTA SPEK DAN OS (HANYA KETIKA KARTU WORKSTATION DIPILIH) */}
+              {/* PANEL KONTROL KARTU 1: DETEKSI PERANGKAT ANDA SAAT INI (LIVE TELEMETRI) */}
               {selectedDeviceSlot === 'active_detected' && (
-                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#3198dc]/30 space-y-3.5 animate-fadeIn">
-                  {/* Sub-heading & Switcher Form Factor */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-[#93ccff] text-base">tune</span>
-                        <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                          Pendeteksian Form Factor Hardware:
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-code text-[#89929b]">
-                        Klik untuk beralih form factor unit pelapor
+                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#68dba9]/30 space-y-3 animate-fadeIn">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#3f4850]/40">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#68dba9] animate-pulse"></span>
+                      <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                        Telemetri Perangkat Nyata: {activeDetectedSpec.modelName}
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                        Live Detected
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40 font-bold">
+                        Tidak Terdaftar di CMDB
                       </span>
                     </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(['laptop', 'pc', 'smartphone', 'tablet'] as const).map((ff) => {
-                        const opt = FORM_FACTOR_OPTIONS[ff];
-                        const isSelected = activeFormFactor === ff;
-                        return (
-                          <button
-                            key={ff}
-                            type="button"
-                            onClick={() => handleSelectFormFactor(ff)}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-all ${
-                              isSelected
-                                ? 'border-[#93ccff] bg-[#3198dc]/20 text-[#dae2fd] shadow-sm ring-1 ring-[#93ccff]/40'
-                                : 'border-[#3f4850]/40 bg-[#131b2e]/60 hover:bg-[#1e273d] text-[#bfc7d2]'
-                            }`}
-                          >
-                            <span className={`material-symbols-outlined text-[18px] ${isSelected ? 'text-[#93ccff]' : 'text-[#89929b]'}`}>
-                              {opt.icon}
-                            </span>
-                            <div className="min-w-0">
-                              <span className="text-[11px] font-bold block truncate leading-tight">
-                                {opt.label.split(' ')[0]}
-                              </span>
-                              <span className="text-[9px] font-code text-[#89929b] block truncate">
-                                {opt.badge.split(' ')[0]}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Telemetri Hardware Probe Preview Bar */}
-                  <div className="pt-2 border-t border-[#3f4850]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center shrink-0 border border-[#93ccff]/30 shadow-inner">
-                        <span className="material-symbols-outlined text-[19px]">memory</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                            Telemetri Perangkat: {activeDetectedSpec.toolName.split(' ')[0]}
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
-                            {activeDetectedSpec.modelName.split('(')[0].trim()}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
-                          CPU: {activeDetectedSpec.processor.split('(')[0].trim()} • RAM: {activeDetectedSpec.memory.split('(')[0].trim()} • OS: {activeDetectedSpec.osVersion.split('(')[0].trim()}
-                        </p>
-                      </div>
-                    </div>
                     <button
                       type="button"
                       onClick={() => setShowSpecModal(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-xs font-bold border border-[#3f4850]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
+                      className="px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#3198dc] text-[#93ccff] hover:text-[#002c47] font-headline text-[11px] font-bold border border-[#3f4850]/50 flex items-center gap-1 transition-all cursor-pointer self-start sm:self-auto shrink-0"
                     >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>Lihat Detail {activeDetectedSpec.toolName.split(' ')[0]}</span>
+                      <span className="material-symbols-outlined text-xs">visibility</span>
+                      <span>Buka Detail Probe</span>
                     </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] font-code">
+                    <div className="bg-[#131b2e] p-2 rounded-lg border border-[#3f4850]/30">
+                      <span className="text-[#89929b] block text-[9px]">KARTU GRAFIS (GPU ASLI)</span>
+                      <span className="text-[#68dba9] font-bold block truncate" title={activeDetectedSpec.graphics}>
+                        {activeDetectedSpec.graphics?.split('•')[0] || 'WebGL GPU'}
+                      </span>
+                    </div>
+                    <div className="bg-[#131b2e] p-2 rounded-lg border border-[#3f4850]/30">
+                      <span className="text-[#89929b] block text-[9px]">CPU LOGICAL THREADS</span>
+                      <span className="text-[#93ccff] font-bold block truncate">
+                        {activeDetectedSpec.processor?.split('(')[0] || 'Multi-Core CPU'}
+                      </span>
+                    </div>
+                    <div className="bg-[#131b2e] p-2 rounded-lg border border-[#3f4850]/30">
+                      <span className="text-[#89929b] block text-[9px]">ESTIMASI MEMORI RAM</span>
+                      <span className="text-[#dae2fd] font-bold block truncate">
+                        {activeDetectedSpec.memory?.split('(')[0] || '8 - 16 GB'}
+                      </span>
+                    </div>
+                    <div className="bg-[#131b2e] p-2 rounded-lg border border-[#3f4850]/30">
+                      <span className="text-[#89929b] block text-[9px]">RESOLUSI DISPLAY ASLI</span>
+                      <span className="text-[#ffe082] font-bold block truncate">
+                        {activeDetectedSpec.display?.split('(')[0] || `${viewportWidth}x${viewportHeight}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-[#25a475]/10 border border-[#68dba9]/30 flex items-start gap-2 text-[11px]">
+                    <span className="material-symbols-outlined text-[#68dba9] text-[16px] shrink-0 mt-0.5">verified_user</span>
+                    <p className="text-[#bfc7d2] leading-relaxed">
+                      Spesifikasi dibaca langsung dari peramban perangkat yang Anda gunakan sekarang untuk mempermudah analisa teknisi.
+                      <strong className="text-[#dae2fd]"> Data ini bersifat Read-Only untuk tiket ini dan TIDAK akan didaftarkan otomatis ke database inventaris aset kantor (CMDB).</strong>
+                    </p>
                   </div>
                 </div>
               )}
 
-              {/* PANEL INFORMASI: TELEMETRI SMART TV DISPLAY RUANG RAPAT */}
-              {selectedDeviceSlot === 'tv' && (
-                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#7c4dff]/40 space-y-3 animate-fadeIn">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#7c4dff]/20 text-[#d1c4e9] flex items-center justify-center shrink-0 border border-[#7c4dff]/40 shadow-inner">
-                        <span className="material-symbols-outlined text-[22px]">tv</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                            Sarana Presentasi: Samsung Commercial Smart TV 75" 4K UHD
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
-                            Ruang Rapat Utama (Lt. 2)
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#7c4dff]/20 text-[#d1c4e9] border border-[#7c4dff]/40 font-bold">
-                            Tag: {customAssetTag || 'ITL-TV-2023-072'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
-                          Display: 3840x2160 UHD @ 60Hz • HDMI 2.1 (eARC) • Wireless Cast (Miracast / AirPlay 2) • Tizen OS
-                        </p>
-                        <p className="text-[10px] text-[#89929b] mt-0.5 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px] text-[#93ccff]">info</span>
-                          Sarana ruang rapat untuk menampilkan materi slide presentasi, laptop sharing HDMI, dan video conference.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSpecModal(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#7c4dff] text-[#d1c4e9] hover:text-white font-headline text-xs font-bold border border-[#7c4dff]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>Lihat Detail Spesifikasi TV</span>
-                    </button>
+              {/* KETERANGAN FASILITAS BERSAMA (NON-TELEMETRI UNTUK TV, PROYEKTOR, PRINTER, DAN ROUTER) */}
+              {selectedDeviceSlot !== 'active_detected' && (
+                <div className="p-3.5 sm:p-4 rounded-xl bg-[#0e172a] border border-[#3f4850]/40 flex items-start gap-3 text-xs animate-fadeIn">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center shrink-0 mt-0.5 border border-[#93ccff]/30">
+                    <span className="material-symbols-outlined text-[18px] sm:text-[20px]">
+                      {selectedDeviceSlot === 'tv'
+                        ? 'tv'
+                        : selectedDeviceSlot === 'projector'
+                        ? 'present_to_all'
+                        : selectedDeviceSlot === 'printer'
+                        ? 'print'
+                        : 'router'}
+                    </span>
                   </div>
-                </div>
-              )}
-
-              {/* PANEL INFORMASI: TELEMETRI PROYEKTOR RUANG RAPAT */}
-              {selectedDeviceSlot === 'projector' && (
-                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#7c4dff]/40 space-y-3 animate-fadeIn">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#7c4dff]/20 text-[#d1c4e9] flex items-center justify-center shrink-0 border border-[#7c4dff]/40 shadow-inner">
-                        <span className="material-symbols-outlined text-[22px]">present_to_all</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                            Sarana Presentasi: Epson Laser Projector WUXGA (5,000 Lumens)
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
-                            Ruang Rapat Serbaguna & Aula
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#7c4dff]/20 text-[#d1c4e9] border border-[#7c4dff]/40 font-bold">
-                            Tag: {customAssetTag || 'ITL-PRJ-2023-019'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
-                          Optik: 3LCD Solid-State Laser (5,000 ANSI Lumens) • Dual HDMI + VGA Backup • Ceiling Mounted • PJLink v3.2
-                        </p>
-                        <p className="text-[10px] text-[#89929b] mt-0.5 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px] text-[#93ccff]">info</span>
-                          Sarana ruang rapat & pertemuan untuk memproyeksikan layar laptop, presentasi skala besar, dan townhall.
-                        </p>
-                      </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">
+                        {selectedDeviceSlot === 'tv'
+                          ? 'Televisi Ruang Rapat (Sarana Presentasi)'
+                          : selectedDeviceSlot === 'projector'
+                          ? 'Proyektor Ruang Rapat (Sarana Proyeksi)'
+                          : selectedDeviceSlot === 'printer'
+                          ? 'Printer Jaringan Kantor'
+                          : 'Router & Switch Jaringan Kantor'}
+                      </span>
+                      <span className="text-[10px] font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 px-2 py-0.5 rounded font-semibold">
+                        Fasilitas Kantor
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSpecModal(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#7c4dff] text-[#d1c4e9] hover:text-white font-headline text-xs font-bold border border-[#7c4dff]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>Lihat Detail Spesifikasi Proyektor</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* PANEL INFORMASI: TELEMETRI PRINTER JARINGAN */}
-              {selectedDeviceSlot === 'printer' && (
-                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#ff9800]/40 space-y-3 animate-fadeIn">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#ff9800]/20 text-[#ffe082] flex items-center justify-center shrink-0 border border-[#ff9800]/40 shadow-inner">
-                        <span className="material-symbols-outlined text-[22px]">print</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                            Periferal Cetak: HP LaserJet Enterprise MFP M630
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
-                            Subnet Lantai 2 / LAN Office
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#ff9800]/20 text-[#ffe082] border border-[#ff9800]/40 font-bold">
-                            Tag: {customAssetTag || 'ITL-PRN-2023-44102'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
-                          Fungsi: Print, Copy, Scan to Email/SMB • Toner: 68% • Paper Tray: A4 Ready • Static IP 10.24.112.45
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSpecModal(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#ff9800] text-[#ffe082] hover:text-[#211200] font-headline text-xs font-bold border border-[#ff9800]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>Lihat Detail Spesifikasi Printer</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* PANEL INFORMASI: TELEMETRI ROUTER & SWITCH */}
-              {selectedDeviceSlot === 'router' && (
-                <div className="p-4 rounded-xl bg-[#0e172a] border border-[#00bcd4]/40 space-y-3 animate-fadeIn">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#00bcd4]/20 text-[#80deea] flex items-center justify-center shrink-0 border border-[#00bcd4]/40 shadow-inner">
-                        <span className="material-symbols-outlined text-[22px]">router</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
-                            Infrastruktur Jaringan: Cisco Catalyst 9200L & Aruba AP-515
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-bold">
-                            Server Room & Distribution Floor
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-code bg-[#00bcd4]/20 text-[#80deea] border border-[#00bcd4]/40 font-bold">
-                            Tag: {customAssetTag || 'ITL-NET-2023-11029'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-code text-[#bfc7d2] truncate mt-0.5">
-                          48-Port PoE+ Gigabit Switch • Wi-Fi 6 Enterprise AP • Uplink 10G SFP+ • Dual Power Supply
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSpecModal(true)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#222a3d] hover:bg-[#00bcd4] text-[#80deea] hover:text-[#002830] font-headline text-xs font-bold border border-[#00bcd4]/50 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>Lihat Detail Spesifikasi Jaringan</span>
-                    </button>
+                    <p className="text-[#bfc7d2] text-[11px] leading-relaxed">
+                      {selectedDeviceSlot === 'tv'
+                        ? 'Tiket ditujukan untuk perbaikan atau kendala display televisi presentasi ruang rapat kantor. Masukkan nomor tag aset atau lokasi ruang rapat pada Bagian 03 di bawah.'
+                        : selectedDeviceSlot === 'projector'
+                        ? 'Tiket ditujukan untuk penanganan proyektor ruang rapat (kendala optik, lampu proyektor, keystone, input sinyal HDMI/VGA, atau filter suhu pendingin).'
+                        : selectedDeviceSlot === 'printer'
+                        ? 'Tiket ditujukan untuk perbaikan printer jaringan bersama kantor (paper jam, toner habis, error print spooler, kendala scan to email, atau koneksi LAN printer).'
+                        : 'Tiket ditujukan untuk kendala infrastruktur jaringan bersama gedung (port LAN meja mati, access point Wi-Fi kantor drop, masalah patch cord server rack, atau routing switch).'}
+                    </p>
                   </div>
                 </div>
               )}
             </div>
 
             {/* SECTION 03: STATUS KEPEMILIKAN & IDENTITAS PERANGKAT */}
-            <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+            <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                     03
                   </span>
-                  <div>
-                    <label className="font-headline font-bold text-sm text-[#dae2fd] block">
+                  <div className="min-w-0 flex-1">
+                    <label className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                       Status Kepemilikan & Identitas Perangkat
                     </label>
-                    <span className="text-xs text-[#89929b]">
+                    <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">
                       Klasifikasi kepemilikan, telemetri Serial/IMEI otomatis, dan verifikasi registrasi tag CMDB
-                    </span>
+                    </p>
                   </div>
                 </div>
-                <span className="text-xs font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-1 rounded border border-[#68dba9]/30 flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[15px]">verified</span>
-                  <span>Hardware Telemetry Synced</span>
-                </span>
+                <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+                  {selectedDeviceSlot === 'active_detected' ? (
+                    <span className="text-xs font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-0.5 sm:py-1 rounded border border-[#68dba9]/30 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[15px]">verified</span>
+                      <span>Hardware Telemetry Synced</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs font-code text-[#93ccff] bg-[#3198dc]/15 px-2.5 py-0.5 sm:py-1 rounded border border-[#93ccff]/30 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[15px]">apartment</span>
+                      <span>Fasilitas Bersama Kantor</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Tiga Kartu Pilihan Kepemilikan */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Tampilan Mobile: Dropdown Pilihan Status Kepemilikan */}
+              <div className="sm:hidden space-y-2">
+                <label className="text-[11px] font-code text-[#93ccff] font-semibold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">verified_user</span>
+                  <span>Pilih Status Kepemilikan Unit:</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={ownership}
+                    onChange={(e) => setOwnership(e.target.value as any)}
+                    className="w-full appearance-none bg-[#0b1326] border-2 border-[#3198dc]/60 rounded-xl px-3.5 py-3 pr-10 text-xs font-headline font-semibold text-[#dae2fd] focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 shadow-inner"
+                  >
+                    <option value="company_asset">Aset Inventaris Kantor • Dikeluarkan resmi IT & Terdata di CMDB</option>
+                    <option value="byod">Perangkat Pribadi (BYOD) • Milik karyawan untuk keperluan kerja</option>
+                    <option value="other_device">Perangkat Lain / Bersama • Fasilitas bersama / proyektor / rekan</option>
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#93ccff]">
+                    <span className="material-symbols-outlined text-[20px]">expand_more</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tampilan Desktop: Tiga Kartu Pilihan Kepemilikan */}
+              <div className="hidden sm:grid grid-cols-1 md:grid-cols-3 gap-3">
                 <label
                   onClick={() => setOwnership('company_asset')}
-                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                    ownership === 'company_asset'
+                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${ownership === 'company_asset'
                       ? 'border-[#93ccff] bg-[#3198dc]/10 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-                  }`}
+                    }`}
                 >
                   <input
                     type="radio"
@@ -1225,11 +1584,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
                 <label
                   onClick={() => setOwnership('byod')}
-                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                    ownership === 'byod'
+                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${ownership === 'byod'
                       ? 'border-[#93ccff] bg-[#3198dc]/10 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-                  }`}
+                    }`}
                 >
                   <input
                     type="radio"
@@ -1247,11 +1605,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
                 <label
                   onClick={() => setOwnership('other_device')}
-                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${
-                    ownership === 'other_device'
+                  className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${ownership === 'other_device'
                       ? 'border-[#ffb74d] bg-[#ffb74d]/10 ring-1 ring-[#ffb74d]/40 shadow-sm'
                       : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-                  }`}
+                    }`}
                 >
                   <input
                     type="radio"
@@ -1275,37 +1632,320 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
               {/* OTOMATISASI SERIAL NUMBER ATAU IMEI UNTUK PC / LAPTOP / HANDPHONE / TABLET (BAIK ASET KANTOR MAUPUN BYOD) */}
               {selectedDeviceSlot === 'active_detected' && ownership !== 'other_device' && (
-                <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-2.5">
+                <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/60 space-y-3 shadow-inner">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label className="text-xs font-label font-medium text-[#dae2fd] flex items-center gap-2">
                       <span className="material-symbols-outlined text-[18px] text-[#68dba9]">fingerprint</span>
-                      <span>Serial Number (S/N) / IMEI Hardware (Terdeteksi Otomatis)</span>
+                      <span>Serial Number (S/N) / IMEI Hardware (Deteksi Live Real-Time)</span>
                     </label>
-                    <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-0.5 rounded border border-[#68dba9]/30 flex items-center gap-1 font-semibold self-start sm:self-auto">
-                      <span className="material-symbols-outlined text-[13px]">lock</span>
-                      <span>Auto-Detected via Telemetri Hardware (BIOS/Firmware Chip)</span>
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {effectiveHardwareIdentity.isManualOverride ? (
+                        <span className="text-[10px] font-code text-[#ffb77c] bg-[#ffb77c]/15 px-2.5 py-0.5 rounded border border-[#ffb77c]/30 flex items-center gap-1 font-semibold">
+                          <span className="material-symbols-outlined text-[13px]">tune</span>
+                          <span>S/N Manual Disesuaikan</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-0.5 rounded border border-[#68dba9]/30 flex items-center gap-1 font-semibold">
+                          <span className="material-symbols-outlined text-[13px]">sensors</span>
+                          <span>Live Probe: {effectiveHardwareIdentity.isCellular ? 'Baseband Modem / IMEI' : 'BIOS SMBIOS Chip'}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="relative flex items-center">
-                    <input
-                      type="text"
-                      readOnly
-                      value={activeHardwareIdentity.displayString}
-                      className="w-full px-4 py-2.5 pr-24 rounded-xl bg-[#0b1326] border border-[#3f4850]/80 text-[#68dba9] font-code font-bold text-xs focus:outline-none cursor-default select-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCopyText(activeHardwareIdentity.displayString)}
-                      className="absolute right-2 px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] font-code text-[11px] border border-[#3f4850]/50 flex items-center gap-1 transition-all"
-                    >
-                      <span className="material-symbols-outlined text-[13px]">content_copy</span>
-                      <span>{copiedNotification === activeHardwareIdentity.displayString ? 'Tersalin!' : 'Salin'}</span>
-                    </button>
-                  </div>
+                  {/* Input Box & Action Buttons */}
+                  {!isEditingSerial ? (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <div className="relative flex-1 flex items-center">
+                        <input
+                          type="text"
+                          readOnly
+                          value={effectiveHardwareIdentity.displayString}
+                          className="w-full px-4 py-2.5 pr-20 rounded-xl bg-[#0b1326] border border-[#3f4850]/80 text-[#68dba9] font-code font-bold text-xs focus:outline-none cursor-default select-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(effectiveHardwareIdentity.displayString)}
+                          className="absolute right-2 px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] font-code text-[11px] border border-[#3f4850]/50 flex items-center gap-1 transition-all"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                          <span>{copiedNotification === effectiveHardwareIdentity.displayString ? 'Tersalin!' : 'Salin'}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTempManualSerial(effectiveHardwareIdentity.serialNumber);
+                            setIsEditingSerial(true);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-[#131b2e] hover:bg-[#1e293b] text-[#93ccff] hover:text-white font-code text-xs border border-[#3198dc]/40 hover:border-[#3198dc] flex items-center gap-1.5 transition-all shadow-sm"
+                          title="Sesuaikan nomor seri dengan stiker fisik atau hasil perintah BIOS di perangkat Anda"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">edit</span>
+                          <span>Sesuaikan S/N</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowExtractionGuide(!showExtractionGuide)}
+                          className={`px-3 py-2 rounded-xl font-code text-xs border flex items-center gap-1.5 transition-all ${
+                            showExtractionGuide
+                              ? 'bg-[#3198dc]/20 text-[#93ccff] border-[#3198dc]'
+                              : 'bg-[#1b2333] hover:bg-[#222c40] text-[#bfc7d2] border-[#3f4850]/50'
+                          }`}
+                          title="Panduan resmi cara memeriksa nomor seri/IMEI asli pada berbagai sistem operasi"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">help_outline</span>
+                          <span>Cara Cek di OS</span>
+                        </button>
+
+                        {effectiveHardwareIdentity.isManualOverride && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualSerialNumber('');
+                              setIsEditingSerial(false);
+                            }}
+                            className="px-2.5 py-2 rounded-xl bg-[#ffb77c]/10 hover:bg-[#ffb77c]/20 text-[#ffb77c] font-code text-xs border border-[#ffb77c]/30 flex items-center gap-1 transition-all"
+                            title="Kembalikan nomor seri ke hasil deteksi telemetri live hardware"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">history</span>
+                            <span>Reset Live</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 p-3 rounded-xl bg-[#0b1326] border border-[#3198dc]/50">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-label text-[#93ccff] font-semibold flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[14px]">edit_note</span>
+                          <span>Input Nomor Seri / IMEI Fisik Manual:</span>
+                        </span>
+                        <span className="text-[10px] text-[#89929b] font-code">
+                          Tekan Simpan setelah selesai
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="text"
+                          value={tempManualSerial}
+                          onChange={(e) => setTempManualSerial(e.target.value)}
+                          placeholder="Ketik S/N dari stiker / BIOS (contoh: PF-4X89K2 atau IMEI 15 digit)..."
+                          className="flex-1 px-4 py-2 rounded-xl bg-[#060e20] border border-[#3198dc]/60 text-white font-code text-xs focus:outline-none focus:border-[#93ccff] select-all"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (tempManualSerial.trim()) {
+                                setManualSerialNumber(tempManualSerial.trim());
+                              }
+                              setIsEditingSerial(false);
+                            } else if (e.key === 'Escape') {
+                              setIsEditingSerial(false);
+                            }
+                          }}
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (tempManualSerial.trim()) {
+                                setManualSerialNumber(tempManualSerial.trim());
+                              }
+                              setIsEditingSerial(false);
+                            }}
+                            className="px-3 py-2 rounded-xl bg-[#25a475] hover:bg-[#25a475]/80 text-white font-code text-xs font-bold flex items-center gap-1 shadow-sm transition-all"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">check</span>
+                            <span>Simpan</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingSerial(false)}
+                            className="px-3 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] font-code text-xs border border-[#3f4850]/50 flex items-center gap-1 transition-all"
+                          >
+                            <span>Batal</span>
+                          </button>
+                          {effectiveHardwareIdentity.isManualOverride && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setManualSerialNumber('');
+                                setIsEditingSerial(false);
+                              }}
+                              className="px-2.5 py-2 rounded-xl bg-[#ffb77c]/10 text-[#ffb77c] font-code text-xs border border-[#ffb77c]/30 flex items-center gap-1 transition-all"
+                            >
+                              <span>Reset Live</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <p className="text-[11px] font-body text-[#89929b] leading-relaxed">
-                    Nomor seri atau IMEI unik hardware diekstrak langsung dari chip motherboard/modem perangkat yang sedang Anda gunakan dan terkunci otomatis untuk menjamin keaslian riwayat perbaikan ITSM.
+                    Nomor seri unik hardware diekstrak secara otomatis dari platform peramban aktif Anda (<strong>{activeDetectedSpec.platformLabel}</strong>). Jika Anda memiliki nomor seri fisik dari stiker mesin atau BIOS, Anda dapat menekan tombol <strong>Sesuaikan S/N</strong> di atas.
                   </p>
+
+                  {/* PANDUAN EKSTRAKSI SERIAL NUMBER PER PERANGKAT (EXPANDABLE) */}
+                  {showExtractionGuide && (
+                    <div className="pt-3 border-t border-[#3f4850]/50 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#10192e] p-3 rounded-xl border border-[#3198dc]/30">
+                        <div className="flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[18px] text-[#93ccff]">menu_book</span>
+                          <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                            Panduan Cara Ekstraksi Serial Number & IMEI Asli Perangkat
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowExtractionGuide(false)}
+                          className="text-[#89929b] hover:text-white p-1 rounded-lg hover:bg-[#222a3d] self-end sm:self-auto transition-colors"
+                          title="Tutup Panduan"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                      </div>
+
+                      {/* Filter Platform Tabs */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+                        <button
+                          type="button"
+                          onClick={() => setActiveGuidePlatform('all')}
+                          className={`px-2.5 py-1 rounded-lg font-code text-[11px] shrink-0 border transition-all ${
+                            activeGuidePlatform === 'all'
+                              ? 'bg-[#3198dc] text-white border-[#3198dc]'
+                              : 'bg-[#0b1326] text-[#bfc7d2] border-[#3f4850]/60 hover:border-[#89929b]'
+                          }`}
+                        >
+                          Semua Platform
+                        </button>
+                        {allExtractionGuides.map((guide) => {
+                          const isCurrentClientPlatform =
+                            (guide.platform === 'windows' && activeDetectedSpec.platform === 'windows') ||
+                            (guide.platform === 'android' && (activeDetectedSpec.platform === 'android' || activeDetectedSpec.platform === 'tablet_android')) ||
+                            (guide.platform === 'iphone' && (activeDetectedSpec.platform === 'iphone' || activeDetectedSpec.platform === 'tablet_ios')) ||
+                            (guide.platform === 'mac' && activeDetectedSpec.platform === 'mac') ||
+                            (guide.platform === 'linux' && activeDetectedSpec.platform === 'linux');
+
+                          return (
+                            <button
+                              key={guide.platform}
+                              type="button"
+                              onClick={() => setActiveGuidePlatform(guide.platform)}
+                              className={`px-2.5 py-1 rounded-lg font-code text-[11px] shrink-0 border flex items-center gap-1.5 transition-all ${
+                                activeGuidePlatform === guide.platform
+                                  ? 'bg-[#3198dc] text-white border-[#3198dc]'
+                                  : 'bg-[#0b1326] text-[#bfc7d2] border-[#3f4850]/60 hover:border-[#89929b]'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[13px]">{guide.icon}</span>
+                              <span>{guide.platform === 'windows' ? 'Windows' : guide.platform === 'android' ? 'Android' : guide.platform === 'iphone' ? 'iOS' : guide.platform === 'mac' ? 'Mac' : 'Linux'}</span>
+                              {isCurrentClientPlatform && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Guide Cards */}
+                      <div className="space-y-2.5">
+                        {allExtractionGuides
+                          .filter((g) => activeGuidePlatform === 'all' || activeGuidePlatform === g.platform)
+                          .map((guide) => {
+                            const isCurrentClientPlatform =
+                              (guide.platform === 'windows' && activeDetectedSpec.platform === 'windows') ||
+                              (guide.platform === 'android' && (activeDetectedSpec.platform === 'android' || activeDetectedSpec.platform === 'tablet_android')) ||
+                              (guide.platform === 'iphone' && (activeDetectedSpec.platform === 'iphone' || activeDetectedSpec.platform === 'tablet_ios')) ||
+                              (guide.platform === 'mac' && activeDetectedSpec.platform === 'mac') ||
+                              (guide.platform === 'linux' && activeDetectedSpec.platform === 'linux');
+
+                            return (
+                              <div
+                                key={guide.platform}
+                                className={`p-3.5 rounded-xl border space-y-2.5 transition-all ${
+                                  isCurrentClientPlatform
+                                    ? 'bg-[#0d182e] border-[#3198dc]/60 ring-1 ring-[#3198dc]/30'
+                                    : 'bg-[#081024] border-[#3f4850]/40'
+                                }`}
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-1 border-b border-[#3f4850]/30">
+                                  <div className="flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-[17px] text-[#93ccff]">{guide.icon}</span>
+                                    <span className="text-xs font-headline font-bold text-[#dae2fd]">
+                                      {guide.platformName}
+                                    </span>
+                                  </div>
+                                  {isCurrentClientPlatform && (
+                                    <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/20 px-2 py-0.5 rounded border border-[#68dba9]/30 font-semibold self-start sm:self-auto">
+                                      Perangkat Aktif Anda
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Primary Method */}
+                                <div className="space-y-1">
+                                  <span className="text-[11px] font-label text-[#89929b] block">
+                                    {guide.primaryMethodName}:
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <code className="flex-1 px-3 py-1.5 rounded-lg bg-[#040813] border border-[#3f4850]/60 font-code text-xs text-[#93ccff] break-all select-all">
+                                      {guide.primaryCommandOrStep}
+                                    </code>
+                                    {guide.primaryCommandType === 'command' || guide.primaryCommandType === 'code' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText(guide.primaryCommandOrStep)}
+                                        className="px-2.5 py-1.5 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] font-code text-[11px] border border-[#3f4850]/50 shrink-0 flex items-center gap-1 transition-all"
+                                        title="Salin Perintah"
+                                      >
+                                        <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                                        <span>{copiedNotification === guide.primaryCommandOrStep ? 'Tersalin!' : 'Salin'}</span>
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                {/* Secondary Method if present */}
+                                {guide.secondaryMethodName && guide.secondaryCommandOrStep && (
+                                  <div className="space-y-1">
+                                    <span className="text-[11px] font-label text-[#89929b] block">
+                                      {guide.secondaryMethodName}:
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                      <code className="flex-1 px-3 py-1.5 rounded-lg bg-[#040813] border border-[#3f4850]/60 font-code text-xs text-[#dae2fd] break-all select-all">
+                                        {guide.secondaryCommandOrStep}
+                                      </code>
+                                      {guide.secondaryCommandType === 'command' || guide.secondaryCommandType === 'code' ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopyText(guide.secondaryCommandOrStep!)}
+                                          className="px-2.5 py-1.5 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] font-code text-[11px] border border-[#3f4850]/50 shrink-0 flex items-center gap-1 transition-all"
+                                          title="Salin Perintah"
+                                        >
+                                          <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                                          <span>{copiedNotification === guide.secondaryCommandOrStep ? 'Tersalin!' : 'Salin'}</span>
+                                        </button>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Physical Sticker Note */}
+                                <p className="text-[10px] font-body text-[#89929b] flex items-start gap-1.5 pt-0.5">
+                                  <span className="material-symbols-outlined text-[13px] text-[#ffb77c] shrink-0 mt-0.5">info</span>
+                                  <span>{guide.notes}</span>
+                                </p>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1318,23 +1958,22 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                       <span>Nomor Tag Inventaris Kantor (Database CMDB IT)</span>
                     </label>
                     <span className="text-[10px] font-code text-[#93ccff] bg-[#3198dc]/15 px-2 py-0.5 rounded border border-[#93ccff]/30 font-medium self-start sm:self-auto">
-                      Verifikasi IT Manager (Hendra Gunawan)
+                      Verifikasi IT Manager
                     </span>
                   </div>
 
                   <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
-                    Sesuai kebijakan tata kelola IT, seluruh aset dinas kantor wajib terdaftar dalam CMDB IT. Jika unit Anda merupakan perangkat baru atau belum memiliki stiker barcode tag aset kantor, nomor tag harus diregistrasikan terlebih dahulu di portal IT Manager (Hendra Gunawan).
+                    Sesuai kebijakan tata kelola IT, seluruh aset dinas kantor wajib terdaftar dalam CMDB IT. Jika unit Anda merupakan perangkat baru atau belum memiliki stiker barcode tag aset kantor, nomor tag harus diregistrasikan terlebih dahulu di portal IT Manager.
                   </p>
 
                   {/* Pilihan Status Registrasi Tag Inventaris */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <label
                       onClick={() => setTagRegStatus('registered')}
-                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
-                        tagRegStatus === 'registered'
+                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${tagRegStatus === 'registered'
                           ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-sm'
                           : 'border-[#3f4850]/50 bg-[#060e20] hover:border-[#89929b]'
-                      }`}
+                        }`}
                     >
                       <input
                         type="radio"
@@ -1354,11 +1993,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
                     <label
                       onClick={() => setTagRegStatus('pending_registration')}
-                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
-                        tagRegStatus === 'pending_registration'
+                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${tagRegStatus === 'pending_registration'
                           ? 'border-[#ffb77c] bg-[#ffb77c]/15 shadow-sm'
                           : 'border-[#3f4850]/50 bg-[#060e20] hover:border-[#89929b]'
-                      }`}
+                        }`}
                     >
                       <input
                         type="radio"
@@ -1416,7 +2054,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                         </span>
                       </div>
                       <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
-                        Tiket ini akan otomatis menyertakan <strong>Permohonan Registrasi Aset Baru</strong> ke antrean verifikasi <strong>Hendra Gunawan (IT Manager)</strong>. IT Manager akan memvalidasi faktur pengadaan & telemetri hardware di portal IT Manager, lalu mencetak serta menerbitkan nomor stiker barcode CMDB resmi untuk unit ini.
+                        Tiket ini akan otomatis menyertakan <strong>Permohonan Registrasi Aset Baru</strong> ke antrean verifikasi <strong>IT Operations Manager</strong>. IT Manager akan memvalidasi faktur pengadaan & telemetri hardware di portal IT Manager, lalu mencetak serta menerbitkan nomor stiker barcode CMDB resmi untuk unit ini.
                       </p>
                       <div className="flex items-center gap-2 pt-1">
                         <span className="text-[10px] font-code text-[#ffb77c] bg-[#ffb77c]/15 px-2.5 py-1 rounded border border-[#ffb77c]/30 font-bold">
@@ -1444,8 +2082,56 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                     </span>
                   </div>
                   <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
-                    Karena status kepemilikan merupakan <strong>Perangkat Pribadi Karyawan (BYOD)</strong>, perangkat ini tidak memerlukan Nomor Tag Inventaris Korporat. Identitas dan riwayat servis perangkat sepenuhnya diikat pada <strong>Serial Number / IMEI Hardware ({activeHardwareIdentity.displayString})</strong> yang terdeteksi otomatis di atas.
+                    Karena status kepemilikan merupakan <strong>Perangkat Pribadi Karyawan (BYOD)</strong>, perangkat ini tidak memerlukan Nomor Tag Inventaris Korporat. Identitas dan riwayat servis perangkat sepenuhnya diikat pada <strong>Serial Number / IMEI Hardware ({effectiveHardwareIdentity.displayString})</strong> yang terdeteksi otomatis di atas.
                   </p>
+                </div>
+              )}
+
+              {/* Input Nomor Tag Inventaris jika memilih TV, Proyektor, Printer, atau Router */}
+              {selectedDeviceSlot !== 'active_detected' && ownership !== 'other_device' && (
+                <div className="p-4 rounded-xl bg-[#131b2e] border border-[#3198dc]/30 space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#3f4850]/40">
+                    <label className="text-xs font-label font-bold text-[#dae2fd] flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-[#93ccff]">barcode_scanner</span>
+                      {selectedDeviceSlot === 'tv'
+                        ? 'Nomor Tag Inventaris Televisi / Display Ruang Rapat'
+                        : selectedDeviceSlot === 'projector'
+                          ? 'Nomor Tag Inventaris Proyektor Ruang Rapat'
+                          : selectedDeviceSlot === 'printer'
+                            ? 'Nomor Tag Inventaris Printer Jaringan'
+                            : 'Nomor Tag Inventaris Router & Switch'}
+                    </label>
+                    <span className="text-[10px] font-code text-[#68dba9] bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
+                      Aset Fasilitas Kantor
+                    </span>
+                  </div>
+
+                  <p className="text-xs font-body text-[#bfc7d2] leading-relaxed">
+                    Nomor stiker tag aset fisik yang tertempel pada perangkat bersama / sarana rapat.
+                  </p>
+
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={customAssetTag}
+                      onChange={(e) => setCustomAssetTag(e.target.value)}
+                      placeholder={
+                        selectedDeviceSlot === 'tv'
+                          ? 'Contoh: ITL-TV-2026-001 (Layar Ruang Rapat Lt. 2)'
+                          : selectedDeviceSlot === 'projector'
+                            ? 'Contoh: ITL-PRJ-2026-001 (Proyektor Rapat Serbaguna)'
+                            : selectedDeviceSlot === 'printer'
+                              ? 'Contoh: ITL-PRN-2026-001 (Printer Jaringan Kantor)'
+                              : 'Contoh: ITL-NET-2026-001 (Switch LAN / Access Point)'
+                      }
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
+                      required
+                    />
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#68dba9] text-xs font-code">
+                      <span className="material-symbols-outlined text-[15px]">verified</span>
+                      <span>Aset Terverifikasi di CMDB</span>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1525,67 +2211,30 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 </div>
               )}
 
-              {/* Input Nomor Tag Inventaris jika memilih TV, Proyektor, Printer, atau Router */}
-              {selectedDeviceSlot !== 'active_detected' && ownership !== 'other_device' && (
-                <div className="pt-1">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-label font-medium text-[#dae2fd] flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[16px] text-[#93ccff]">barcode_scanner</span>
-                      {selectedDeviceSlot === 'tv'
-                        ? 'Nomor Tag Inventaris Televisi / Display Ruang Rapat'
-                        : selectedDeviceSlot === 'projector'
-                        ? 'Nomor Tag Inventaris Proyektor Ruang Rapat'
-                        : selectedDeviceSlot === 'printer'
-                        ? 'Nomor Tag Inventaris Printer Jaringan'
-                        : 'Nomor Tag Inventaris Router & Switch'}
-                    </label>
-                    <span className="text-[11px] font-code text-[#89929b]">Tertera pada stiker barcode fisik unit</span>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={customAssetTag}
-                      onChange={(e) => setCustomAssetTag(e.target.value)}
-                      placeholder={
-                        selectedDeviceSlot === 'tv'
-                          ? 'Contoh: ITL-TV-2023-072 (Layar Ruang Rapat Lt. 2)'
-                          : selectedDeviceSlot === 'projector'
-                          ? 'Contoh: ITL-PRJ-2023-019 (Proyektor Rapat Serbaguna)'
-                          : selectedDeviceSlot === 'printer'
-                          ? 'Contoh: ITL-PRN-2023-44102 (HP LaserJet MFP)'
-                          : 'Contoh: ITL-NET-2023-11029 (Cisco Switch / AP)'
-                      }
-                      className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] font-code text-xs focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
-                      required
-                    />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#68dba9] text-xs font-code bg-[#25a475]/15 px-2.5 py-1 rounded-md border border-[#68dba9]/30">
-                      <span className="material-symbols-outlined text-[15px]">verified</span>
-                      <span>Aset Terverifikasi di CMDB</span>
-                    </div>
-                  </div>
-                </div>
-              )}
+
             </div>
           </>
         )}
 
         {/* SECTION 04: DESKRIPSI MASALAH: REALITA VS EKSPEKTASI */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 {isHardwareCategory ? '04' : '02'}
               </span>
-              <div>
-                <label className="font-headline font-bold text-sm text-[#dae2fd] block">
+              <div className="min-w-0 flex-1">
+                <label className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                   Deskripsi Masalah: Realita Saat Ini vs Ekspektasi yang Diinginkan
                 </label>
-                <span className="text-xs text-[#89929b]">
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">
                   Jelaskan kondisi riil yang sedang Anda alami dan kondisi normal yang Anda harapkan
-                </span>
+                </p>
               </div>
             </div>
-            <span className="text-xs text-[#ffb4ab] font-medium">* Wajib Diisi</span>
+            <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+              <span className="text-xs text-[#ffb4ab] font-medium">* Wajib Diisi</span>
+            </div>
           </div>
 
           <div>
@@ -1597,15 +2246,19 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
-                selectedDeviceSlot === 'tv'
-                  ? 'Contoh: TV ruang rapat tidak mendeteksi display HDMI laptop / Screen mirroring terputus'
-                  : selectedDeviceSlot === 'projector'
-                  ? 'Contoh: Proyektor buram atau mati mendadak saat presentasi di ruang rapat serbaguna'
-                  : selectedDeviceSlot === 'printer'
-                  ? 'Contoh: Printer paper jam di Tray 2 / Hasil cetak bergaris di lantai 2'
-                  : selectedDeviceSlot === 'router'
-                  ? 'Contoh: Sinyal Wi-Fi ruang rapat sering drop / Port switch LAN mati'
-                  : 'Contoh: Layar laptop flickering saat terhubung dock HDMI / PC workstation crash'
+                category === 'software'
+                  ? 'Contoh: Aplikasi SAP / Google Workspace mengalami error sinkronisasi atau crash saat dibuka'
+                  : category === 'access_account'
+                    ? 'Contoh: Akun Google Workspace terblokir / Permintaan hak akses shared drive departemen'
+                    : selectedDeviceSlot === 'tv'
+                      ? 'Contoh: Televisi ruang rapat tidak mendeteksi display HDMI laptop / Screen mirroring terputus'
+                      : selectedDeviceSlot === 'projector'
+                        ? 'Contoh: Proyektor buram atau mati mendadak saat presentasi di ruang rapat'
+                        : selectedDeviceSlot === 'printer'
+                          ? 'Contoh: Printer jaringan paper jam / Hasil cetak bergaris di lantai kantor'
+                          : selectedDeviceSlot === 'router'
+                            ? 'Contoh: Sinyal Wi-Fi ruang rapat sering drop / Port switch LAN mati'
+                            : 'Contoh: Layar laptop flickering saat terhubung dock HDMI / PC workstation sering freeze'
               }
               className="w-full px-4 py-2.5 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] text-xs font-body focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 transition-all"
               required
@@ -1684,31 +2337,64 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         </div>
 
         {/* SECTION 05: TINGKAT URGENSI & MATRIKS SLA */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 {isHardwareCategory ? '05' : '03'}
               </span>
-              <div>
-                <label className="font-headline font-bold text-sm text-[#dae2fd] block">
+              <div className="min-w-0 flex-1">
+                <label className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                   Tingkat Urgensi & Matriks SLA Penanganan
                 </label>
-                <span className="text-xs text-[#89929b]">Tingkat eskalasi SLA menentukan batas waktu penanganan awal staf teknisi</span>
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">Tingkat eskalasi SLA menentukan batas waktu penanganan awal staf teknisi</p>
               </div>
             </div>
-            <span className="text-xs font-label text-[#89929b]">Pilih 1 prioritas</span>
+            <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+              <span className="text-xs font-label text-[#89929b]">Pilih 1 prioritas</span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* Tampilan Mobile: Dropdown Tingkat Urgensi & SLA */}
+          <div className="sm:hidden space-y-2">
+            <label className="text-[11px] font-code text-[#93ccff] font-semibold flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">priority_high</span>
+              <span>Pilih Prioritas & Waktu Penanganan SLA:</span>
+            </label>
+            <div className="relative">
+              <select
+                value={urgency}
+                onChange={(e) => setUrgency(e.target.value as any)}
+                className="w-full appearance-none bg-[#0b1326] border-2 border-[#3198dc]/60 rounded-xl px-3.5 py-3 pr-10 text-xs font-headline font-semibold text-[#dae2fd] focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 shadow-inner"
+              >
+                <option value="P4">Rendah (P4) • SLA: &lt; 24 Jam (Pekerjaan rutin tidak terhambat)</option>
+                <option value="P3">Normal (P3) • SLA: &lt; 8 Jam (Ada alternatif kerja sementara)</option>
+                <option value="P2">Tinggi (P2) • SLA: &lt; 4 Jam (Pekerjaan utama terganggu signifikan)</option>
+                <option value="P1">Kritis (P1) • SLA: &lt; 1 Jam (Operasional departemen/klien lumpuh)</option>
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#93ccff]">
+                <span className="material-symbols-outlined text-[20px]">expand_more</span>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-[#0b1326] border border-[#3f4850]/40 text-[11px] font-code flex items-center justify-between">
+              <span className="text-[#89929b]">Batas Waktu Penanganan:</span>
+              <span className={`font-bold ${
+                urgency === 'P1' ? 'text-[#ffb4ab]' : urgency === 'P2' ? 'text-[#93ccff]' : urgency === 'P3' ? 'text-[#93ccff]' : 'text-[#68dba9]'
+              }`}>
+                {urgency === 'P1' ? 'Maksimal 1 Jam (Darurat)' : urgency === 'P2' ? 'Maksimal 4 Jam (Tinggi)' : urgency === 'P3' ? 'Maksimal 8 Jam (Standar Hari Ini)' : 'Maksimal 24 Jam (Rutin)'}
+              </span>
+            </div>
+          </div>
+
+          {/* Tampilan Desktop: Grid Kartu Prioritas */}
+          <div className="hidden sm:grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {/* P4 */}
             <div
               onClick={() => setUrgency('P4')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${
-                urgency === 'P4'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${urgency === 'P4'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -1728,11 +2414,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* P3 */}
             <div
               onClick={() => setUrgency('P3')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${
-                urgency === 'P3'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${urgency === 'P3'
                   ? 'border-[#93ccff] bg-[#3198dc]/15 shadow-md'
                   : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -1752,11 +2437,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* P2 (Selected) */}
             <div
               onClick={() => setUrgency('P2')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${
-                urgency === 'P2'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${urgency === 'P2'
                   ? 'border-[#93ccff] bg-[#3198dc]/20 shadow-md ring-1 ring-[#93ccff]/40'
                   : 'border-[#3f4850]/50 bg-[#131b2e] hover:border-[#89929b]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -1778,11 +2462,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             {/* P1 */}
             <div
               onClick={() => setUrgency('P1')}
-              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${
-                urgency === 'P1'
+              className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between min-h-[135px] ${urgency === 'P1'
                   ? 'border-[#ffb4ab] bg-[#93000a]/30 shadow-md'
                   : 'border-[#93000a]/40 bg-[#93000a]/10 hover:border-[#ffb4ab]'
-              }`}
+                }`}
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -1804,27 +2487,46 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
         </div>
 
         {/* SECTION 06: LAMPIRAN BUKTI MEDIA & AI DIAGNOSTIC ANALYZER */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 {isHardwareCategory ? '06' : '04'}
               </span>
-              <div>
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                   Lampiran Bukti Media & AI Diagnostic Analyzer
                 </h3>
-                <span className="text-xs text-[#89929b]">Sertakan tangkapan layar, foto perangkat, atau log error</span>
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">Sertakan tangkapan layar, foto perangkat, atau log error</p>
               </div>
             </div>
-            <span className="text-[11px] font-code text-[#89929b] bg-[#222a3d] px-2 py-0.5 rounded border border-[#3f4850]/40">
-              Opsional
-            </span>
+            <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+              <span className="text-[11px] font-code text-[#89929b] bg-[#222a3d] px-2.5 py-0.5 rounded border border-[#3f4850]/40">
+                Opsional
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Upload Area */}
-            <div className="border-2 border-dashed border-[#3f4850]/70 hover:border-[#93ccff] rounded-xl p-5 text-center bg-[#060e20]/60 flex flex-col justify-between cursor-pointer transition-colors group">
+            <div
+              onClick={() => evidenceFileInputRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const file = e.dataTransfer.files?.[0];
+                if (file) handleEvidenceFileChange(file);
+              }}
+              className="border-2 border-dashed border-[#3f4850]/70 hover:border-[#93ccff] rounded-xl p-5 text-center bg-[#060e20]/60 flex flex-col justify-between cursor-pointer transition-colors group"
+            >
+              <input
+                type="file"
+                ref={evidenceFileInputRef}
+                onChange={(e) => handleEvidenceFileChange(e.target.files?.[0])}
+                accept="image/*,.pdf,.txt,.log,.mp4"
+                style={{ display: 'none' }}
+              />
+
               <div className="py-2">
                 <div className="w-12 h-12 mx-auto rounded-full bg-[#222a3d] flex items-center justify-center text-[#93ccff] group-hover:scale-110 transition-transform">
                   <span className="material-symbols-outlined text-[26px]">upload_file</span>
@@ -1833,7 +2535,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                   Seret & Lepas berkas tangkapan layar atau foto di sini
                 </p>
                 <p className="text-[11px] text-[#89929b] mt-0.5">
-                  atau <span className="text-[#93ccff] underline">telusuri file dari perangkat</span>
+                  atau <span className="text-[#93ccff] underline font-semibold">telusuri file dari perangkat</span>
                 </p>
                 <p className="text-[10px] text-[#89929b] font-code mt-2">
                   Format didukung: PNG, JPG, MP4 (&lt;30s), PDF, TXT Logs (Maks. 25MB)
@@ -1842,7 +2544,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
               {/* Attached file preview */}
               {attachedFile ? (
-                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left">
+                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left" onClick={(e) => e.stopPropagation()}>
                   <div className="p-2.5 rounded-lg bg-[#131b2e] border border-[#3f4850]/50 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <span className="material-symbols-outlined text-[#93ccff] text-[20px]">image</span>
@@ -1872,186 +2574,116 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left">
+                <div className="mt-2 pt-3 border-t border-[#3f4850]/40 text-left flex items-center justify-between">
+                  <span className="text-[11px] text-[#89929b]">Klik area ini untuk memilih berkas dari PC</span>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       const sampleName = isHardwareCategory ? 'foto_kondisi_perangkat.jpg' : 'screenshot_error_aplikasi.png';
                       setAttachedFile({ name: sampleName, size: '1.4 MB' });
                     }}
-                    className="text-[11px] text-[#93ccff] hover:underline flex items-center gap-1 font-body"
+                    className="text-[10px] text-[#93ccff] hover:underline flex items-center gap-1 font-body ml-auto"
                   >
                     <span className="material-symbols-outlined text-xs">attach_file</span>
-                    <span>Klik untuk simulasi lampirkan berkas bukti</span>
+                    <span>Simulasi Lampiran</span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* AI Vision Card */}
-            <div className="rounded-xl border border-[#c0c1ff]/30 bg-[#3131c0]/10 p-5 flex flex-col justify-between space-y-3">
+            {/* Lampiran Media Card (Fitur AI Non-Aktif) */}
+            <div className="rounded-xl border border-[#3f4850]/50 bg-[#060e20] p-5 flex flex-col justify-between space-y-3">
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#3131c0]/30 text-[#c0c1ff] flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-lg bg-[#222a3d] text-[#89929b] flex items-center justify-center">
                       <span className="material-symbols-outlined text-[17px]">psychology</span>
                     </div>
                     <span className="font-headline font-bold text-xs text-[#dae2fd]">AI Media Diagnostic Vision</span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-code border flex items-center gap-1 font-semibold ${
-                    realityDescription || attachedFile
-                      ? 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/30'
-                      : 'bg-[#222a3d] text-[#89929b] border-[#3f4850]/40'
-                  }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${realityDescription || attachedFile ? 'bg-[#68dba9] pulse-dot' : 'bg-[#89929b]'}`}></span>
-                    {realityDescription || attachedFile ? 'Analisis Aktif' : 'Menunggu Input'}
+                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#222a3d] text-[#89929b] border border-[#3f4850]/40 font-semibold">
+                    Pengetesan Demo
                   </span>
                 </div>
 
-                <div className="p-3.5 rounded-lg bg-[#060e20] border border-[#3f4850]/40 space-y-2">
-                  <div className="flex items-start gap-2 text-xs text-[#dae2fd] leading-relaxed">
-                    <span className="material-symbols-outlined text-[#c0c1ff] text-[18px] shrink-0 mt-0.5">auto_awesome</span>
-                    <p>
-                      {realityDescription || attachedFile ? (
-                        <>
-                          AI mendeteksi indikasi anomali pada <strong className="text-[#93ccff]">{device || 'perangkat/layanan'}</strong> terkait <strong className="text-[#dae2fd]">{title || 'kendala yang dilaporkan'}</strong>. Telemetri otomatis disiapkan untuk alur triage teknisi.
-                        </>
-                      ) : (
-                        <span className="text-[#89929b]">
-                          Ketikkan ringkasan kendala atau lampirkan foto/log error untuk mengaktifkan pra-diagnostik telemetri otomatis AI.
-                        </span>
-                      )}
+                <div className="p-4 rounded-lg bg-[#131b2e] border border-[#3f4850]/40 space-y-2">
+                  <div className="flex items-start gap-2.5 text-xs text-[#bfc7d2] leading-relaxed">
+                    <span className="material-symbols-outlined text-[#e0b757] text-lg shrink-0 mt-0.5">construction</span>
+                    <p className="font-body">
+                      Saat ini hanya pengetesan demo, jadi AI Media Diagnostic Vision belum berjalan. DIperlukan modelling agar dapat difungsikan.
                     </p>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-[#3f4850]/30 text-[11px] font-code">
-                    <span className="text-[#89929b]">Tingkat Keyakinan (Confidence Score):</span>
-                    <span className="text-[#68dba9] font-bold bg-[#25a475]/15 px-2 py-0.5 rounded border border-[#68dba9]/30">
-                      {realityDescription ? '94.2% Match' : 'Siaga (Standby)'}
-                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="p-3 rounded-lg bg-[#131b2e] border-l-2 border-[#93ccff] text-[11px] text-[#bfc7d2] leading-relaxed">
-                <span className="font-semibold text-[#93ccff] block mb-0.5">Catatan Verifikasi Berkas:</span>
-                Jika AI tidak dapat mengenali masalah dari media secara otomatis, Staf Teknisi IT Helpdesk akan langsung memverifikasi dan menganalisis berkas secara manual.
+              <div className="p-3 rounded-lg bg-[#060e20] border-l-2 border-[#3f4850] text-[11px] text-[#89929b] leading-relaxed">
+                <span className="font-semibold text-[#dae2fd] block mb-0.5">Penanganan Berkas:</span>
+                Berkas screenshot atau log error yang Anda lampirkan akan langsung ditinjau dan diperiksa secara manual oleh Staf Teknisi IT Helpdesk.
               </div>
             </div>
           </div>
         </div>
 
-        {/* SECTION 07: AI PROBLEM ANALYZER & SMART SUMMARIZER */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        {/* SECTION 07: RINGKASAN KENDALA & PANDUAN MANDIRI */}
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 {isHardwareCategory ? '07' : '05'}
               </span>
-              <div>
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
-                  AI Problem Analyzer & Smart Summarizer
+              <div className="min-w-0 flex-1">
+                <h3 className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
+                  Ringkasan Pelaporan Kendala & Panduan Mandiri
                 </h3>
-                <span className="text-xs text-[#89929b]">Sintesis cerdas sebelum pengiriman tiket, panduan mandiri, dan alur eskalasi</span>
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">
+                  Ringkasan isian tiket pelapor sebelum pengiriman beserta langkah awal coba selesaikan sendiri
+                </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span> Live Form Analysis
-            </span>
-          </div>
-
-          {/* Sintesis Kendala */}
-          <div className="p-4 rounded-xl bg-[#131b2e] border border-[#3f4850]/40 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#93ccff]">
-              <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-              <span>Sintesis Kendala Terdeteksi:</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed text-[#bfc7d2] pt-1">
-              <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40">
-                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Kategori & Aset:</strong>
-                <span>
-                  {isHardwareCategory
-                    ? `${device} (ThinkPad P1 Gen 5 • ${assetTag || 'ASET-IT'})`
-                    : category === 'software'
-                    ? 'ERP, Office & Aplikasi (Akses Cloud)'
-                    : category === 'access_account'
-                    ? 'Manajemen Akun & Akses (IAM Domain)'
-                    : 'Konsultasi & Onboarding Layanan TI'}
-                </span>
-              </div>
-              <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40">
-                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Realita Kendala:</strong>
-                <span className="line-clamp-2">{realityDescription || 'Belum ada deskripsi realita kendala yang diisi.'}</span>
-              </div>
-              <div className="bg-[#060e20] p-3 rounded-lg border border-[#3f4850]/40">
-                <strong className="text-[#dae2fd] block mb-0.5 font-headline">Ekspektasi & Target SLA:</strong>
-                <span className="line-clamp-2">{urgency} ({urgency === 'P1' ? '< 1 Jam' : urgency === 'P2' ? '< 4 Jam' : urgency === 'P3' ? '< 8 Jam' : '< 24 Jam'}) • {expectationDescription || 'Belum ada ekspektasi terisi.'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 3 Langkah Rekomendasi Coba Selesaikan Sendiri */}
-          <div className="p-4 rounded-xl border border-[#68dba9]/30 bg-[#25a475]/10 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#68dba9] flex items-center gap-1.5 font-headline">
-                <span className="material-symbols-outlined text-[17px]">tips_and_updates</span>
-                💡 Rekomendasi Coba Selesaikan Sendiri (Self-Troubleshoot):
+            <div className="flex items-center gap-2 pl-9 sm:pl-0 shrink-0">
+              <span className="px-2.5 py-0.5 sm:py-1 rounded text-[10px] font-code bg-[#222a3d] text-[#89929b] border border-[#3f4850]/50 font-semibold flex items-center gap-1.5">
+                Fitur AI Non-Aktif
               </span>
-              <span className="text-[11px] font-code text-[#89929b]">3 Langkah Cepat Sebelum Kirim</span>
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-[#dae2fd]">
-              <div className="bg-[#060e20]/80 p-3 rounded-lg border border-[#3f4850]/40 space-y-1">
-                <span className="font-code text-[#68dba9] font-bold">1. Reset Driver GPU</span>
-                <p className="text-[11px] text-[#bfc7d2]">
-                  Tekan <kbd className="px-1.5 py-0.5 rounded bg-[#222a3d] text-[#93ccff] font-code text-[10px] border border-[#3f4850]">Win + Ctrl + Shift + B</kbd> untuk merestart driver grafik instan.
-                </p>
-              </div>
-              <div className="bg-[#060e20]/80 p-3 rounded-lg border border-[#3f4850]/40 space-y-1">
-                <span className="font-code text-[#68dba9] font-bold">2. Power-Cycle Kabel</span>
-                <p className="text-[11px] text-[#bfc7d2]">
-                  Lepas kabel/adapter HDMI selama 10 detik, lalu colokkan kembali ke port display alternatif.
-                </p>
-              </div>
-              <div className="bg-[#060e20]/80 p-3 rounded-lg border border-[#3f4850]/40 space-y-1">
-                <span className="font-code text-[#68dba9] font-bold">3. Refresh Rate Lock</span>
-                <p className="text-[11px] text-[#bfc7d2]">
-                  Ubah refresh rate monitor eksternal ke mode standar <strong>60Hz</strong> pada Display Settings.
-                </p>
-              </div>
+          {/* Sub-container: Notice Pengetesan Demo AI */}
+          <div className="p-4 sm:p-6 rounded-xl bg-[#060e20] border border-[#3f4850]/50 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-[#e0b757]/10 border border-[#e0b757]/30 flex items-center justify-center text-[#e0b757]">
+              <span className="material-symbols-outlined text-2xl">construction</span>
             </div>
-
-            <div className="pt-1 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelfResolved(true);
-                  alert('Luar biasa! Masalah berhasil diselesaikan sendiri. Form ditutup tanpa membuat tiket.');
-                  onCancel();
-                }}
-                className="py-1.5 px-3.5 rounded-lg text-xs font-label font-semibold text-[#68dba9] hover:bg-[#68dba9]/15 border border-[#68dba9]/40 transition-colors flex items-center gap-1.5 active:scale-95"
-              >
-                <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                <span>Berhasil Selesaikan Sendiri (Tutup / Batal Lapor)</span>
-              </button>
+            <div className="space-y-1 max-w-lg">
+              <h4 className="font-headline font-bold text-sm text-[#dae2fd]">
+                Fitur Dalam Tahap Pengetesan Demo
+              </h4>
+              <p className="text-xs text-[#bfc7d2] leading-relaxed">
+                Saat ini hanya pengetesan demo, jadi AI Analyzer dan Smart Summarizer belum berjalan. DIperlukan modelling agar dapat difungsikan.
+              </p>
             </div>
+            <span className="px-2.5 py-0.5 rounded text-[10px] font-code bg-[#222a3d] text-[#89929b] border border-[#3f4850]/50 font-semibold">
+              Status: Menunggu Modelling AI
+            </span>
           </div>
         </div>
 
         {/* SECTION 08: KONFIRMASI & PENGIRIMAN TIKET */}
-        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40">
+        <div className="bg-[#171f33]/90 border border-[#3f4850]/40 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 pb-3 border-b border-[#3f4850]/40">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className="w-7 h-7 rounded bg-[#3198dc]/20 text-[#93ccff] font-code font-bold text-xs flex items-center justify-center border border-[#93ccff]/40 shrink-0 mt-0.5">
                 {isHardwareCategory ? '08' : '06'}
               </span>
-              <div>
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-headline font-bold text-sm text-[#dae2fd] block leading-snug">
                   Konfirmasi & Pengiriman Tiket ke Staf IT
                 </h3>
-                <span className="text-xs text-[#89929b]">Verifikasi ringkasan pelapor, kepemilikan aset, dan finalisasi</span>
+                <p className="text-xs text-[#89929b] mt-0.5 leading-relaxed">
+                  Verifikasi ringkasan pelapor, kepemilikan aset, dan finalisasi
+                </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap pl-9 sm:pl-0 shrink-0">
               <span className="px-2.5 py-0.5 rounded text-[10px] font-code bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 font-semibold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span> Siap Dikirim
               </span>
@@ -2063,7 +2695,7 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
 
           {/* Pilihan Staf IT yang Menangani (Penetapan PIC) - Khusus Portal Teknisi */}
           {isTechnicianEmergencyMode && (
-            <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/50 space-y-3">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/50 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#3f4850]/30">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[#93ccff] text-base">engineering</span>
@@ -2080,26 +2712,51 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                 Pilih staf teknisi yang sekiranya dapat menangani kendala ini. Pengisi form tidak otomatis menjadi PIC, melainkan didelegasikan kepada staf IT yang Anda pilih di bawah.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+              {/* Tampilan Mobile: Dropdown Pilihan Staf PIC */}
+              <div className="sm:hidden space-y-2 pt-1">
+                <div className="relative">
+                  <select
+                    value={selectedTechnicianPIC.nik}
+                    onChange={(e) => {
+                      const match = AVAILABLE_IT_STAFF.find((s) => s.nik === e.target.value);
+                      if (match) setSelectedTechnicianPIC(match);
+                    }}
+                    className="w-full appearance-none bg-[#0b1326] border-2 border-[#3198dc]/60 rounded-xl px-3.5 py-3 pr-10 text-xs font-headline font-semibold text-[#dae2fd] focus:outline-none focus:border-[#93ccff] focus:ring-1 focus:ring-[#93ccff]/40 shadow-inner"
+                  >
+                    {AVAILABLE_IT_STAFF.map((staff) => (
+                      <option key={staff.nik} value={staff.nik}>
+                        {staff.name} ({staff.role}) • {staff.specialty.split(',')[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#93ccff]">
+                    <span className="material-symbols-outlined text-[20px]">expand_more</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tampilan Desktop: Grid Kartu Staf PIC */}
+              <div className="hidden sm:grid grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
                 {AVAILABLE_IT_STAFF.map((staff) => {
                   const isSelected = selectedTechnicianPIC.nik === staff.nik;
-                  const isCurrentLoggedUser = staff.name === technicianUser?.name;
+                  const isCurrentLoggedUser =
+                    staff.nik === technicianUser?.nik ||
+                    staff.name.toLowerCase() === (technicianUser?.name || '').toLowerCase() ||
+                    staff.name.toLowerCase().includes('harits');
                   return (
                     <div
                       key={staff.nik}
                       onClick={() => setSelectedTechnicianPIC(staff)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-left group ${
-                        isSelected
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 text-left group ${isSelected
                           ? 'border-[#93ccff] bg-[#3198dc]/20 shadow-md ring-1 ring-[#93ccff]/50'
                           : 'border-[#3f4850]/40 bg-[#131b2e] hover:border-[#89929b]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                              isSelected ? 'bg-[#93ccff] text-[#003351]' : 'bg-[#222a3d] text-[#dae2fd]'
-                            }`}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${isSelected ? 'bg-[#93ccff] text-[#003351]' : 'bg-[#222a3d] text-[#dae2fd]'
+                              }`}
                           >
                             {staff.avatar}
                           </div>
@@ -2120,9 +2777,8 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                           </div>
                         </div>
                         <span
-                          className={`material-symbols-outlined text-base shrink-0 ${
-                            isSelected ? 'text-[#93ccff]' : 'text-[#3f4850] group-hover:text-[#89929b]'
-                          }`}
+                          className={`material-symbols-outlined text-base shrink-0 ${isSelected ? 'text-[#93ccff]' : 'text-[#3f4850] group-hover:text-[#89929b]'
+                            }`}
                         >
                           {isSelected ? 'check_circle' : 'radio_button_unchecked'}
                         </span>
@@ -2133,11 +2789,10 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
                           {staff.specialty.split(',')[0]}
                         </span>
                         <span
-                          className={`px-1.5 py-0.2 rounded ${
-                            staff.activeTicketsCount === 0
+                          className={`px-1.5 py-0.2 rounded ${staff.activeTicketsCount === 0
                               ? 'bg-[#25a475]/20 text-[#68dba9]'
                               : 'bg-[#222a3d] text-[#bfc7d2]'
-                          }`}
+                            }`}
                         >
                           {staff.activeTicketsCount} Tiket Aktif
                         </span>
@@ -2149,30 +2804,30 @@ export const CreateTicketForm: React.FC<CreateTicketFormProps> = ({
             </div>
           )}
 
-          <div className="p-4 rounded-xl bg-[#131b2e] border border-[#3f4850]/40 space-y-3">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full border bg-[#222a3d] border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center font-bold text-sm">
+          <div className="p-3 sm:p-4 rounded-xl bg-[#131b2e] border border-[#3f4850]/40 space-y-2.5 sm:space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border bg-[#222a3d] border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
                   {isTechnicianEmergencyMode
-                    ? (reporterName.trim().split(' ').map(n => n[0]).join('').slice(0, 2) || 'KP')
-                    : 'RA'}
+                    ? (reporterName.trim() ? reporterName.trim().split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'KP')
+                    : (initialEmp?.name?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'YS')}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-headline font-bold text-xs text-[#dae2fd]">
                       {isTechnicianEmergencyMode
-                        ? (reporterName.trim() || 'Karyawan Pelapor')
-                        : 'Rian Anggoro'}
+                        ? (reporterName.trim() || 'Karyawan Pelapor (Belum Diisi)')
+                        : (reporterName || initialEmp.name)}
                     </span>
                     <span className="px-2 py-0.2 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30">
                       {isTechnicianEmergencyMode
-                        ? (matchedEmployee ? 'Terdaftar di Sistem' : 'Karyawan Pelapor')
+                        ? (matchedEmployee ? 'Terdaftar di Sistem' : reporterName.trim() ? 'Karyawan Manual' : 'Wajib Diisi')
                         : 'Pelapor Terverifikasi'}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#89929b] font-code mt-0.5">
                     {isTechnicianEmergencyMode
-                      ? `Divisi: ${reporterDivision.trim() || 'Umum'} • Dicatat oleh: ${technicianUser?.name || 'Staf IT'}`
+                      ? (reporterDivision.trim() ? `Divisi: ${reporterDivision.trim()} • Dicatat oleh: ${technicianUser?.name || 'Staf IT'}` : `Dicatat oleh: ${technicianUser?.name || 'Staf IT'}`)
                       : 'ID: EMP-88204 • Divisi FinOps • Gedung Utama Lt. 2'}
                   </p>
                 </div>

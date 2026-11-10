@@ -36,10 +36,22 @@
     --color-on-error-container: #ffdad6;
   }
 
-  body {
+  html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
+    width: 100%;
+    margin: 0;
+    padding: 0;
     background-color: #0b1326;
     color: #dae2fd;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  #root {
+    max-width: 100vw;
+    overflow-x: hidden;
+    width: 100%;
+    min-height: 100vh;
   }
 }
 
@@ -56,6 +68,7 @@
   word-wrap: normal;
   direction: ltr;
   -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
 }
 
@@ -96,6 +109,46 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(63, 72, 80, 0.45);
+}
+
+/* Universal Cross-Platform Backdrop Blur Engine (iOS Safari, macOS WebKit, Android Chrome, Windows, Linux) */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .backdrop-blur-none {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .backdrop-blur-sm {
+    -webkit-backdrop-filter: blur(4px) !important;
+    backdrop-filter: blur(4px) !important;
+  }
+  .backdrop-blur,
+  .backdrop-blur-md {
+    -webkit-backdrop-filter: blur(12px) !important;
+    backdrop-filter: blur(12px) !important;
+  }
+  .backdrop-blur-lg {
+    -webkit-backdrop-filter: blur(16px) !important;
+    backdrop-filter: blur(16px) !important;
+  }
+  .backdrop-blur-xl {
+    -webkit-backdrop-filter: blur(24px) !important;
+    backdrop-filter: blur(24px) !important;
+  }
+  .backdrop-blur-2xl {
+    -webkit-backdrop-filter: blur(40px) !important;
+    backdrop-filter: blur(40px) !important;
+  }
+  .backdrop-blur-3xl {
+    -webkit-backdrop-filter: blur(64px) !important;
+    backdrop-filter: blur(64px) !important;
+  }
+
+  /* GPU Compositing Trigger for Mobile & Desktop Performance */
+  [class*="backdrop-blur"] {
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    transform: translateZ(0);
+  }
 }
 
 .grid-lines {
@@ -160,4 +213,139 @@
 .wave-flow {
   stroke-dasharray: 8 4;
   animation: waveOscilloscope 2s linear infinite;
+}
+
+/* Dark Theme Autofill Override (Mencegah browser mengubah background input jadi putih saat typing/autofill) */
+input:-webkit-autofill,
+input:-webkit-autofill:hover, 
+input:-webkit-autofill:focus, 
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #060e20 inset !important;
+  -webkit-text-fill-color: #dae2fd !important;
+  caret-color: #dae2fd !important;
+  transition: background-color 5000s ease-in-out 0s !important;
+}
+
+/* ==========================================================================
+   PRINT MEDIA STYLESHEET (PROFESSIONAL PDF & INTAKE DOCKET / BAST EXPORT)
+   ========================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
+  /* Reset html & body to pure white, no margins, visible overflow */
+  html, body {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Saat print modal aktif: SEMBUNYIKAN SELURUH TREE APLIKASI DI DALAM #root */
+  body.has-print-modal-open #root,
+  body:has(#print-portal-root > *) #root {
+    display: none !important;
+  }
+
+  /* Sembunyikan elemen non-cetak */
+  header,
+  aside,
+  nav,
+  footer,
+  .print\:hidden,
+  button,
+  [data-print-hidden="true"] {
+    display: none !important;
+  }
+
+  /* Portal Cetak tampil penuh dan bersih */
+  #print-portal-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  /* Reset modal wrapper saat cetak agar bukan overlay melayang */
+  .print-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .print-modal-container {
+    position: static !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .print-modal-body {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+    display: block !important;
+    width: 100% !important;
+  }
+
+  /* Format Dokumen Cetak */
+  #printable-intake-docket-document,
+  #printable-bast-document {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    font-size: 10.5pt !important;
+    line-height: 1.35 !important;
+  }
+
+  /* Page Break Rules */
+  .print-avoid-break,
+  .print\:break-inside-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
+  }
 }

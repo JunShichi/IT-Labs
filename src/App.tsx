@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserRole, Ticket, TicketPriority, UserProfile, WorkflowStep, DeviceSpecification, AppNotification } from './types/itsm';
 import { INITIAL_TICKETS, INITIAL_NOTIFICATIONS, WORKFLOW_STEPS_0855 } from './data/mockData';
 import { TopHeader } from './components/common/TopHeader';
@@ -6,8 +6,21 @@ import { ReviewerStageBar } from './components/common/ReviewerStageBar';
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
 import { LogoutOverlayModal } from './components/common/LogoutOverlayModal';
 import { DeviceSpecificationModal } from './components/common/DeviceSpecificationModal';
+import { PublicTicketTrackingView } from './components/common/PublicTicketTrackingView';
 import { LoginGateway } from './components/auth/LoginGateway';
 import { getTicketWorkflow, getTicketRCA } from './utils/workflowEngine';
+import {
+  testFirestoreConnection,
+  seedInitialFirestoreData,
+  subscribeToTickets,
+  subscribeToNotifications,
+  subscribeToEmployees,
+  saveTicketToFirestore,
+  deleteTicketFromFirestore,
+  clearAllTicketsInFirestore,
+  saveNotificationToFirestore,
+  fetchTicketsFromFirestore,
+} from './services/firebase';
 
 // Employee Portal Components
 import { EmployeeSidebar } from './components/employee/EmployeeSidebar';
@@ -37,10 +50,12 @@ import { ITManagerVerificationView } from './components/manager/ITManagerVerific
 import { EmployeeDatabaseView, getStoredEmployees } from './components/manager/EmployeeDatabaseView';
 import { EcosystemStatusView } from './components/manager/EcosystemStatusView';
 import { DigitalAssetsVaultView } from './components/manager/DigitalAssetsVaultView';
-import { OfficeInventoryDatabaseView } from './components/manager/OfficeInventoryDatabaseView';
+import { OfficeInventoryDatabaseView, getStoredOfficeAssets } from './components/manager/OfficeInventoryDatabaseView';
 import { GeneralAffairsSidebar } from './components/manager/GeneralAffairsSidebar';
+import { COMPANY_CONFIG } from './config/company.config';
+import { CORPORATE_MASTER_EMPLOYEES } from './data/corporateMasterEmployees';
 
-const STORAGE_KEY = 'bantu_teman_itsm_tickets_clean_v3';
+const STORAGE_KEY = 'bantu_teman_itsm_tickets_clean_v4';
 
 function loadInitialTickets(): Ticket[] {
   try {
@@ -54,6 +69,7 @@ function loadInitialTickets(): Ticket[] {
       'bantu_teman_itsm_tickets_v7',
       'bantu_teman_itsm_tickets_clean_v1',
       'bantu_teman_itsm_tickets_clean_v2',
+      'bantu_teman_itsm_tickets_clean_v3',
       'bantu_teman_itsm_tickets_single_v1',
       'bantu_teman_itsm_tickets_single_v2',
     ];
@@ -85,16 +101,76 @@ function loadInitialTickets(): Ticket[] {
   return [];
 }
 
+// Pemetaan URL Web Address Resmi Per Role Korporat
+export const ROLE_PATHS: Record<UserRole, string> = {
+  GATE_LOGIN: '/login',
+  EMPLOYEE: '/user',
+  TECHNICIAN: '/support',
+  IT_MANAGER: '/admin',
+  GENERAL_AFFAIRS: '/hc-ga',
+};
+
+// Deteksi Role dari URL Web Address saat ini
+export function getRoleFromPath(pathname: string): UserRole | null {
+  const p = pathname.toLowerCase();
+  if (p === '/' || p === '/login' || p === '/gate') return 'GATE_LOGIN';
+  if (p === '/user' || p.startsWith('/user') || p.startsWith('/portal/user') || p.startsWith('/employee') || p.startsWith('/tiket-baru')) return 'EMPLOYEE';
+  if (p === '/support' || p.startsWith('/support') || p.startsWith('/portal/support') || p.startsWith('/technician')) return 'TECHNICIAN';
+  if (p === '/admin' || p.startsWith('/admin') || p.startsWith('/portal/admin') || p.startsWith('/manager')) return 'IT_MANAGER';
+  if (p === '/hc-ga' || p.startsWith('/hc-ga') || p === '/ga' || p.startsWith('/ga') || p === '/assets' || p.startsWith('/assets') || p.startsWith('/portal/assets') || p.startsWith('/general-affairs')) return 'GENERAL_AFFAIRS';
+  return null;
+}
+
+// Deteksi Route Pelacakan Publik (Tanpa Login) dari URL Web Address saat ini
+export function getTrackingCodeFromPath(pathname: string): string | null {
+  const p = pathname.toLowerCase();
+  if (p.startsWith('/track') || p.startsWith('/lacak') || p.startsWith('/tiket/')) {
+    const segments = pathname.split('/').filter(Boolean);
+    if (segments.length >= 2) {
+      return decodeURIComponent(segments[1]);
+    }
+    if (typeof window !== 'undefined') {
+      const search = window.location.search;
+      if (search) {
+        const params = new URLSearchParams(search);
+        const c = params.get('code');
+        if (c) return c;
+      }
+    }
+    return ''; // Buka portal tracking tanpa kode awal
+  }
+  return null;
+}
+
 export default function App() {
-  // Flow awal dimulai dari halaman login (Note 1)
-  const [role, setRole] = useState<UserRole>('GATE_LOGIN');
-  const [currentUser, setCurrentUser] = useState<UserProfile>({
-    name: 'Reza Pratama',
-    email: 'technician.reza@kantor.co.id',
-    nik: 'TECH-99104',
-    role: 'TECHNICIAN',
-    division: 'IT Operations Desk',
-    avatar: 'RP',
+  // Inisialisasi awal role & otentikasi berdasarkan Web Address (URL)
+  const initialPathRole = typeof window !== 'undefined' ? getRoleFromPath(window.location.pathname) : null;
+  const initialTrackingCode = typeof window !== 'undefined' ? getTrackingCodeFromPath(window.location.pathname) : null;
+  const hasActiveSession = typeof window !== 'undefined' && !!sessionStorage.getItem('itsm_session_start_time');
+
+  const [publicTrackingCode, setPublicTrackingCode] = useState<string | null>(initialTrackingCode);
+
+  const [role, setRole] = useState<UserRole>(() => {
+    if (hasActiveSession && initialPathRole && initialPathRole !== 'GATE_LOGIN') {
+      return initialPathRole;
+    }
+    return 'GATE_LOGIN';
+  });
+
+  const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
+    try {
+      const saved = sessionStorage.getItem('itsm_current_user');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    const admin = COMPANY_CONFIG.initialAdmin;
+    return {
+      name: admin?.name || 'Administrator IT',
+      email: admin?.email || 'admin.it@example.com',
+      nik: admin?.nik || 'ITM-00001',
+      role: 'IT_MANAGER',
+      division: admin?.division || 'IT Operations Management',
+      avatar: admin?.avatar || 'AI',
+    };
   });
   const [tickets, setTickets] = useState<Ticket[]>(loadInitialTickets);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(() => {
@@ -103,14 +179,204 @@ export default function App() {
   });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
-  // Helper to persist tickets
+  // Set Dynamic Document Title
+  useEffect(() => {
+    const org = COMPANY_CONFIG.brand.shortName || COMPANY_CONFIG.brand.organizationName || 'Enterprise';
+    document.title = `${COMPANY_CONFIG.brand.name} | ${org} ITSM`;
+  }, []);
+
+  // Sinkronisasi URL Web Address setiap kali Role berubah
+  useEffect(() => {
+    if (publicTrackingCode !== null) return;
+    setIsMobileSidebarOpen(false);
+    const targetPath = ROLE_PATHS[role] || '/login';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ role }, '', targetPath);
+    }
+  }, [role, publicTrackingCode]);
+
+  // Sinkronisasi Sesi Profil Karyawan ke SessionStorage
+  useEffect(() => {
+    if (role !== 'GATE_LOGIN' && currentUser) {
+      try {
+        sessionStorage.setItem('itsm_current_user', JSON.stringify(currentUser));
+      } catch (e) {}
+    }
+  }, [role, currentUser]);
+
+  // Handle Browser Back / Forward buttons (popstate)
+  useEffect(() => {
+    const handlePopState = () => {
+      const trackingCode = getTrackingCodeFromPath(window.location.pathname);
+      if (trackingCode !== null) {
+        setPublicTrackingCode(trackingCode);
+        return;
+      }
+      setPublicTrackingCode(null);
+
+      const matched = getRoleFromPath(window.location.pathname);
+      const isAuth = !!sessionStorage.getItem('itsm_session_start_time');
+      if (matched) {
+        if (matched === 'GATE_LOGIN') {
+          setRole('GATE_LOGIN');
+        } else if (isAuth) {
+          setRole(matched);
+        } else {
+          window.history.replaceState({ role: 'GATE_LOGIN' }, '', '/login');
+          setRole('GATE_LOGIN');
+        }
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Handle event navigasi tracking dari header atau tombol shortcut
+  useEffect(() => {
+    const handleTrackingEvent = (e: any) => {
+      const code = e?.detail?.code ?? '';
+      setPublicTrackingCode(code);
+    };
+    window.addEventListener('itsm_navigate_tracking', handleTrackingEvent);
+    return () => window.removeEventListener('itsm_navigate_tracking', handleTrackingEvent);
+  }, []);
+
+  // Manajemen Batas Sesi 30 Menit per User (1800 Detik) untuk Mencegah Server Overload
+  const SESSION_DURATION_SECONDS = 30 * 60; // 30 Menit = 1800 Detik
+  const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number>(() => {
+    try {
+      const stored = sessionStorage.getItem('itsm_session_start_time');
+      if (stored) {
+        const elapsed = Math.floor((Date.now() - parseInt(stored, 10)) / 1000);
+        return Math.max(0, SESSION_DURATION_SECONDS - elapsed);
+      }
+    } catch (e) {}
+    return SESSION_DURATION_SECONDS;
+  });
+  const [isSessionExpiredModalOpen, setIsSessionExpiredModalOpen] = useState(false);
+
+  // Live Timer Countdown Sesi 30 Menit & Auto-Logout dengan Auto-Save Darurat
+  useEffect(() => {
+    if (role === 'GATE_LOGIN') return;
+
+    let startStr = sessionStorage.getItem('itsm_session_start_time');
+    if (!startStr) {
+      startStr = Date.now().toString();
+      sessionStorage.setItem('itsm_session_start_time', startStr);
+    }
+    const startTime = parseInt(startStr, 10);
+
+    const timer = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      const remaining = Math.max(0, SESSION_DURATION_SECONDS - elapsed);
+      setSessionRemainingSeconds(remaining);
+
+      if (remaining <= 0) {
+        clearInterval(timer);
+        // Dispatch sinyal auto-save darurat untuk mengamankan seluruh form input yang sedang aktif
+        window.dispatchEvent(new CustomEvent('itsm_force_autosave'));
+        sessionStorage.removeItem('itsm_session_start_time');
+        sessionStorage.removeItem('itsm_current_user');
+        setIsSessionExpiredModalOpen(true);
+        setRole('GATE_LOGIN');
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [role]);
+
+  // Real-time Firestore sync & connection test
+  useEffect(() => {
+    testFirestoreConnection();
+    seedInitialFirestoreData();
+
+    // 1. Direct one-time fetch saat boot untuk memastikan state langsung terisi instan
+    fetchTicketsFromFirestore().then((initialCloudTickets) => {
+      if (initialCloudTickets.length > 0) {
+        setTickets(initialCloudTickets);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(initialCloudTickets));
+        } catch (_) {}
+      }
+    });
+
+    // 2. Subscribe to cloud tickets in real-time
+    let hasInitializedCloudSync = false;
+    const unsubscribeTickets = subscribeToTickets((cloudTickets) => {
+      if (!hasInitializedCloudSync) {
+        hasInitializedCloudSync = true;
+        // Check if there are unsynced tickets stored locally that are not yet in Cloud Firestore
+        const localSaved = loadInitialTickets();
+        const cloudIdSet = new Set(cloudTickets.map((t) => t.id));
+        const unsyncedTickets = localSaved.filter((t) => !cloudIdSet.has(t.id));
+        if (unsyncedTickets.length > 0) {
+          console.log('[Firestore] Migrating unsynced local tickets to Cloud Firestore:', unsyncedTickets.length);
+          unsyncedTickets.forEach((t) => {
+            saveTicketToFirestore(t).catch((err) =>
+              console.warn('[Firestore] Failed to migrate local ticket to Firestore:', err)
+            );
+          });
+        }
+      }
+
+      setTickets(cloudTickets);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudTickets));
+      } catch (e) {}
+      setSelectedTicket((prev) => {
+        if (!prev) return cloudTickets[0] || null;
+        const matched = cloudTickets.find((t) => t.id === prev.id);
+        return matched || cloudTickets[0] || null;
+      });
+    });
+
+    // Subscribe to cloud notifications in real-time
+    const unsubscribeNotifs = subscribeToNotifications((cloudNotifs) => {
+      if (cloudNotifs.length > 0) {
+        setNotifications(cloudNotifs);
+        try {
+          localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(cloudNotifs));
+        } catch (e) {}
+      }
+    });
+
+    return () => {
+      unsubscribeTickets();
+      unsubscribeNotifs();
+    };
+  }, []);
+
+  // Helper to persist tickets (both local cache and Cloud Firestore)
   const updateTicketsState = (newTickets: Ticket[]) => {
+    const currentIds = new Set(newTickets.map((t) => t.id));
+    const removed = tickets.filter((prev) => !currentIds.has(prev.id));
+
     setTickets(newTickets);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(newTickets));
     } catch (e) {
       console.error('Error storing tickets in localStorage', e);
+    }
+
+    if (newTickets.length === 0) {
+      clearAllTicketsInFirestore().catch((err) =>
+        console.warn('[Firestore] Async clear all warning:', err)
+      );
+    } else {
+      // Delete removed tickets from Cloud Firestore
+      removed.forEach((r) => {
+        deleteTicketFromFirestore(r.id).catch((err) =>
+          console.warn('[Firestore] Async delete warning:', err)
+        );
+      });
+      // Save current tickets to Cloud Firestore
+      newTickets.forEach((t) => {
+        saveTicketToFirestore(t).catch((err) =>
+          console.warn('[Firestore] Async save warning:', err)
+        );
+      });
     }
   };
 
@@ -158,10 +424,48 @@ export default function App() {
       }
       return updated;
     });
-    setActiveToast(newNotif);
-    setTimeout(() => {
-      setActiveToast((cur) => (cur?.id === newNotif.id ? null : cur));
-    }, 6000);
+    // Sync to Cloud Firestore
+    saveNotificationToFirestore(newNotif).catch((err) =>
+      console.warn('[Firestore] Async notif save warning:', err)
+    );
+    // Hanya tampilkan floating toast jika ditujukan untuk role/user yang sedang aktif
+    const isTargetRole = newNotif.targetRole === 'ALL' || newNotif.targetRole === role;
+    let isTargetUser = true;
+    if (role === 'EMPLOYEE' && (newNotif.targetNik || newNotif.targetSubmitterName || newNotif.targetEmail)) {
+      const myNik = (currentUser?.nik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const notifNik = (newNotif.targetNik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const matchNik = Boolean(myNik && notifNik && myNik === notifNik);
+
+      const myEmail = (currentUser?.email || '').trim().toLowerCase();
+      const notifEmail = (newNotif.targetEmail || '').trim().toLowerCase();
+      const matchEmail = Boolean(
+        myEmail &&
+          notifEmail &&
+          (myEmail === notifEmail ||
+            (myEmail.includes('@') &&
+              notifEmail.includes('@') &&
+              myEmail.split('@')[0] === notifEmail.split('@')[0]))
+      );
+
+      const myName = (currentUser?.name || '').trim().toLowerCase();
+      const notifName = (newNotif.targetSubmitterName || '').trim().toLowerCase();
+      const matchName = Boolean(
+        myName &&
+          notifName &&
+          (myName === notifName ||
+            myName.includes(notifName) ||
+            notifName.includes(myName))
+      );
+
+      isTargetUser = matchNik || matchEmail || matchName;
+    }
+
+    if (isTargetRole && isTargetUser) {
+      setActiveToast(newNotif);
+      setTimeout(() => {
+        setActiveToast((cur) => (cur?.id === newNotif.id ? null : cur));
+      }, 6000);
+    }
   };
 
   const handleSelectNotification = (notif: AppNotification) => {
@@ -213,10 +517,69 @@ export default function App() {
     });
   };
 
-  // Employee State
+  // Baca menu awal dari parameter URL jika ada (?menu=...)
+  const getInitialMenuFromUrl = (defaultMenu: string): string => {
+    if (typeof window === 'undefined') return defaultMenu;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlMenu = params.get('menu');
+      if (urlMenu) return urlMenu;
+    } catch (_) {}
+    return defaultMenu;
+  };
+
+  // State sinkronisasi refresh data otomatis saat menu berganti
+  const [isMenuSyncing, setIsMenuSyncing] = useState<boolean>(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [menuRefreshTimestamp, setMenuRefreshTimestamp] = useState<number>(() => Date.now());
+
+  // Fungsi sentral untuk menyegarkan seluruh data aplikasi baik cloud maupun lokal
+  const triggerDeepDataRefresh = async (options?: { silent?: boolean; notice?: string }) => {
+    setIsMenuSyncing(true);
+    setMenuRefreshTimestamp(Date.now());
+    if (!options?.silent) {
+      setSyncNotice(options?.notice || 'Menyegarkan & menyinkronkan data...');
+    }
+
+    try {
+      // 1. Re-fetch cloud tickets langsung dari Cloud Firestore
+      const remoteTickets = await fetchTicketsFromFirestore();
+      if (remoteTickets && remoteTickets.length > 0) {
+        setTickets(remoteTickets);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteTickets));
+        } catch (_) {}
+      }
+
+      // 2. Broadcast event storage agar seluruh child component membaca ulang data terbaru
+      window.dispatchEvent(new CustomEvent('itsm_employees_updated'));
+      window.dispatchEvent(new CustomEvent('itsm_assets_updated'));
+      window.dispatchEvent(new CustomEvent('itsm_digital_assets_updated'));
+      window.dispatchEvent(new CustomEvent('itsm_master_db_state_changed'));
+      window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new CustomEvent('itsm_sync_refresh', { detail: { timestamp: Date.now() } }));
+
+      // 3. Perbarui hitungan badge
+      setLiveEmployeeCount(getStoredEmployees().length);
+      setLiveInventoryCount(getStoredOfficeAssets().length);
+
+      if (!options?.silent) {
+        setSyncNotice('Data berhasil diperbarui (Real-Time)');
+        setTimeout(() => setSyncNotice(null), 1800);
+      }
+    } catch (err) {
+      console.warn('[DataSync] Error refreshing data:', err);
+    } finally {
+      setTimeout(() => {
+        setIsMenuSyncing(false);
+      }, 400);
+    }
+  };
+
+  // Employee State: Default langsung ke Form Input Tiket Baru (Sesuai Arahan Manajemen)
   const [employeeTab, setEmployeeTab] = useState<
     'dashboard' | 'create_ticket' | 'ticket_created_success' | 'my_tickets' | 'ticket_history' | 'self_service'
-  >('dashboard');
+  >(() => getInitialMenuFromUrl('create_ticket') as any);
   const [myTicketSubTab, setMyTicketSubTab] = useState<'on_desk' | 'in_progress' | 'resolved'>('in_progress');
   const [lastCreatedTicket, setLastCreatedTicket] = useState<{
     referenceCode: string;
@@ -230,13 +593,75 @@ export default function App() {
   } | null>(null);
 
   // Technician State: Default next flow adalah Antrean Tiket (Note 3)
-  const [technicianMenu, setTechnicianMenu] = useState<string>('queue');
+  const [technicianMenu, setTechnicianMenu] = useState<string>(() => getInitialMenuFromUrl('queue'));
 
   // IT Manager State: Default next flow adalah Verifikasi & Approval
-  const [managerMenu, setManagerMenu] = useState<string>('verification');
+  const [managerMenu, setManagerMenu] = useState<string>(() => getInitialMenuFromUrl('verification'));
 
   // General Affairs State (Under Human Capital): Default adalah Database Inventaris Kantor
-  const [gaMenu, setGaMenu] = useState<string>('office_inventory');
+  const [gaMenu, setGaMenu] = useState<string>(() => getInitialMenuFromUrl('office_inventory'));
+
+  // Navigation Handlers with automatic deep data refresh & URL sync
+  const handleSelectManagerMenu = (menuId: string) => {
+    setManagerMenu(menuId);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('menu', menuId);
+      window.history.replaceState({ role, menu: menuId }, '', url.toString());
+    }
+    triggerDeepDataRefresh({ notice: 'Memperbarui data menu...' });
+  };
+
+  const handleSelectGaMenu = (menuId: string) => {
+    setGaMenu(menuId);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('menu', menuId);
+      window.history.replaceState({ role, menu: menuId }, '', url.toString());
+    }
+    triggerDeepDataRefresh({ notice: 'Memperbarui data menu...' });
+  };
+
+  const handleSelectTechnicianMenu = (menuId: string) => {
+    setTechnicianMenu(menuId);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('menu', menuId);
+      window.history.replaceState({ role, menu: menuId }, '', url.toString());
+    }
+    if (menuId === 'on_desk') {
+      const match = tickets.find((t) => t.status === 'ON_DESK');
+      if (match && selectedTicket?.status !== 'ON_DESK') {
+        setSelectedTicket(match);
+      }
+    } else if (menuId === 'in_progress') {
+      const match = tickets.find((t) => t.status === 'IN_PROGRESS');
+      if (match && selectedTicket?.status !== 'IN_PROGRESS') {
+        setSelectedTicket(match);
+      }
+    } else if (menuId === 'verification') {
+      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
+      if (match && selectedTicket?.status !== 'UNDER_VERIFICATION') {
+        setSelectedTicket(match);
+      }
+    } else if (menuId === 'resolved_history') {
+      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
+      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED') {
+        setSelectedTicket(match);
+      }
+    }
+    triggerDeepDataRefresh({ notice: 'Memperbarui data menu...' });
+  };
+
+  const handleSelectEmployeeTab = (tab: typeof employeeTab) => {
+    setEmployeeTab(tab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('menu', tab);
+      window.history.replaceState({ role, menu: tab }, '', url.toString());
+    }
+    triggerDeepDataRefresh({ notice: 'Memperbarui data form...' });
+  };
 
   // Global Hardware Diagnostic Modal State
   const [globalSpecsModalOpen, setGlobalSpecsModalOpen] = useState(false);
@@ -248,13 +673,7 @@ export default function App() {
       setGlobalSpecsData(t.deviceSpecs || getDeviceSpecification(t.device, t.assetTag));
       setGlobalSpecsRefCode(t.referenceCode);
     } else {
-      setGlobalSpecsData(
-        getDeviceSpecification(
-          role === 'EMPLOYEE'
-            ? 'Laptop ASUS ROG Strix G16 (Windows 11 Enterprise)'
-            : 'Laptop ThinkPad T14 (Windows 11 Pro)'
-        )
-      );
+      setGlobalSpecsData(getDeviceSpecification('live'));
       setGlobalSpecsRefCode(undefined);
     }
     setGlobalSpecsModalOpen(true);
@@ -371,29 +790,59 @@ export default function App() {
     const registeredEmployees = getStoredEmployees();
 
     if (newRole === 'EMPLOYEE') {
-      const registered =
-        registeredEmployees.find(
-          (e) =>
-            e.googleStatus !== 'SUSPENDED' &&
-            (e.role.toLowerCase().includes('karyawan') || e.nik.startsWith('EMP'))
-        ) || registeredEmployees[0];
+      // Pertahankan profil karyawan yang sudah login saat ini jika ada
+      let registered: UserProfile | null = currentUser && currentUser.role === 'EMPLOYEE' ? currentUser : null;
+      if (!registered) {
+        try {
+          const saved = sessionStorage.getItem('itsm_current_user');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.role === 'EMPLOYEE') registered = parsed;
+          }
+        } catch (_) {}
+      }
+      if (!registered) {
+        const found =
+          registeredEmployees.find(
+            (e) => e.googleStatus !== 'SUSPENDED' && (e.role === 'Karyawan' || e.role === 'Direktur')
+          ) || {
+            name: 'Budi Santoso',
+            email: 'budi.santoso@example.com',
+            nik: 'EMP-00101',
+            division: 'Divisi Operasional',
+            role: 'Karyawan',
+            googleStatus: 'ACTIVE' as const,
+            avatar: 'BS',
+            joinDate: '15 Jan 2025',
+          };
+        registered = {
+          name: found.name,
+          email: found.email,
+          nik: found.nik,
+          role: 'EMPLOYEE',
+          division: found.division,
+          avatar: found.avatar,
+          officialRoleTitle: found.role,
+        };
+      }
 
-      setCurrentUser({
-        name: registered.name,
-        email: registered.email,
-        nik: registered.nik,
-        role: 'EMPLOYEE',
-        division: registered.division,
-        avatar: registered.avatar,
-      });
-      setEmployeeTab('dashboard');
+      setCurrentUser(registered);
+      setEmployeeTab('create_ticket');
     } else if (newRole === 'TECHNICIAN') {
+      const techFallback = CORPORATE_MASTER_EMPLOYEES.find((e) => e.role === 'IT Staff') || {
+        name: 'Staf IT Support',
+        email: 'support.it@example.com',
+        nik: 'TECH-00001',
+        role: 'IT Staff',
+        googleStatus: '2FA_ENFORCED' as const,
+        avatar: 'IT',
+        division: 'IT Support & Operations',
+        joinDate: '26 Okt 2026',
+      };
       const registered =
         registeredEmployees.find(
-          (e) =>
-            e.googleStatus !== 'SUSPENDED' &&
-            (e.role.toLowerCase().includes('teknisi') || e.nik.startsWith('TECH'))
-        ) || registeredEmployees[6];
+          (e) => e.googleStatus !== 'SUSPENDED' && e.role === 'IT Staff'
+        ) || techFallback;
 
       setCurrentUser({
         name: registered.name,
@@ -402,15 +851,24 @@ export default function App() {
         role: 'TECHNICIAN',
         division: registered.division,
         avatar: registered.avatar,
+        officialRoleTitle: registered.role,
       });
       setTechnicianMenu('queue');
     } else if (newRole === 'IT_MANAGER') {
+      const adminFallback = {
+        name: COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT',
+        email: COMPANY_CONFIG.initialAdmin?.email || 'admin.it@example.com',
+        nik: COMPANY_CONFIG.initialAdmin?.nik || 'ITM-00001',
+        role: 'IT Manager',
+        googleStatus: '2FA_ENFORCED' as const,
+        avatar: COMPANY_CONFIG.initialAdmin?.avatar || 'AI',
+        division: COMPANY_CONFIG.initialAdmin?.division || 'IT Operations & Infrastructure',
+        joinDate: '26 Okt 2026',
+      };
       const registered =
         registeredEmployees.find(
-          (e) =>
-            e.googleStatus !== 'SUSPENDED' &&
-            (e.role.toLowerCase().includes('it operations manager') || e.nik.startsWith('ITM'))
-        ) || registeredEmployees[10];
+          (e) => e.googleStatus !== 'SUSPENDED' && e.role === 'IT Manager'
+        ) || adminFallback;
 
       setCurrentUser({
         name: registered.name,
@@ -419,15 +877,33 @@ export default function App() {
         role: 'IT_MANAGER',
         division: registered.division,
         avatar: registered.avatar,
+        officialRoleTitle: registered.role,
       });
       setManagerMenu('verification');
     } else if (newRole === 'GENERAL_AFFAIRS') {
+      const gaFallback = CORPORATE_MASTER_EMPLOYEES.find(
+        (e) =>
+          e.role === 'Human Capital Supervisor' ||
+          e.role === 'HC Staff' ||
+          e.role === 'General Affairs Staff'
+      ) || {
+        name: 'GA & HC Operations',
+        email: 'ga.hc@example.com',
+        nik: 'GA-00001',
+        role: 'Human Capital Supervisor',
+        division: 'Human Capital Directorate',
+        avatar: 'GA',
+        googleStatus: '2FA_ENFORCED' as const,
+        joinDate: '10 Jan 2025',
+      };
       const registered =
         registeredEmployees.find(
           (e) =>
             e.googleStatus !== 'SUSPENDED' &&
-            (e.role.toLowerCase().includes('general affairs') || e.nik.startsWith('GA'))
-        ) || registeredEmployees[1];
+            (e.role === 'Human Capital Supervisor' ||
+              e.role === 'HC Staff' ||
+              e.role === 'General Affairs Staff')
+        ) || gaFallback;
 
       setCurrentUser({
         name: registered.name,
@@ -436,6 +912,7 @@ export default function App() {
         role: 'GENERAL_AFFAIRS',
         division: registered.division,
         avatar: registered.avatar,
+        officialRoleTitle: registered.role,
       });
       setGaMenu('office_inventory');
     }
@@ -460,29 +937,34 @@ export default function App() {
       localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(cleanNotifs));
     } catch (e) {}
 
-    // Navigate to create ticket tab in employee
-    setRole('EMPLOYEE');
-    setCurrentUser({
-      name: 'Rian Anggoro',
-      email: 'karyawan.rian@kantor.co.id',
-      nik: 'EMP-88204',
-      role: 'EMPLOYEE',
-      division: 'FinOps Department',
-      avatar: 'RA',
-    });
-    setEmployeeTab('create_ticket');
-
-    alert('Database tiket berhasil dikosongkan (0 tiket)! Anda dialihkan ke formulir "Input Tiket Baru" di Portal Karyawan.');
+    // Tetap berada di portal dan halaman pengguna yang sedang aktif (tidak loncat ke IT Manager)
+    alert('Seluruh data tiket demo berhasil dibersihkan (database 0 tiket). Anda tetap berada di halaman portal saat ini.');
   };
 
   const handleLoadSampleDatabase = () => {
     updateTicketsState(INITIAL_TICKETS);
-    setSelectedTicket(INITIAL_TICKETS[0]);
-    alert('Data sampel demo (#TKT-2023-0855) berhasil dimuat kembali ke antrean.');
+    setSelectedTicket(INITIAL_TICKETS.length > 0 ? INITIAL_TICKETS[0] : null);
+    alert('Database tiket bersih aktif (0 tiket bawaan).');
   };
 
   const handleResetSingleTicket = () => {
     handleClearDatabaseToEmpty();
+  };
+
+  const handleRefreshTickets = async () => {
+    try {
+      const remote = await fetchTicketsFromFirestore();
+      if (remote.length > 0) {
+        setTickets(remote);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+        } catch (_) {}
+      }
+      const myCount = remote.filter(isEmployeeTicket).length;
+      alert(`✓ Status berhasil disinkronkan langsung dari Cloud Firestore! Terdeteksi ${remote.length} tiket aktif di sistem (${myCount} tiket milik Anda).`);
+    } catch (e) {
+      alert('Gagal menyinkronkan status dari Cloud Firestore. Mohon periksa koneksi internet.');
+    }
   };
 
   // Handle new ticket submission from employee
@@ -502,6 +984,9 @@ export default function App() {
     otherDeviceName?: string;
     isOtherDevice?: boolean;
     isNonDeviceService?: boolean;
+    reporterName?: string;
+    reporterDivision?: string;
+    reporterNik?: string;
   }) => {
     const priorityLabels: Record<TicketPriority, string> = {
       P1: 'P1 Kritis',
@@ -523,9 +1008,10 @@ export default function App() {
       device: data.device,
       assetTag: data.assetTag,
       ownership: data.ownership || 'Milik Perusahaan (Aset Inventaris)',
-      submitterName: currentUser.name || 'Rian Anggoro',
-      submitterDivision: currentUser.division || 'FinOps (EMP-88204)',
-      submitterNik: currentUser.nik || 'EMP-88204',
+      submitterName: data.reporterName || currentUser.name || 'Karyawan',
+      submitterDivision: data.reporterDivision || currentUser.division || 'Divisi Operasional',
+      submitterNik: data.reporterNik || currentUser.nik || 'EMP-77102',
+      submitterEmail: currentUser.email || '',
       technicianName: 'Meja Triage IT Desk',
       technicianRole: 'On-Desk Triage',
       technicianAvatar: 'IT',
@@ -536,12 +1022,12 @@ export default function App() {
       slaRemainingMinutes: data.priority === 'P1' ? 60 : data.priority === 'P2' ? 240 : data.priority === 'P3' ? 480 : 1440,
       slaTargetFormatted: data.priority === 'P1' ? '< 1 Jam' : data.priority === 'P2' ? '< 4 Jam' : data.priority === 'P3' ? '< 8 Jam' : '< 24 Jam',
       progressPercent: 5,
-      location: `${currentUser.division || 'FinOps'} Workstation`,
+      location: `${currentUser.division || 'Divisi Operasional'} Workstation`,
       benchStation: 'Lab NOC Triage Meja #01',
       aiConfidence: '96.5%',
       logs: [
-        { time: 'Baru Saja', tag: '[SUBMIT]', message: `Tiket baru didaftarkan via Portal Karyawan oleh ${currentUser.name || 'Rian Anggoro'}.`, type: 'system' as const },
-        { time: 'Baru Saja', tag: '[AI-TRIAGE]', message: `AI Analyzer mendeteksi kendala ${data.category}. Otomatis masuk antrean On-Desk Workspace Teknisi.`, type: 'ai' as const },
+        { time: 'Baru Saja', tag: '[SUBMIT]', message: `Tiket baru didaftarkan via Portal Karyawan oleh ${currentUser.name || 'Karyawan'}.`, type: 'system' as const },
+        { time: 'Baru Saja', tag: '[TRIAGE]', message: `Tiket berhasil masuk antrean On-Desk Workspace Teknisi (Triage Manual Helpdesk).`, type: 'system' as const },
       ],
       evidenceFiles: [
         { name: 'telemetri_intake.log', size: '22 KB', type: 'log', verified: true }
@@ -557,7 +1043,9 @@ export default function App() {
     const initialPartial: Ticket = newTicketBase as unknown as Ticket;
     const generatedWorkflow = getTicketWorkflow(initialPartial);
     const generatedRCA = getTicketRCA(initialPartial);
-    const generatedSpecs = getDeviceSpecification(data.device, data.assetTag);
+    const generatedSpecs = data.isNonDeviceService
+      ? getDeviceSpecification('Layanan Non-Perangkat (Akses/Software)')
+      : getDeviceSpecification(data.device, data.assetTag);
 
     const newTicket: Ticket = {
       ...newTicketBase,
@@ -571,19 +1059,41 @@ export default function App() {
     updateTicketsState(nextTickets);
     setSelectedTicket(newTicket);
     setLastCreatedTicket(data);
-    setEmployeeTab('ticket_created_success');
+    if (role === 'GENERAL_AFFAIRS') {
+      setGaMenu('ticket_created_success');
+    } else {
+      setEmployeeTab('ticket_created_success');
+    }
 
-    // Trigger Notifikasi 1: Staf IT mendapatkan pemberitahuan tiket on desk untuk meninjau permasalahan tiket baru karyawan
+    // Trigger Notifikasi 1A: Staf IT mendapatkan pemberitahuan tiket on desk untuk meninjau permasalahan tiket baru karyawan
     addNotification({
       type: 'ON_DESK_NEW',
       title: 'Tiket Baru di Meja On-Desk',
-      message: `Tiket #${data.referenceCode} ("${data.title}") diajukan oleh ${currentUser.name || 'Rian Anggoro'} (${currentUser.division || 'FinOps'}). Menunggu peninjauan teknis di On-Desk Planner.`,
+      message: `Tiket #${data.referenceCode} ("${data.title}") diajukan oleh ${currentUser.name || 'Karyawan'} (${currentUser.division || 'Divisi Operasional'}). Menunggu peninjauan teknis di On-Desk Planner.`,
       ticketId: newTicket.id,
       referenceCode: data.referenceCode,
       targetRole: 'TECHNICIAN',
       actionTarget: {
         role: 'TECHNICIAN',
         screen: 'on_desk',
+      },
+    });
+
+    // Trigger Notifikasi 1B: Karyawan pelapor mendapatkan konfirmasi bahwa tiket berhasil masuk ke antrean On-Desk
+    addNotification({
+      type: 'ON_DESK_NEW',
+      title: 'Tiket Berhasil Diajukan',
+      message: `Tiket #${data.referenceCode} ("${data.title}") berhasil diajukan dan masuk ke antrean On-Desk untuk ditinjau oleh staf IT.`,
+      ticketId: newTicket.id,
+      referenceCode: data.referenceCode,
+      targetRole: 'EMPLOYEE',
+      targetNik: currentUser.nik,
+      targetSubmitterName: currentUser.name,
+      targetEmail: currentUser.email,
+      actionTarget: {
+        role: 'EMPLOYEE',
+        screen: 'my_tickets',
+        subTab: 'on_desk',
       },
     });
   };
@@ -622,15 +1132,15 @@ export default function App() {
       P4: 'P4 Rendah',
     };
 
-    const submitterName = data.reporterName || 'Rian Anggoro';
-    const submitterDivision = data.reporterDivision || 'FinOps (EMP-88204)';
-    const submitterNik = data.reporterNik || 'EMP-88204';
+    const submitterName = data.reporterName || 'Karyawan';
+    const submitterDivision = data.reporterDivision || 'Divisi Operasional';
+    const submitterNik = data.reporterNik || 'EMP-77102';
 
     const assignedTech = data.assignedTechnician || {
-      name: currentUser.name || 'Reza Pratama',
+      name: currentUser.name || 'Staf IT Support',
       role: 'Staf IT Specialist',
-      avatar: currentUser.avatar || 'RP',
-      nik: 'TECH-99104',
+      avatar: currentUser.avatar || 'IT',
+      nik: 'TECH-00001',
     };
 
     const newTicketBase = {
@@ -690,7 +1200,9 @@ export default function App() {
     const initialPartial: Ticket = newTicketBase as unknown as Ticket;
     const generatedWorkflow = getTicketWorkflow(initialPartial);
     const generatedRCA = getTicketRCA(initialPartial);
-    const generatedSpecs = getDeviceSpecification(data.device, data.assetTag);
+    const generatedSpecs = data.isNonDeviceService
+      ? getDeviceSpecification('Layanan Non-Perangkat (Akses/Software)')
+      : getDeviceSpecification(data.device, data.assetTag);
 
     const newTicket: Ticket = {
       ...newTicketBase,
@@ -713,6 +1225,8 @@ export default function App() {
       ticketId: newTicket.id,
       referenceCode: data.referenceCode,
       targetRole: 'EMPLOYEE',
+      targetNik: submitterNik,
+      targetSubmitterName: submitterName,
       actionTarget: {
         role: 'EMPLOYEE',
         screen: 'my_tickets',
@@ -732,14 +1246,14 @@ export default function App() {
             ...target,
             status: 'IN_PROGRESS' as const,
             statusLabel: 'Sedang Ditangani',
-            technicianName: currentUser.name || 'Reza Pratama',
+            technicianName: currentUser.name || 'Staf IT Support',
             technicianRole: 'Tech L2 • Assigned Specialist',
-            technicianAvatar: currentUser.avatar || 'RP',
+            technicianAvatar: currentUser.avatar || 'IT',
             workflowSteps: target.workflowSteps || t.workflowSteps,
             rcaAnalysis: target.rcaAnalysis || t.rcaAnalysis,
             logs: [
               ...t.logs,
-              { time: 'Baru Saja', tag: '[DISPATCH]', message: `Workflow disetujui oleh teknisi ${currentUser.name || 'Reza Pratama'}. Pengerjaan investigasi teknis dimulai.`, type: 'tech' as const },
+              { time: 'Baru Saja', tag: '[DISPATCH]', message: `Workflow disetujui oleh teknisi ${currentUser.name || 'Staf IT Support'}. Pengerjaan investigasi teknis dimulai.`, type: 'tech' as const },
             ],
           }
         : t
@@ -753,10 +1267,12 @@ export default function App() {
     addNotification({
       type: 'TICKET_IN_PROGRESS',
       title: 'Tiket Diambil oleh Staf IT',
-      message: `Tiket #${target.referenceCode} telah diambil oleh ${currentUser.name || 'Reza Pratama'} dan kini berstatus Dalam Pengerjaan. Anda dapat langsung melacak progres pengerjaan di Tiket Saya > Dalam Pengerjaan.`,
+      message: `Tiket #${target.referenceCode} telah diambil oleh ${currentUser.name || 'Staf IT Support'} dan kini berstatus Dalam Pengerjaan. Anda dapat langsung melacak progres pengerjaan di Tiket Saya > Dalam Pengerjaan.`,
       ticketId: target.id,
       referenceCode: target.referenceCode,
       targetRole: 'EMPLOYEE',
+      targetNik: target.submitterNik,
+      targetSubmitterName: target.submitterName,
       actionTarget: {
         role: 'EMPLOYEE',
         screen: 'my_tickets',
@@ -794,7 +1310,7 @@ export default function App() {
               requestedAt: 'Hari ini, Baru Saja',
               type: payload.type,
               message: payload.message,
-              technicianName: currentUser.name || 'Reza Pratama',
+              technicianName: currentUser.name || 'Staf IT Support',
               channels: payload.channels,
               isResolved: false,
             },
@@ -822,6 +1338,8 @@ export default function App() {
       ticketId: target.id,
       referenceCode: target.referenceCode,
       targetRole: 'EMPLOYEE',
+      targetNik: target.submitterNik,
+      targetSubmitterName: target.submitterName,
       actionTarget: {
         role: 'EMPLOYEE',
         screen: 'my_tickets',
@@ -892,14 +1410,30 @@ export default function App() {
         },
       });
     } else {
-      // Trigger Notifikasi 3A: Pengerjaan tuntas, staf karyawan mendapatkan pemberitahuan verifikasi IT Manager
+      // Trigger Notifikasi 3A1 ke IT Manager: Tiket siap untuk audit & verifikasi kepatuhan SOP Tier-1
       addNotification({
         type: 'MANAGER_REVIEW',
-        title: 'Verifikasi Tier-1: Review IT Manager',
-        message: `Seluruh checklist & to-do list pengerjaan tiket #${selectedTicket.referenceCode} telah diselesaikan oleh ${selectedTicket.technicianName}. Saat ini sedang dalam tahap verifikasi kepatuhan SOP oleh IT Operations Manager.`,
+        title: 'Tiket Menunggu Verifikasi Tier-1',
+        message: `Pengerjaan perbaikan tiket #${selectedTicket.referenceCode} ("${selectedTicket.title}") telah diselesaikan oleh Teknisi ${selectedTicket.technicianName || currentUser.name}. Menunggu verifikasi kepatuhan SOP oleh IT Operations Manager.`,
+        ticketId: selectedTicket.id,
+        referenceCode: selectedTicket.referenceCode,
+        targetRole: 'IT_MANAGER',
+        actionTarget: {
+          role: 'IT_MANAGER',
+          screen: 'verification',
+        },
+      });
+
+      // Trigger Notifikasi 3A2 ke Karyawan: Status pengerjaan tuntas & sedang diaudit SOP oleh IT Manager
+      addNotification({
+        type: 'MANAGER_REVIEW',
+        title: 'Pengerjaan Tuntas • Menunggu Verifikasi SOP',
+        message: `Seluruh checklist pengerjaan tiket #${selectedTicket.referenceCode} telah diselesaikan oleh ${selectedTicket.technicianName || currentUser.name}. Saat ini sedang dalam tahap verifikasi kepatuhan SOP oleh IT Operations Manager sebelum validasi akhir oleh Anda.`,
         ticketId: selectedTicket.id,
         referenceCode: selectedTicket.referenceCode,
         targetRole: 'EMPLOYEE',
+        targetNik: selectedTicket.submitterNik,
+        targetSubmitterName: selectedTicket.submitterName,
         actionTarget: {
           role: 'EMPLOYEE',
           screen: 'my_tickets',
@@ -921,7 +1455,7 @@ export default function App() {
               {
                 time: 'Baru Saja',
                 tag: '[MGR-APPROVED]',
-                message: 'IT Operations Manager (Bpk. Hendra Gunawan) menyetujui seluruh kepatuhan SOP pengerjaan tiket.',
+                message: `IT Operations Manager (${COMPANY_CONFIG.initialAdmin?.name || 'IT Manager'}) menyetujui seluruh kepatuhan SOP pengerjaan tiket.`,
                 type: 'system' as const,
               },
             ],
@@ -934,7 +1468,7 @@ export default function App() {
       setSelectedTicket(updated);
     }
 
-    // Trigger Notifikasi 3B: IT Manager menyetujui, staf karyawan mendapatkan notifikasi validasi pekerjaan staf IT di portal karyawan
+    // Trigger Notifikasi 3B1: IT Manager menyetujui, staf karyawan mendapatkan notifikasi validasi pekerjaan staf IT di portal karyawan
     addNotification({
       type: 'CLIENT_VALIDATION',
       title: 'IT Manager Setuju • Validasi Hasil Pekerjaan',
@@ -942,10 +1476,26 @@ export default function App() {
       ticketId: ticketId,
       referenceCode: updated?.referenceCode,
       targetRole: 'EMPLOYEE',
+      targetNik: updated?.submitterNik,
+      targetSubmitterName: updated?.submitterName,
       actionTarget: {
         role: 'EMPLOYEE',
         screen: 'my_tickets',
         subTab: 'resolved',
+      },
+    });
+
+    // Trigger Notifikasi 3B2 ke Staf IT (Teknisi): Tiket disetujui IT Manager & diteruskan ke klien
+    addNotification({
+      type: 'CLIENT_VALIDATION',
+      title: 'SOP Tier-1 Disetujui IT Manager',
+      message: `Tiket #${updated?.referenceCode || ticketId} telah disetujui oleh IT Manager dan kini diteruskan ke pemohon (${updated?.submitterName || 'Karyawan'}) untuk validasi akhir & rating kepuasan.`,
+      ticketId: ticketId,
+      referenceCode: updated?.referenceCode,
+      targetRole: 'TECHNICIAN',
+      actionTarget: {
+        role: 'TECHNICIAN',
+        screen: 'verification',
       },
     });
   };
@@ -976,7 +1526,7 @@ export default function App() {
             {
               time: 'Baru Saja',
               tag: '[MGR-REVISION]',
-              message: `IT Operations Manager (Bpk. Hendra Gunawan) meminta perbaikan (Revisi #${newRevCount}): "${revisionNotes}". Status pekerjaan dikembalikan ke Dalam Pengerjaan teknisi ${t.technicianName}.`,
+              message: `IT Operations Manager (${COMPANY_CONFIG.initialAdmin?.name || 'IT Manager'}) meminta perbaikan (Revisi #${newRevCount}): "${revisionNotes}". Status pekerjaan dikembalikan ke Dalam Pengerjaan teknisi ${t.technicianName}.`,
               type: 'system' as const,
             },
           ],
@@ -995,7 +1545,7 @@ export default function App() {
     addNotification({
       type: 'REVISION_REQUIRED',
       title: `Revisi Pekerjaan dari IT Manager (#${newRevCount})`,
-      message: `Bpk. Hendra Gunawan meminta perbaikan pada tiket #${updated?.referenceCode || ticketId}: "${revisionNotes}". Silakan sempurnakan to-do list pengerjaan di Dalam Pengerjaan.`,
+      message: `${COMPANY_CONFIG.initialAdmin?.name || 'IT Operations Manager'} meminta perbaikan pada tiket #${updated?.referenceCode || ticketId}: "${revisionNotes}". Silakan sempurnakan to-do list pengerjaan di Dalam Pengerjaan.`,
       ticketId: ticketId,
       referenceCode: updated?.referenceCode,
       targetRole: 'TECHNICIAN',
@@ -1044,7 +1594,7 @@ export default function App() {
       setSelectedTicket(updated);
     }
 
-    // Trigger Notifikasi 4: Setelah tiket ditutup, staf IT yang terkait diberitahukan tersimpan di riwayat pekerjaan
+    // Trigger Notifikasi 4A: Setelah tiket ditutup, staf IT yang terkait diberitahukan tersimpan di riwayat pekerjaan
     addNotification({
       type: 'TICKET_CLOSED_HISTORY',
       title: 'Tiket Selesai & Tersimpan di Riwayat',
@@ -1055,6 +1605,36 @@ export default function App() {
       actionTarget: {
         role: 'TECHNICIAN',
         screen: 'resolved_history',
+      },
+    });
+
+    // Trigger Notifikasi 4B ke Karyawan: Konfirmasi tiket telah selesai divalidasi & ditutup
+    addNotification({
+      type: 'TICKET_CLOSED_HISTORY',
+      title: 'Tiket Selesai Ditutup & Diarsipkan',
+      message: `Terima kasih atas penilaian Anda (${rating}/5 Bintang). Tiket #${updated?.referenceCode || ticketId} telah resmi diselesaikan dan diarsipkan di Riwayat Tiket.`,
+      ticketId: ticketId,
+      referenceCode: updated?.referenceCode,
+      targetRole: 'EMPLOYEE',
+      targetNik: updated?.submitterNik || currentUser.nik,
+      targetSubmitterName: updated?.submitterName || currentUser.name,
+      actionTarget: {
+        role: 'EMPLOYEE',
+        screen: 'ticket_history',
+      },
+    });
+
+    // Trigger Notifikasi 4C ke IT Manager: Ringkasan penyelesaian kasus
+    addNotification({
+      type: 'TICKET_CLOSED_HISTORY',
+      title: `Tiket #${updated?.referenceCode || ticketId} Ditutup Klien (${rating}★)`,
+      message: `Tiket #${updated?.referenceCode || ticketId} telah divalidasi oleh pemohon (${currentUser.name}) dengan skor kepuasan ${rating}/5 bintang. Kasus resmi ditutup dan diarsipkan.`,
+      ticketId: ticketId,
+      referenceCode: updated?.referenceCode,
+      targetRole: 'IT_MANAGER',
+      actionTarget: {
+        role: 'IT_MANAGER',
+        screen: 'verification',
       },
     });
 
@@ -1092,7 +1672,7 @@ export default function App() {
       setSelectedTicket(updated);
     }
 
-    // Trigger Notifikasi 4: Setelah tiket ditutup, staf IT yang terkait diberitahukan tersimpan di riwayat pekerjaan
+    // Trigger Notifikasi 4A: Setelah tiket ditutup, staf IT yang terkait diberitahukan tersimpan di riwayat pekerjaan
     addNotification({
       type: 'TICKET_CLOSED_HISTORY',
       title: 'Tiket Selesai & Tersimpan di Riwayat',
@@ -1103,6 +1683,22 @@ export default function App() {
       actionTarget: {
         role: 'TECHNICIAN',
         screen: 'resolved_history',
+      },
+    });
+
+    // Trigger Notifikasi 4B ke Karyawan: Konfirmasi tiket ditutup
+    addNotification({
+      type: 'TICKET_CLOSED_HISTORY',
+      title: 'Tiket Selesai Ditutup & Diarsipkan',
+      message: `Tiket #${updated?.referenceCode || ticketId} telah resmi ditutup dan diarsipkan di Riwayat Tiket.`,
+      ticketId: ticketId,
+      referenceCode: updated?.referenceCode,
+      targetRole: 'EMPLOYEE',
+      targetNik: updated?.submitterNik || currentUser.nik,
+      targetSubmitterName: updated?.submitterName || currentUser.name,
+      actionTarget: {
+        role: 'EMPLOYEE',
+        screen: 'ticket_history',
       },
     });
   };
@@ -1281,39 +1877,50 @@ export default function App() {
     });
   };
 
-  // Helper for matching employee tickets
+  // Helper for matching employee tickets (Koleksi tiket milik karyawan pelapor yang sedang aktif login)
   const isEmployeeTicket = (t: Ticket) => {
-    // 1. Kasus sampel / demo interaktif (selalu aktif di portal karyawan untuk demo)
-    if (t.isDemoTicket || t.referenceCode === 'TKT-2023-0855') return true;
+    if (!currentUser) return false;
 
-    // 2. Tiket yang sesuai dengan profil karyawan yang sedang login
-    if (
-      (currentUser.nik && t.submitterNik === currentUser.nik) ||
-      (currentUser.name && t.submitterName === currentUser.name)
-    ) {
-      return true;
-    }
+    // 1. Cocokkan NIK karyawan (tahan variasi spasi / karakter non-alphanumeric)
+    const currentNikClean = (currentUser.nik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const submitterNikClean = (t.submitterNik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const matchNik = Boolean(currentNikClean && submitterNikClean && currentNikClean === submitterNikClean);
 
-    // 3. Akun simulasi / demo fallback
-    if (
-      t.submitterNik === 'EMP-77102' ||
-      t.submitterName === 'Siti Nurhaliza' ||
-      t.submitterNik === 'EMP-88204' ||
-      t.submitterName === 'Rian Anggoro' ||
-      t.submitterNik === 'EMP-11099' ||
-      Boolean(t.submitterName && t.submitterName.includes('Budi Santoso'))
-    ) {
-      return true;
-    }
+    // 2. Cocokkan Email resmi korporat
+    const currentEmail = (currentUser.email || '').trim().toLowerCase();
+    const submitterEmail = (t.submitterEmail || '').trim().toLowerCase();
+    const matchEmail = Boolean(
+      currentEmail &&
+        submitterEmail &&
+        (currentEmail === submitterEmail ||
+          (currentEmail.includes('@') &&
+            submitterEmail.includes('@') &&
+            currentEmail.split('@')[0] === submitterEmail.split('@')[0]))
+    );
 
-    return !t.submitterNik;
+    // 3. Cocokkan Nama lengkap karyawan (termasuk kecocokan substring/nama panggilan)
+    const currentName = (currentUser.name || '').trim().toLowerCase();
+    const submitterName = (t.submitterName || '').trim().toLowerCase();
+    const matchName = Boolean(
+      currentName &&
+        submitterName &&
+        (currentName === submitterName ||
+          currentName.includes(submitterName) ||
+          submitterName.includes(currentName))
+    );
+
+    // Jika salah satu dari NIK, Email, atau Nama cocok, maka tiket ini milik karyawan aktif
+    return matchNik || matchEmail || matchName;
   };
 
+  // Koleksi tiket khusus milik karyawan yang sedang aktif login
+  const myEmployeeTickets = tickets.filter(isEmployeeTicket);
+
   // Counts for Sidebars (fully reactive and synchronised with canvas tabs)
-  const employeeOnDeskCount = tickets.filter((t) => isEmployeeTicket(t) && t.status === 'ON_DESK').length;
-  const employeeInProgressCount = tickets.filter((t) => isEmployeeTicket(t) && t.status === 'IN_PROGRESS').length;
-  const employeeResolvedCount = tickets.filter((t) => isEmployeeTicket(t) && t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed).length;
-  const employeeHistoryCount = tickets.filter((t) => isEmployeeTicket(t) && (t.status === 'RESOLVED' || t.status === 'CLOSED' || t.isFinalClosed)).length;
+  const employeeOnDeskCount = myEmployeeTickets.filter((t) => t.status === 'ON_DESK').length;
+  const employeeInProgressCount = myEmployeeTickets.filter((t) => t.status === 'IN_PROGRESS').length;
+  const employeeResolvedCount = myEmployeeTickets.filter((t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed).length;
+  const employeeHistoryCount = myEmployeeTickets.filter((t) => (t.status === 'RESOLVED' || t.status === 'CLOSED' || t.isFinalClosed)).length;
 
   const employeeCounts = {
     totalMyTickets: employeeOnDeskCount + employeeInProgressCount + employeeResolvedCount,
@@ -1323,53 +1930,208 @@ export default function App() {
     history: employeeHistoryCount,
   };
 
+  // Live counts untuk Direktori Karyawan, Inventaris Kantor, dan Aset Digital
+  const [liveEmployeeCount, setLiveEmployeeCount] = useState<number>(() => {
+    try {
+      return getStoredEmployees().length;
+    } catch (e) {}
+    return 208;
+  });
+
+  const [liveInventoryCount, setLiveInventoryCount] = useState<number>(() => {
+    try {
+      return getStoredOfficeAssets().length;
+    } catch (e) {}
+    return 0;
+  });
+
+  const [liveDigitalAssetsCount, setLiveDigitalAssetsCount] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('bantu_teman_digital_assets_vault_v3');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.length;
+      }
+    } catch (e) {}
+    return 0;
+  });
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      try {
+        setLiveEmployeeCount(getStoredEmployees().length);
+      } catch (e) {
+        setLiveEmployeeCount(0);
+      }
+      try {
+        setLiveInventoryCount(getStoredOfficeAssets().length);
+      } catch (e) {
+        setLiveInventoryCount(0);
+      }
+      try {
+        const saved = localStorage.getItem('bantu_teman_digital_assets_vault_v3');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) setLiveDigitalAssetsCount(parsed.length);
+          else setLiveDigitalAssetsCount(0);
+        } else {
+          setLiveDigitalAssetsCount(0);
+        }
+      } catch (e) {
+        setLiveDigitalAssetsCount(0);
+      }
+    };
+
+    window.addEventListener('itsm_employees_updated', handleUpdate);
+    window.addEventListener('itsm_assets_updated', handleUpdate);
+    window.addEventListener('itsm_digital_assets_updated', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+
+    const unsubscribeFirestoreEmployees = subscribeToEmployees((remoteList) => {
+      if (Array.isArray(remoteList) && remoteList.length > 0) {
+        setLiveEmployeeCount(remoteList.length);
+        if (remoteList.length >= 200) {
+          try {
+            localStorage.setItem('bantu_teman_employee_database_v20', JSON.stringify(remoteList));
+          } catch (_) {}
+        }
+      }
+    });
+
+    return () => {
+      window.removeEventListener('itsm_employees_updated', handleUpdate);
+      window.removeEventListener('itsm_assets_updated', handleUpdate);
+      window.removeEventListener('itsm_digital_assets_updated', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+      unsubscribeFirestoreEmployees();
+    };
+  }, []);
+
+  const isTicketClosed = (t: Ticket) => t.status === 'CLOSED' || t.status === 'RESOLVED' || Boolean(t.isFinalClosed);
+  const activeQueueTickets = tickets.filter((t) => !isTicketClosed(t));
+  const resolvedHistoryTickets = tickets.filter((t) => isTicketClosed(t));
+
   const technicianCounts = {
-    queue: tickets.length,
-    onDesk: tickets.filter((t) => t.status === 'ON_DESK').length,
-    inProgress: tickets.filter((t) => t.status === 'IN_PROGRESS').length,
-    verification: tickets.filter((t) => t.status === 'UNDER_VERIFICATION').length,
-    resolvedHistory: tickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length,
+    queue: activeQueueTickets.length,
+    onDesk: activeQueueTickets.filter((t) => t.status === 'ON_DESK').length,
+    inProgress: activeQueueTickets.filter((t) => t.status === 'IN_PROGRESS').length,
+    verification: activeQueueTickets.filter((t) => t.status === 'UNDER_VERIFICATION').length,
+    resolvedHistory: resolvedHistoryTickets.length,
   };
 
   const managerCounts = {
-    queue: tickets.length,
-    onDesk: tickets.filter((t) => t.status === 'ON_DESK').length,
-    inProgress: tickets.filter((t) => t.status === 'IN_PROGRESS').length,
-    verification: tickets.filter((t) => t.status === 'UNDER_VERIFICATION' && !t.verificationTier1Approved).length,
-    resolvedHistory: tickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length,
-    employeeCount: 11,
-    digitalAssetsCount: 8,
-    inventoryCount: 12,
+    queue: activeQueueTickets.length,
+    onDesk: activeQueueTickets.filter((t) => t.status === 'ON_DESK').length,
+    inProgress: activeQueueTickets.filter((t) => t.status === 'IN_PROGRESS').length,
+    verification: activeQueueTickets.filter((t) => t.status === 'UNDER_VERIFICATION' && !t.verificationTier1Approved).length,
+    resolvedHistory: resolvedHistoryTickets.length,
+    employeeCount: liveEmployeeCount,
+    digitalAssetsCount: liveDigitalAssetsCount,
+    inventoryCount: liveInventoryCount,
   };
 
-  // If in Gate Login mode
-  if (role === 'GATE_LOGIN') {
+  // Jika dalam Mode Pelacakan Publik (Tanpa Perlu Login)
+  if (publicTrackingCode !== null) {
     return (
-      <LoginGateway
-        onLoginSuccess={(selectedRole, profile) => {
-          setRole(selectedRole);
-          setCurrentUser(profile);
-          if (tickets.length > 0 && !selectedTicket) {
-            setSelectedTicket(tickets[0]);
-          }
-          if (selectedRole === 'EMPLOYEE') {
-            setEmployeeTab('dashboard');
-          } else if (selectedRole === 'IT_MANAGER') {
-            setManagerMenu('verification');
-          } else if (selectedRole === 'GENERAL_AFFAIRS') {
-            setGaMenu('office_inventory');
+      <PublicTicketTrackingView
+        initialCode={publicTrackingCode}
+        tickets={tickets}
+        onNavigateToUserPortal={() => {
+          setPublicTrackingCode(null);
+          const isAuth = !!sessionStorage.getItem('itsm_session_start_time');
+          if (isAuth) {
+            setRole('EMPLOYEE');
+            setEmployeeTab('create_ticket');
+            window.history.pushState({ role: 'EMPLOYEE' }, '', '/user');
           } else {
-            // Next flow untuk Workspace Teknisi adalah : Frame Antrean Tiket (Note 3)
-            setTechnicianMenu('queue');
+            setRole('GATE_LOGIN');
+            window.history.pushState({ role: 'GATE_LOGIN' }, '', '/login');
           }
+        }}
+        onNavigateToLogin={() => {
+          setPublicTrackingCode(null);
+          setRole('GATE_LOGIN');
+          window.history.pushState({ role: 'GATE_LOGIN' }, '', '/login');
         }}
       />
     );
   }
 
+  // If in Gate Login mode
+  if (role === 'GATE_LOGIN') {
+    return (
+      <>
+        <LoginGateway
+          onLoginSuccess={(selectedRole, profile) => {
+            sessionStorage.setItem('itsm_session_start_time', Date.now().toString());
+            setSessionRemainingSeconds(SESSION_DURATION_SECONDS);
+            setIsSessionExpiredModalOpen(false);
+            setRole(selectedRole);
+            setCurrentUser(profile);
+            if (tickets.length > 0 && !selectedTicket) {
+              setSelectedTicket(tickets[0]);
+            }
+            if (selectedRole === 'EMPLOYEE') {
+              setEmployeeTab('create_ticket');
+            } else if (selectedRole === 'IT_MANAGER') {
+              setManagerMenu('verification');
+            } else if (selectedRole === 'GENERAL_AFFAIRS') {
+              setGaMenu('office_inventory');
+            } else {
+              // Next flow untuk Workspace Teknisi adalah : Frame Antrean Tiket (Note 3)
+              setTechnicianMenu('queue');
+            }
+          }}
+        />
+
+        {/* Modal Sesi Berakhir (30 Menit Proteksi Overload Server) */}
+        {isSessionExpiredModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+            <div className="max-w-md w-full bg-[#131b2e] border-2 border-[#ffb4ab]/80 rounded-2xl p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-[#93000a]/30 border border-[#ffb4ab]/60 flex items-center justify-center text-[#ffb4ab] shrink-0">
+                  <span className="material-symbols-outlined text-2xl">timer_off</span>
+                </div>
+                <div>
+                  <h3 className="font-headline font-bold text-base text-[#dae2fd]">
+                    Batas Sesi 30 Menit Tercapai
+                  </h3>
+                  <span className="text-[11px] font-code text-[#ffb4ab] font-semibold">
+                    Mencegah Server Overload • Auto-Save Aktif
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#060e20] border border-[#3f4850]/50 text-xs text-[#bfc7d2] leading-relaxed space-y-2">
+                <p>
+                  Untuk menjaga stabilitas performa sistem dan <strong className="text-[#dae2fd]">menghindari server overload</strong>, masing-masing user dibatasi waktu sesi maksimal <strong className="text-[#ffe082]">30 menit</strong> per sekali login.
+                </p>
+                <div className="flex items-start gap-2.5 text-[#68dba9] bg-[#25a475]/15 p-2.5 rounded-lg border border-[#68dba9]/40">
+                  <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">verified_user</span>
+                  <p className="text-[11px] leading-relaxed">
+                    <strong>Draft Form Tersimpan Aman:</strong> Seluruh isian field formulir (seperti Tiket Baru) telah disimpan otomatis setiap interval 1 menit dan saat sesi berakhir. Data Anda akan langsung dipulihkan saat masuk kembali.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsSessionExpiredModalOpen(false)}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white font-headline text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">login</span>
+                <span>Masuk Kembali ke Sistem</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#0b1326] text-[#dae2fd] flex flex-col font-body selection:bg-[#3198dc] selection:text-[#002c47]">
-      {/* 1. Standardized Global Top Header */}
+    <div className="h-screen w-full max-w-full overflow-hidden bg-[#0b1326] text-[#dae2fd] flex flex-col font-body selection:bg-[#3198dc] selection:text-[#002c47]">
+      {/* 1. Standardized Global Top Header with Real-Time Refresh */}
       <TopHeader
         currentRole={role}
         onOpenSearch={() => setIsSearchOpen(true)}
@@ -1378,32 +2140,24 @@ export default function App() {
         notifications={notifications}
         onSelectNotification={handleSelectNotification}
         onMarkAllAsRead={handleMarkAllNotificationsRead}
+        sessionRemainingSeconds={sessionRemainingSeconds}
+        isMobileSidebarOpen={isMobileSidebarOpen}
+        onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+        onRefreshData={() => triggerDeepDataRefresh({ notice: 'Menyegarkan seluruh data...' })}
+        isRefreshing={isMenuSyncing}
       />
 
-      {/* 2. Interactive Reviewer & Stage Navigator Bar (Khusus alur tiket IT) */}
-      {role !== 'GENERAL_AFFAIRS' && (
-        <ReviewerStageBar
-          currentTicket={selectedTicket || (tickets.length > 0 ? tickets[0] : null)}
-          ticketCount={tickets.length}
-          currentRole={role}
-          onSwitchRole={handleSwitchRole}
-          onSetStage={handleSetTicketStage}
-          onResetTicket={handleResetSingleTicket}
-          onClearDatabase={handleClearDatabaseToEmpty}
-          onLoadSampleData={handleLoadSampleDatabase}
-          onOpenCreateTicket={() => {
-            setRole('EMPLOYEE');
-            setCurrentUser({
-              name: 'Rian Anggoro',
-              email: 'karyawan.rian@kantor.co.id',
-              nik: 'EMP-88204',
-              role: 'EMPLOYEE',
-              division: 'FinOps Department',
-              avatar: 'RA',
-            });
-            setEmployeeTab('create_ticket');
-          }}
-        />
+      {/* Top Real-Time Sync Indicator Bar & Floating Toast */}
+      {isMenuSyncing && (
+        <div className="fixed top-0 left-0 right-0 z-[100] h-1 bg-gradient-to-r from-[#3198dc] via-[#68dba9] to-[#3198dc] animate-pulse shadow-[0_0_12px_rgba(104,219,169,0.8)]" />
+      )}
+      {syncNotice && (
+        <div className="fixed top-14 right-4 z-[90] px-3.5 py-1.5 rounded-xl bg-[#0b1326]/85 border border-[#68dba9]/40 text-[#68dba9] text-xs font-code font-semibold shadow-xl backdrop-blur-md flex items-center gap-2 animate-fadeIn pointer-events-none">
+          <span className={`material-symbols-outlined text-[16px] ${isMenuSyncing ? 'animate-spin' : ''}`}>
+            {isMenuSyncing ? 'sync' : 'check_circle'}
+          </span>
+          <span>{syncNotice}</span>
+        </div>
       )}
 
       {/* Floating Push Notification Toast */}
@@ -1415,7 +2169,7 @@ export default function App() {
             handleSelectNotification(activeToast);
             setActiveToast(null);
           }}
-          className="fixed top-20 right-4 z-50 max-w-sm w-full bg-[#131b2e] border-2 border-[#93ccff]/60 rounded-2xl p-3.5 shadow-2xl flex items-start gap-3 cursor-pointer hover:border-[#93ccff] transition-all backdrop-blur-md"
+          className="fixed top-16 sm:top-20 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm z-[80] bg-[#131b2e]/85 border-2 border-[#93ccff]/60 rounded-2xl p-3.5 shadow-2xl flex items-start gap-3 cursor-pointer hover:border-[#93ccff] transition-all backdrop-blur-md"
         >
           <div className="w-8 h-8 rounded-xl bg-[#3198dc]/20 text-[#93ccff] flex items-center justify-center shrink-0 border border-[#93ccff]/40">
             <span className="material-symbols-outlined text-[18px]">notifications_active</span>
@@ -1456,6 +2210,11 @@ export default function App() {
         onClose={() => setIsLogoutModalOpen(false)}
         onLogout={() => {
           setIsLogoutModalOpen(false);
+          // Auto-save form draft sebelum keluar sesi
+          window.dispatchEvent(new CustomEvent('itsm_force_autosave'));
+          sessionStorage.removeItem('itsm_session_start_time');
+          sessionStorage.removeItem('itsm_current_user');
+          setSessionRemainingSeconds(SESSION_DURATION_SECONDS);
           setRole('GATE_LOGIN');
         }}
         currentRole={role}
@@ -1482,10 +2241,14 @@ export default function App() {
         onNavigateScreen={(screenId) => {
           if (screenId === 'dashboard') {
             setRole('EMPLOYEE');
-            setEmployeeTab('dashboard');
-          } else if (screenId === 'create_ticket') {
-            setRole('EMPLOYEE');
             setEmployeeTab('create_ticket');
+          } else if (screenId === 'create_ticket') {
+            if (role === 'GENERAL_AFFAIRS') {
+              setGaMenu('create_ticket');
+            } else {
+              setRole('EMPLOYEE');
+              setEmployeeTab('create_ticket');
+            }
           } else if (screenId === 'my_tickets_progress') {
             setRole('EMPLOYEE');
             setEmployeeTab('my_tickets');
@@ -1561,108 +2324,57 @@ export default function App() {
       />
 
       {/* 3. Main Workspace Split (Sidebar + Canvas) */}
-      <div className="flex flex-1 min-h-[calc(100vh-4rem)] items-start">
+      <div className="flex flex-1 min-h-0 w-full max-w-full min-w-0 overflow-hidden relative">
+        {/* Mobile Sidebar Overlay dengan Backdrop Blur */}
+        {isMobileSidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-md lg:hidden cursor-pointer animate-fadeIn"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            aria-label="Tutup navigasi"
+          />
+        )}
+
+        {/* Floating Action Pill Menu Navigasi di Layar Mobile (Hanya untuk Admin / Teknisi / GA) */}
+        {role !== 'EMPLOYEE' && (
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(true)}
+            className="lg:hidden fixed bottom-3 left-3 z-30 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#17223b]/85 border border-[#3198dc]/50 text-[#93ccff] shadow-lg text-[10px] font-semibold backdrop-blur-md active:scale-95 transition-all hover:bg-[#202d4d] cursor-pointer"
+            aria-label="Buka Menu Navigasi"
+          >
+            <span className="material-symbols-outlined text-[15px]">menu</span>
+            <span>Menu Navigasi</span>
+          </button>
+        )}
+
         {/* ================= PORTAL KARYAWAN ================= */}
+        {/* Sesuai Arahan Manajemen: Tanpa Sidebar & Langsung ke Form Tiket Baru */}
         {role === 'EMPLOYEE' && (
-          <>
-            <EmployeeSidebar
-              currentTab={employeeTab}
-              myTicketSubTab={myTicketSubTab}
-              onSelectTab={(tab, sub) => {
-                setEmployeeTab(tab as any);
-                if (sub) setMyTicketSubTab(sub);
-              }}
-              onOpenDeviceSpecs={() => handleOpenGlobalSpecs()}
-              counts={employeeCounts}
-            />
-
-            <main className="flex-1 min-w-0 bg-[#0b1326] p-6 lg:p-8">
-              {employeeTab === 'dashboard' && (
-                <EmployeeDashboard
-                  tickets={tickets}
-                  onOpenCreateTicket={() => setEmployeeTab('create_ticket')}
-                  onSelectTicket={(t) => {
-                    setSelectedTicket(t);
-                    setEmployeeTab('my_tickets');
-                    setMyTicketSubTab(t.status === 'RESOLVED' ? 'resolved' : t.status === 'ON_DESK' ? 'on_desk' : 'in_progress');
-                  }}
-                  onRefresh={() => alert('Status live tiket berhasil disinkronkan dari ITSM Gateway.')}
-                />
-              )}
-
-              {employeeTab === 'create_ticket' && (
-                <CreateTicketForm
-                  existingTickets={tickets}
-                  onSubmitSuccess={handleTicketCreated}
-                  onCancel={() => setEmployeeTab('dashboard')}
-                />
-              )}
-
-              {employeeTab === 'ticket_created_success' && lastCreatedTicket && (
+          <main key={`${employeeTab}-${menuRefreshTimestamp}`} className="w-full flex-1 min-w-0 h-full overflow-y-auto bg-[#0b1326] p-3 sm:p-5 lg:p-8">
+            <div className="max-w-5xl mx-auto">
+              {employeeTab === 'ticket_created_success' && lastCreatedTicket ? (
                 <TicketCreatedSuccess
                   ticketData={lastCreatedTicket}
-                  onCreateAnother={() => setEmployeeTab('create_ticket')}
-                  onViewMyTickets={() => {
-                    setEmployeeTab('my_tickets');
-                    setMyTicketSubTab('on_desk');
+                  onCreateAnother={() => handleSelectEmployeeTab('create_ticket')}
+                  onOpenTracking={(refCode) => {
+                    const cleanCode = refCode.replace(/#/g, '');
+                    const targetPath = `/track/${cleanCode}`;
+                    window.history.pushState({ trackingCode: cleanCode }, '', targetPath);
+                    setPublicTrackingCode(cleanCode);
+                  }}
+                />
+              ) : (
+                <CreateTicketForm
+                  currentUser={currentUser}
+                  existingTickets={tickets}
+                  onSubmitSuccess={handleTicketCreated}
+                  onCancel={() => {
+                    window.dispatchEvent(new CustomEvent('itsm_reset_ticket_form'));
                   }}
                 />
               )}
-
-              {employeeTab === 'my_tickets' && (
-                <MyTicketsView
-                  initialSubTab={myTicketSubTab}
-                  tickets={tickets}
-                  onOpenCreateTicket={() => setEmployeeTab('create_ticket')}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onRefresh={() => alert('Status live tiket diperbarui.')}
-                  onSubTabChange={(sub) => setMyTicketSubTab(sub)}
-                  onResolveTicket={handleResolveTicket}
-                  onReopenTicket={handleReopenTicket}
-                  onFinalCloseTicket={handleFinalCloseTicket}
-                  onNavigateToHistory={() => setEmployeeTab('ticket_history')}
-                />
-              )}
-
-              {employeeTab === 'ticket_history' && (
-                <EmployeeTicketHistoryView
-                  tickets={tickets}
-                  onOpenCreateTicket={() => setEmployeeTab('create_ticket')}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                />
-              )}
-
-              {employeeTab === 'self_service' && (
-                <div className="max-w-4xl mx-auto space-y-6">
-                  <div className="p-6 bg-[#171f33] border border-[#3f4850]/40 rounded-2xl space-y-3">
-                    <div className="flex items-center gap-3">
-                      <span className="material-symbols-outlined text-[#93ccff] text-2xl">menu_book</span>
-                      <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
-                        Solusi Mandiri & Knowledge Base Karyawan
-                      </h3>
-                    </div>
-                    <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
-                      Temukan panduan praktis penanganan mandiri kendala harian: reset password Microsoft 365, konfigurasi VPN GlobalProtect, setup proyektor ruang rapat, dan setting printer jaringan lantai.
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                      <div className="p-3 bg-[#060e20] rounded-xl border border-[#3f4850]/40 space-y-1">
-                        <span className="font-headline font-semibold text-xs text-[#93ccff]">
-                          Panduan VPN GlobalProtect 2025
-                        </span>
-                        <p className="text-[11px] text-[#89929b]">Langkah update profil CA bundle jika muncul error certificate expired.</p>
-                      </div>
-                      <div className="p-3 bg-[#060e20] rounded-xl border border-[#3f4850]/40 space-y-1">
-                        <span className="font-headline font-semibold text-xs text-[#68dba9]">
-                          Reset Password Akun Domain
-                        </span>
-                        <p className="text-[11px] text-[#89929b]">Gunakan portal Self-Care dengan verifikasi nomor telepon terdaftar.</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </main>
-          </>
+            </div>
+          </main>
         )}
 
         {/* ================= WORKSPACE TEKNISI ================= */}
@@ -1670,145 +2382,138 @@ export default function App() {
           <>
             <TechnicianSidebar
               currentMenu={technicianMenu}
-              onSelectMenu={(menuId) => {
-                setTechnicianMenu(menuId);
-                if (menuId === 'on_desk') {
-                  const match = tickets.find((t) => t.status === 'ON_DESK');
-                  if (match && selectedTicket?.status !== 'ON_DESK') {
-                    setSelectedTicket(match);
-                  }
-                } else if (menuId === 'in_progress') {
-                  const match = tickets.find((t) => t.status === 'IN_PROGRESS');
-                  if (match && selectedTicket?.status !== 'IN_PROGRESS') {
-                    setSelectedTicket(match);
-                  }
-                } else if (menuId === 'verification') {
-                  const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
-                  if (match && selectedTicket?.status !== 'UNDER_VERIFICATION') {
-                    setSelectedTicket(match);
-                  }
-                } else if (menuId === 'resolved_history') {
-                  const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
-                  if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED') {
-                    setSelectedTicket(match);
-                  }
-                }
-              }}
-              onTriggerDiagnostic={() => setTechnicianMenu('ai_diagnostic')}
+              onSelectMenu={handleSelectTechnicianMenu}
+              onTriggerDiagnostic={() => handleSelectTechnicianMenu('ai_diagnostic')}
               onOpenDeviceSpecs={() => handleOpenGlobalSpecs()}
               counts={technicianCounts}
+              onClearDemoTickets={handleClearDatabaseToEmpty}
+              isMobileOpen={isMobileSidebarOpen}
+              onCloseMobile={() => setIsMobileSidebarOpen(false)}
+              onOpenLogout={() => setIsLogoutModalOpen(true)}
             />
 
-            <main className="flex-1 min-w-0 bg-[#0b1326] p-6 lg:p-8">
-              {/* Alur Penanganan: Input Tiket Baru untuk Workspace Teknisi (Otomatis Masuk Dalam Pengerjaan & Auto PIC) */}
-              {technicianMenu === 'create_ticket' && (
-                <CreateTicketForm
-                  existingTickets={tickets}
-                  isTechnicianEmergencyMode={true}
-                  technicianUser={currentUser}
-                  onSubmitSuccess={handleTechnicianEmergencyTicketCreated}
-                  onCancel={() => setTechnicianMenu('in_progress')}
-                />
-              )}
+            <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+              <ReviewerStageBar
+                currentTicket={selectedTicket || (tickets.length > 0 ? tickets[0] : null)}
+                ticketCount={tickets.length}
+                currentRole={role}
+                onSwitchRole={handleSwitchRole}
+                onClearDatabase={handleClearDatabaseToEmpty}
+                onOpenCreateTicket={() => handleSelectTechnicianMenu('create_ticket')}
+              />
 
-              {/* Alur Penanganan: On Desk & Planner (SCREEN_5) */}
-              {technicianMenu === 'on_desk' && (
-                <TechnicianOnDeskPlanner
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onApproveWorkflow={handleApproveWorkflow}
-                  onRejectWorkflow={() => alert('Permintaan klarifikasi dikirimkan ke pemohon.')}
-                  onRequestClarification={handleRequestClarification}
-                  onDeleteTicket={handleDeleteTicket}
-                />
-              )}
+              <main key={`${technicianMenu}-${menuRefreshTimestamp}`} className="flex-1 min-w-0 h-full overflow-y-auto bg-[#0b1326] p-2.5 sm:p-4 lg:p-5">
+                {/* Alur Penanganan: Input Tiket Baru untuk Workspace Teknisi (Otomatis Masuk Dalam Pengerjaan & Auto PIC) */}
+                {technicianMenu === 'create_ticket' && (
+                  <CreateTicketForm
+                    existingTickets={tickets}
+                    isTechnicianEmergencyMode={true}
+                    technicianUser={currentUser}
+                    onSubmitSuccess={handleTechnicianEmergencyTicketCreated}
+                    onCancel={() => handleSelectTechnicianMenu('in_progress')}
+                  />
+                )}
 
-              {/* Alur Penanganan: Dalam Pengerjaan & Detail Eksekusi (SCREEN_4) */}
-              {technicianMenu === 'in_progress' && (
-                <TechnicianExecutionView
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onCompleteAndSendToVerification={handleCompleteAndSendToVerification}
-                  onAddManualStep={handleAddManualStep}
-                  onStepJustification={handleStepJustification}
-                  onEscalateTicket={handleEscalateTicket}
-                  onTakeoverTicket={handleTakeoverTicket}
-                />
-              )}
+                {/* Alur Penanganan: On Desk & Planner (SCREEN_5) */}
+                {technicianMenu === 'on_desk' && (
+                  <TechnicianOnDeskPlanner
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onApproveWorkflow={handleApproveWorkflow}
+                    onRejectWorkflow={() => alert('Permintaan klarifikasi dikirimkan ke pemohon.')}
+                    onRequestClarification={handleRequestClarification}
+                    onDeleteTicket={handleDeleteTicket}
+                  />
+                )}
 
-              {/* Alur Penanganan: Verifikasi 2-Tahap & Galeri Bukti (SCREEN_2) */}
-              {technicianMenu === 'verification' && (
-                <TechnicianVerificationView
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onSendReminderToClient={() => {
-                    // notification sent
-                  }}
-                  onReturnToQueue={() => {
-                    setTechnicianMenu('queue');
-                  }}
-                  onApproveITManager={handleApproveITManager}
-                  onApproveClientVerification={(ticketId) => handleResolveTicket(ticketId, 5, 'Diverifikasi langsung melalui simulasi portal klien')}
-                  onFinalCloseTicket={handleFinalCloseTicket}
-                />
-              )}
+                {/* Alur Penanganan: Dalam Pengerjaan & Detail Eksekusi (SCREEN_4) */}
+                {technicianMenu === 'in_progress' && (
+                  <TechnicianExecutionView
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onCompleteAndSendToVerification={handleCompleteAndSendToVerification}
+                    onAddManualStep={handleAddManualStep}
+                    onStepJustification={handleStepJustification}
+                    onEscalateTicket={handleEscalateTicket}
+                    onTakeoverTicket={handleTakeoverTicket}
+                  />
+                )}
 
-              {/* Alur Penanganan: Dashboard Teknisi (Incident Ops & Telemetry) */}
-              {technicianMenu === 'queue' && (
-                <TechnicianDashboard
-                  tickets={tickets}
-                  onSelectTicket={(t) => {
-                    setSelectedTicket(t);
-                    setTechnicianMenu(
-                      t.status === 'UNDER_VERIFICATION'
-                        ? 'verification'
-                        : t.status === 'IN_PROGRESS'
-                        ? 'in_progress'
-                        : 'on_desk'
-                    );
-                  }}
-                  onOpenCreateTicket={() => {
-                    setTechnicianMenu('create_ticket');
-                  }}
-                />
-              )}
+                {/* Alur Penanganan: Verifikasi 2-Tahap & Galeri Bukti (SCREEN_2) */}
+                {technicianMenu === 'verification' && (
+                  <TechnicianVerificationView
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onSendReminderToClient={() => {
+                      // notification sent
+                    }}
+                    onReturnToQueue={() => {
+                      setTechnicianMenu('queue');
+                    }}
+                    onApproveITManager={handleApproveITManager}
+                    onApproveClientVerification={(ticketId) => handleResolveTicket(ticketId, 5, 'Diverifikasi langsung melalui simulasi portal klien')}
+                    onFinalCloseTicket={handleFinalCloseTicket}
+                  />
+                )}
 
-              {/* Riwayat Selesai (Dummy Table & Review Modal - Note 5) */}
-              {technicianMenu === 'resolved_history' && (
-                <ResolvedHistoryView
-                  tickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                />
-              )}
+                {/* Alur Penanganan: Dashboard Teknisi (Incident Ops & Telemetry) */}
+                {technicianMenu === 'queue' && (
+                  <TechnicianDashboard
+                    tickets={tickets}
+                    onClearDemoTickets={handleClearDatabaseToEmpty}
+                    onSelectTicket={(t) => {
+                      setSelectedTicket(t);
+                      setTechnicianMenu(
+                        t.status === 'UNDER_VERIFICATION'
+                          ? 'verification'
+                          : t.status === 'IN_PROGRESS'
+                          ? 'in_progress'
+                          : 'on_desk'
+                      );
+                    }}
+                    onOpenCreateTicket={() => {
+                      setTechnicianMenu('create_ticket');
+                    }}
+                  />
+                )}
 
-              {/* Peralatan: Diagnostik AI (SCREEN_10) */}
-              {technicianMenu === 'ai_diagnostic' && (
-                <AIDiagnosticView
-                  ticket={selectedTicket}
-                  onApplySolution={() => {
-                    alert('Solusi otomatis cert-sync diaplikasikan! Status diperbarui.');
-                  }}
-                />
-              )}
+                {/* Riwayat Selesai (Dummy Table & Review Modal - Note 5) */}
+                {technicianMenu === 'resolved_history' && (
+                  <ResolvedHistoryView
+                    tickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                  />
+                )}
 
-              {/* Peralatan: Katalog Layanan & Penanganan (SCREEN_9) */}
-              {technicianMenu === 'service_catalog' && <ServiceCatalogView />}
+                {/* Peralatan: Diagnostik AI (SCREEN_10) */}
+                {technicianMenu === 'ai_diagnostic' && (
+                  <AIDiagnosticView
+                    ticket={selectedTicket}
+                    onApplySolution={() => {
+                      alert('Solusi otomatis cert-sync diaplikasikan! Status diperbarui.');
+                    }}
+                  />
+                )}
 
-              {/* Peralatan: Skrip Otomasi (SCREEN_8) */}
-              {technicianMenu === 'automation_scripts' && <AutomationScriptsView />}
+                {/* Peralatan: Katalog Layanan & Penanganan (SCREEN_9) */}
+                {technicianMenu === 'service_catalog' && <ServiceCatalogView />}
 
-              {/* Peralatan: Pemantau SLA (SCREEN_7) */}
-              {technicianMenu === 'sla_monitor' && <SLAMonitorView />}
+                {/* Peralatan: Skrip Otomasi (SCREEN_8) */}
+                {technicianMenu === 'automation_scripts' && <AutomationScriptsView />}
 
-              {/* Peralatan: Log Audit (SCREEN_6) */}
-              {technicianMenu === 'audit_logs' && <AuditLogsView />}
+                {/* Peralatan: Pemantau SLA (SCREEN_7) */}
+                {technicianMenu === 'sla_monitor' && <SLAMonitorView tickets={tickets} />}
 
-              {/* Peralatan: Database Inventaris Kantor (CMDB IT & General Affairs) */}
-              {technicianMenu === 'office_inventory' && <OfficeInventoryDatabaseView currentUserRole="TECHNICIAN" />}
-            </main>
+                {/* Peralatan: Log Audit (SCREEN_6) */}
+                {technicianMenu === 'audit_logs' && <AuditLogsView />}
+
+                {/* Peralatan: Database Inventaris Kantor (CMDB IT & General Affairs) */}
+                {technicianMenu === 'office_inventory' && <OfficeInventoryDatabaseView currentUserRole="TECHNICIAN" />}
+              </main>
+            </div>
           </>
         )}
 
@@ -1817,104 +2522,118 @@ export default function App() {
           <>
             <ITManagerSidebar
               currentMenu={managerMenu}
-              onSelectMenu={(menuId) => setManagerMenu(menuId)}
-              onTriggerDiagnostic={() => setManagerMenu('ai_diagnostic')}
+              onSelectMenu={handleSelectManagerMenu}
+              onTriggerDiagnostic={() => handleSelectManagerMenu('ai_diagnostic')}
               onOpenDeviceSpecs={() => handleOpenGlobalSpecs()}
               counts={managerCounts}
+              isMobileOpen={isMobileSidebarOpen}
+              onCloseMobile={() => setIsMobileSidebarOpen(false)}
+              onOpenLogout={() => setIsLogoutModalOpen(true)}
             />
 
-            <main className="flex-1 min-w-0 bg-[#0b1326] p-6 lg:p-8">
-              {/* 1. Verifikasi & Approval SOP IT Manager (Fitur Inti: Setujui vs Perlu Perbaikan) */}
-              {managerMenu === 'verification' && (
-                <ITManagerVerificationView
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onApprove={handleApproveITManager}
-                  onRequestRevision={handleRevisionITManager}
-                  onOpenDeviceSpecs={handleOpenGlobalSpecs}
-                />
-              )}
+            <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+              <ReviewerStageBar
+                currentTicket={selectedTicket || (tickets.length > 0 ? tickets[0] : null)}
+                ticketCount={tickets.length}
+                currentRole={role}
+                onSwitchRole={handleSwitchRole}
+                onClearDatabase={handleClearDatabaseToEmpty}
+                onOpenCreateTicket={() => handleSelectManagerMenu('verification')}
+              />
 
-              {/* 2. Database Inventaris Kantor (CMDB IT & General Affairs) */}
-              {managerMenu === 'office_inventory' && <OfficeInventoryDatabaseView currentUserRole="IT_MANAGER" />}
+              <main key={`${managerMenu}-${menuRefreshTimestamp}`} className="flex-1 min-w-0 h-full overflow-y-auto bg-[#0b1326] p-2.5 sm:p-4 lg:p-5">
+                {/* 1. Verifikasi & Approval SOP IT Manager (Fitur Inti: Setujui vs Perlu Perbaikan) */}
+                {managerMenu === 'verification' && (
+                  <ITManagerVerificationView
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onApprove={handleApproveITManager}
+                    onRequestRevision={handleRevisionITManager}
+                    onOpenDeviceSpecs={handleOpenGlobalSpecs}
+                  />
+                )}
 
-              {/* 3. Database Karyawan (Google Admin Sync & Role Mapping) */}
-              {managerMenu === 'employee_db' && <EmployeeDatabaseView />}
+                {/* 2. Database Inventaris Kantor (CMDB IT & General Affairs) */}
+                {managerMenu === 'office_inventory' && <OfficeInventoryDatabaseView currentUserRole="IT_MANAGER" />}
 
-              {/* 4. Database Aset Digital (Email & Password Vault) */}
-              {managerMenu === 'digital_assets' && <DigitalAssetsVaultView />}
+                {/* 3. Database Karyawan (Google Admin Sync & Role Mapping) */}
+                {managerMenu === 'employee_db' && <EmployeeDatabaseView />}
 
-              {/* 5. Status Platform Ekosistem Bantu Teman (Hyperlinked Cards) */}
-              {managerMenu === 'ecosystem_status' && <EcosystemStatusView />}
+                {/* 4. Database Aset Digital (Email & Password Vault) */}
+                {managerMenu === 'digital_assets' && <DigitalAssetsVaultView />}
 
-              {/* 5. Operasional Tiket & Pengawasan (Fitur yang serupa dengan Workspace Teknisi) */}
-              {managerMenu === 'queue' && (
-                <TechnicianDashboard
-                  tickets={tickets}
-                  onSelectTicket={(t) => {
-                    setSelectedTicket(t);
-                    setManagerMenu(
-                      t.status === 'UNDER_VERIFICATION'
-                        ? 'verification'
-                        : t.status === 'IN_PROGRESS'
-                        ? 'in_progress'
-                        : 'on_desk'
-                    );
-                  }}
-                  onOpenCreateTicket={() => setManagerMenu('verification')}
-                />
-              )}
+                {/* 5. Status Platform Ekosistem Enterprise (Hyperlinked Cards) */}
+                {managerMenu === 'ecosystem_status' && <EcosystemStatusView />}
 
-              {managerMenu === 'on_desk' && (
-                <TechnicianOnDeskPlanner
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onApproveWorkflow={handleApproveWorkflow}
-                  onRejectWorkflow={() => alert('Permintaan klarifikasi dikirimkan ke pemohon.')}
-                  onRequestClarification={handleRequestClarification}
-                />
-              )}
+                {/* 5. Operasional Tiket & Pengawasan (Fitur yang serupa dengan Workspace Teknisi) */}
+                {managerMenu === 'queue' && (
+                  <TechnicianDashboard
+                    tickets={tickets}
+                    onSelectTicket={(t) => {
+                      setSelectedTicket(t);
+                      setManagerMenu(
+                        t.status === 'UNDER_VERIFICATION'
+                          ? 'verification'
+                          : t.status === 'IN_PROGRESS'
+                          ? 'in_progress'
+                          : 'on_desk'
+                      );
+                    }}
+                    onOpenCreateTicket={() => setManagerMenu('verification')}
+                  />
+                )}
 
-              {managerMenu === 'in_progress' && (
-                <TechnicianExecutionView
-                  ticket={selectedTicket}
-                  availableTickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                  onCompleteAndSendToVerification={handleCompleteAndSendToVerification}
-                  onAddManualStep={handleAddManualStep}
-                  onStepJustification={handleStepJustification}
-                  onEscalateTicket={handleEscalateTicket}
-                  onTakeoverTicket={handleTakeoverTicket}
-                />
-              )}
+                {managerMenu === 'on_desk' && (
+                  <TechnicianOnDeskPlanner
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onApproveWorkflow={handleApproveWorkflow}
+                    onRejectWorkflow={() => alert('Permintaan klarifikasi dikirimkan ke pemohon.')}
+                    onRequestClarification={handleRequestClarification}
+                  />
+                )}
 
-              {managerMenu === 'resolved_history' && (
-                <ResolvedHistoryView
-                  tickets={tickets}
-                  onSelectTicket={(t) => setSelectedTicket(t)}
-                />
-              )}
+                {managerMenu === 'in_progress' && (
+                  <TechnicianExecutionView
+                    ticket={selectedTicket}
+                    availableTickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                    onCompleteAndSendToVerification={handleCompleteAndSendToVerification}
+                    onAddManualStep={handleAddManualStep}
+                    onStepJustification={handleStepJustification}
+                    onEscalateTicket={handleEscalateTicket}
+                    onTakeoverTicket={handleTakeoverTicket}
+                  />
+                )}
 
-              {/* Peralatan & Analitik */}
-              {managerMenu === 'ai_diagnostic' && (
-                <AIDiagnosticView
-                  ticket={selectedTicket}
-                  onApplySolution={() => {
-                    alert('Solusi otomatis cert-sync diaplikasikan! Status diperbarui.');
-                  }}
-                />
-              )}
+                {managerMenu === 'resolved_history' && (
+                  <ResolvedHistoryView
+                    tickets={tickets}
+                    onSelectTicket={(t) => setSelectedTicket(t)}
+                  />
+                )}
 
-              {managerMenu === 'service_catalog' && <ServiceCatalogView />}
+                {/* Peralatan & Analitik */}
+                {managerMenu === 'ai_diagnostic' && (
+                  <AIDiagnosticView
+                    ticket={selectedTicket}
+                    onApplySolution={() => {
+                      alert('Solusi otomatis cert-sync diaplikasikan! Status diperbarui.');
+                    }}
+                  />
+                )}
 
-              {managerMenu === 'automation_scripts' && <AutomationScriptsView />}
+                {managerMenu === 'service_catalog' && <ServiceCatalogView />}
 
-              {managerMenu === 'sla_monitor' && <SLAMonitorView />}
+                {managerMenu === 'automation_scripts' && <AutomationScriptsView />}
 
-              {managerMenu === 'audit_logs' && <AuditLogsView />}
-            </main>
+                {managerMenu === 'sla_monitor' && <SLAMonitorView tickets={tickets} />}
+
+                {managerMenu === 'audit_logs' && <AuditLogsView />}
+              </main>
+            </div>
           </>
         )}
 
@@ -1923,23 +2642,52 @@ export default function App() {
           <>
             <GeneralAffairsSidebar
               currentMenu={gaMenu}
-              onSelectMenu={(menuId) => setGaMenu(menuId)}
-              inventoryCount={managerCounts.inventoryCount || 12}
-              employeeCount={managerCounts.employeeCount || 10}
-              digitalAssetsCount={managerCounts.digitalAssetsCount || 8}
+              onSelectMenu={handleSelectGaMenu}
+              inventoryCount={managerCounts.inventoryCount ?? 0}
+              employeeCount={managerCounts.employeeCount ?? 0}
+              digitalAssetsCount={managerCounts.digitalAssetsCount ?? 0}
+              isMobileOpen={isMobileSidebarOpen}
+              onCloseMobile={() => setIsMobileSidebarOpen(false)}
+              onOpenLogout={() => setIsLogoutModalOpen(true)}
             />
 
-            <main className="flex-1 min-w-0 bg-[#0b1326] p-6 lg:p-8">
-              {gaMenu === 'office_inventory' && (
-                <OfficeInventoryDatabaseView currentUserRole="GENERAL_AFFAIRS" />
-              )}
-              {gaMenu === 'employee_db' && (
-                <EmployeeDatabaseView />
-              )}
-              {gaMenu === 'digital_assets' && (
-                <DigitalAssetsVaultView />
-              )}
-            </main>
+            <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+              <main key={`${gaMenu}-${menuRefreshTimestamp}`} className="flex-1 min-w-0 h-full overflow-y-auto bg-[#0b1326] p-2.5 sm:p-4 lg:p-5">
+                {gaMenu === 'office_inventory' && (
+                  <OfficeInventoryDatabaseView currentUserRole="GENERAL_AFFAIRS" />
+                )}
+                {gaMenu === 'employee_db' && (
+                  <EmployeeDatabaseView />
+                )}
+                {gaMenu === 'digital_assets' && (
+                  <DigitalAssetsVaultView />
+                )}
+                {gaMenu === 'create_ticket' && (
+                  <div className="max-w-5xl mx-auto">
+                    <CreateTicketForm
+                      currentUser={currentUser}
+                      existingTickets={tickets}
+                      onSubmitSuccess={handleTicketCreated}
+                      onCancel={() => handleSelectGaMenu('office_inventory')}
+                    />
+                  </div>
+                )}
+                {gaMenu === 'ticket_created_success' && lastCreatedTicket && (
+                  <div className="max-w-5xl mx-auto">
+                    <TicketCreatedSuccess
+                      ticketData={lastCreatedTicket}
+                      onCreateAnother={() => handleSelectGaMenu('create_ticket')}
+                      onOpenTracking={(refCode) => {
+                        const cleanCode = refCode.replace(/#/g, '');
+                        const targetPath = `/track/${cleanCode}`;
+                        window.history.pushState({ trackingCode: cleanCode }, '', targetPath);
+                        setPublicTrackingCode(cleanCode);
+                      }}
+                    />
+                  </div>
+                )}
+              </main>
+            </div>
           </>
         )}
       </div>

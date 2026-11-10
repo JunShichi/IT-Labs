@@ -5,10 +5,7 @@ interface ReviewerStageBarProps {
   currentTicket: Ticket | null;
   ticketCount?: number;
   onClearDatabase?: () => void;
-  onLoadSampleData?: () => void;
   onOpenCreateTicket?: () => void;
-  onSetStage?: (stage: 'ON_DESK' | 'IN_PROGRESS' | 'UNDER_VERIFICATION' | 'CLOSED') => void;
-  onResetTicket?: () => void;
   currentRole?: string;
   onSwitchRole?: (role: any) => void;
 }
@@ -17,18 +14,10 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
   currentTicket,
   ticketCount = 0,
   onClearDatabase,
-  onLoadSampleData,
   onOpenCreateTicket,
-  onSetStage,
+  currentRole,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
-
-  // Deteksi apakah tiket saat ini adalah Tiket Sampel/Demo atau Tiket Baru buatan pengguna
-  const isDemoTicket = Boolean(
-    currentTicket?.isDemoTicket === true ||
-    currentTicket?.id === 'tkt-004' ||
-    currentTicket?.referenceCode?.includes('0855')
-  );
 
   const status = currentTicket?.status || 'ON_DESK';
 
@@ -37,45 +26,30 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
     label: string;
     stepNumber: string;
     icon: string;
-    color: string;
-    bgColor: string;
-    borderColor: string;
   }[] = [
     {
       key: 'ON_DESK',
-      label: '1. On-Desk & Triage',
-      stepNumber: '01',
+      label: 'On-Desk Triage',
+      stepNumber: '1',
       icon: 'inbox',
-      color: 'text-[#93ccff]',
-      bgColor: 'bg-[#3198dc]/20',
-      borderColor: 'border-[#93ccff]/40',
     },
     {
       key: 'IN_PROGRESS',
-      label: '2. Pengerjaan / Eksekusi',
-      stepNumber: '02',
+      label: 'Dalam Pengerjaan',
+      stepNumber: '2',
       icon: 'engineering',
-      color: 'text-[#e0b757]',
-      bgColor: 'bg-[#e0b757]/20',
-      borderColor: 'border-[#e0b757]/40',
     },
     {
       key: 'UNDER_VERIFICATION',
-      label: '3. Verifikasi 2-Tahap',
-      stepNumber: '03',
+      label: 'Verifikasi 2-Tahap',
+      stepNumber: '3',
       icon: 'verified_user',
-      color: 'text-[#a882ff]',
-      bgColor: 'bg-[#a882ff]/20',
-      borderColor: 'border-[#a882ff]/40',
     },
     {
       key: 'CLOSED',
-      label: '4. Selesai & Ditutup',
-      stepNumber: '04',
+      label: 'Selesai & Ditutup',
+      stepNumber: '4',
       icon: 'task_alt',
-      color: 'text-[#68dba9]',
-      bgColor: 'bg-[#25a475]/20',
-      borderColor: 'border-[#68dba9]/40',
     },
   ];
 
@@ -85,13 +59,13 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
         <button
           onClick={() => setIsCollapsed(false)}
           className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#131b2e] border-2 border-[#93ccff]/60 text-[#dae2fd] shadow-2xl hover:border-[#93ccff] hover:bg-[#1a233a] transition-all cursor-pointer backdrop-blur-md group"
-          title="Buka Panel Status & Database"
+          title="Buka Panel Status Sesi Demo"
         >
           <span className="material-symbols-outlined text-[#93ccff] text-[18px]">
-            dataset
+            quiz
           </span>
           <span className="font-headline font-bold text-xs tracking-wide">
-            {isDemoTicket ? 'Demo Case' : 'Tiket Baru'} ({ticketCount} Tiket)
+            Mode Usability Test ({ticketCount} Tiket)
           </span>
           <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse"></span>
         </button>
@@ -100,27 +74,27 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
   }
 
   return (
-    <aside aria-label="Reviewer Status Panel" className="w-full bg-[#0d1527] border-b border-[#3f4850]/50 shadow-md px-3 sm:px-4 py-1.5 z-30 select-none backdrop-blur-md">
-      <div className="max-w-[1720px] mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
-        {/* Left: Active Ticket Status Indicator */}
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 overflow-x-auto no-scrollbar py-0.5">
-          <div className="flex items-center gap-1.5 shrink-0">
+    <aside aria-label="Reviewer Status Panel" className="w-full max-w-full overflow-hidden bg-[#0d1527]/85 border-b border-[#3f4850]/50 shadow-md px-2 sm:px-4 py-1 sm:py-1.5 z-30 select-none backdrop-blur-md">
+      <div className="max-w-[1720px] mx-auto flex items-center justify-between gap-1.5 sm:gap-2.5 text-[10px] sm:text-xs py-0.5 min-w-0">
+        {/* Left: Mode Demo & Active Ticket Status Indicator */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
+          {/* Badge Mode Usability Testing */}
+          <div className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-[#3198dc]/15 border border-[#93ccff]/40 text-[#93ccff] font-code text-[10px] sm:text-[11px] font-bold shrink-0">
+            <span className="material-symbols-outlined text-[13px] sm:text-[14px]">quiz</span>
+            <span className="hidden xl:inline">USABILITY TEST: ALUR ISIAN MANUAL KARYAWAN</span>
+            <span className="xl:hidden font-mono">USABILITY TEST</span>
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink-0 pl-1 border-l border-[#3f4850]/50">
             {currentTicket ? (
-              <div className="flex items-center gap-1.5">
-                <span className="font-headline font-semibold text-[11px] text-[#89929b] hidden md:inline">
-                  {isDemoTicket ? 'Kasus Sampel (Demo):' : 'Tiket Baru (Inputan Karyawan):'}
-                </span>
-                <span className={`px-1.5 py-0.5 rounded font-code text-[11px] font-bold border ${
-                  isDemoTicket
-                    ? 'bg-[#a882ff]/15 text-[#c0a2ff] border-[#a882ff]/30'
-                    : 'bg-[#93ccff]/15 text-[#93ccff] border-[#93ccff]/30'
-                }`}>
+              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+                <span className="px-1.5 py-0.2 sm:py-0.5 rounded font-code text-[10px] sm:text-[11px] font-bold bg-[#93ccff]/15 text-[#93ccff] border border-[#93ccff]/30 shrink-0">
                   {currentTicket.referenceCode}
                 </span>
-                <span className="text-[11px] font-body text-[#dae2fd] max-w-[240px] truncate hidden sm:inline">
+                <span className="text-[11px] font-body text-[#dae2fd] max-w-[140px] md:max-w-[200px] truncate hidden md:inline">
                   {currentTicket.title}
                 </span>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-code font-bold ml-1 ${
+                <span className={`px-1.5 sm:px-2 py-0.2 sm:py-0.5 rounded text-[9px] sm:text-[10px] font-code font-bold ml-0.5 sm:ml-1 shrink-0 ${
                   currentTicket.status === 'CLOSED'
                     ? 'bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30'
                     : currentTicket.status === 'UNDER_VERIFICATION'
@@ -131,104 +105,83 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
                 }`}>
                   {currentTicket.statusLabel}
                 </span>
+
+                {/* Real-time lifecycle step tracker (Read-Only) */}
+                <div className="hidden 2xl:flex items-center gap-1 pl-2 border-l border-[#3f4850]/40 text-[10px] font-code">
+                  {stages.map((stg, idx) => {
+                    const isPassed =
+                      (stg.key === 'ON_DESK') ||
+                      (stg.key === 'IN_PROGRESS' && (status === 'IN_PROGRESS' || status === 'UNDER_VERIFICATION' || status === 'CLOSED')) ||
+                      (stg.key === 'UNDER_VERIFICATION' && (status === 'UNDER_VERIFICATION' || status === 'CLOSED')) ||
+                      (stg.key === 'CLOSED' && status === 'CLOSED');
+
+                    const isCurrent = stg.key === status;
+
+                    return (
+                      <React.Fragment key={stg.key}>
+                        {idx > 0 && <span className="text-[#89929b]">→</span>}
+                        <span className={`px-1.5 py-0.5 rounded flex items-center gap-1 ${
+                          isCurrent
+                            ? 'bg-[#93ccff]/25 text-[#93ccff] font-bold border border-[#93ccff]/40 ring-1 ring-[#93ccff]/30'
+                            : isPassed
+                            ? 'bg-[#25a475]/15 text-[#68dba9]'
+                            : 'text-[#89929b] opacity-60'
+                        }`}>
+                          <span>{stg.stepNumber}. {stg.label}</span>
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-ping"></span>
-                <span className="px-2 py-0.5 rounded font-code text-[11px] font-bold bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40">
-                  Database Kosong (0 Tiket - Siap Uji Alur Mandiri)
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-ping shrink-0"></span>
+                <span className="px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded font-code text-[9px] sm:text-[10px] font-bold bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 truncate">
+                  <span className="hidden xl:inline">Database Bersih (0 Tiket) • Siap Diisi Manual oleh Peserta Interview</span>
+                  <span className="hidden md:inline xl:hidden">Database Bersih (0 Tiket)</span>
+                  <span className="md:hidden">Bersih (0 Tiket)</span>
                 </span>
-                {onOpenCreateTicket && (
-                  <button
-                    type="button"
-                    onClick={onOpenCreateTicket}
-                    className="px-2.5 py-0.5 rounded-lg bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white font-headline text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[14px]">add_circle</span>
-                    <span>+ Input Tiket Baru</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
-
-          {/* SIMULASI TAHAP: HANYA DITAMPILKAN PADA KASUS SAMPEL / DEMO TICKET.
-              PADA TIKET BARU BUATAN PENGGUNA, TOMBOL SIMULASI INI DITIADAKAN */}
-          {isDemoTicket && currentTicket && onSetStage && (
-            <div className="flex items-center gap-1.5 shrink-0 pl-2 border-l border-[#3f4850]/50">
-              <span className="text-[10px] font-code text-[#89929b] font-medium mr-0.5 whitespace-nowrap">
-                SIMULASI TAHAP:
-              </span>
-              {stages.map((stg) => {
-                const isActive =
-                  stg.key === status ||
-                  (stg.key === 'CLOSED' && currentTicket?.isFinalClosed);
-
-                return (
-                  <button
-                    key={stg.key}
-                    type="button"
-                    onClick={() => onSetStage(stg.key)}
-                    className={`px-2.5 py-1 rounded-lg font-headline text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? `${stg.bgColor} ${stg.borderColor} ${stg.color} ring-1 ring-current shadow-sm`
-                        : 'bg-[#171f33]/80 hover:bg-[#222a3d] border-[#3f4850]/40 text-[#bfc7d2] hover:text-[#dae2fd]'
-                    }`}
-                    title={`Simulasikan tiket demo ke ${stg.label}`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {stg.icon}
-                    </span>
-                    <span>{stg.label}</span>
-                    {isActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"></span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Indikator Alur Murni (Jika Tiket Baru) */}
-          {!isDemoTicket && currentTicket && (
-            <div className="hidden lg:flex items-center gap-1.5 shrink-0 pl-2 border-l border-[#3f4850]/50 text-[11px] font-code text-[#68dba9]">
-              <span className="flex items-center gap-1.5 bg-[#25a475]/15 border border-[#68dba9]/30 px-2 py-0.5 rounded-md">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span>
-                <span>Alur Alami Aktif (Simulasi Tahap Ditiadakan)</span>
-              </span>
-            </div>
-          )}
         </div>
 
-        {/* Right: Database Controls (Kosongkan DB & Muat Demo) & Collapse Toggle */}
-        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          {/* Tombol Kosongkan Database untuk Uji Alur Mandiri */}
-          {onClearDatabase && (
+        {/* Right: Action Buttons for Staf IT & Participant */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
+          {/* Quick Create Ticket for Interview Participant */}
+          {onOpenCreateTicket && (
             <button
               type="button"
-              onClick={onClearDatabase}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-headline font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                ticketCount === 0
-                  ? 'bg-[#25a475]/15 border-[#68dba9]/40 text-[#68dba9]'
-                  : 'bg-[#222a3d] hover:bg-[#93000a]/30 border-[#3f4850]/50 hover:border-[#ffb4ab]/50 text-[#bfc7d2] hover:text-[#ffb4ab]'
-              }`}
-              title="Kosongkan database (0 tiket) untuk memulai pengujian alur tiket baru secara mandiri"
+              onClick={onOpenCreateTicket}
+              className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md sm:rounded-lg bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white font-headline text-[10px] sm:text-xs font-bold transition-all shadow-sm flex items-center gap-0.5 sm:gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              title="Buka form input tiket baru untuk sesi interview karyawan"
             >
-              <span className="material-symbols-outlined text-[15px]">delete_sweep</span>
-              <span>Kosongkan DB</span>
+              <span className="material-symbols-outlined text-[13px] sm:text-[15px]">add_circle</span>
+              <span className="hidden sm:inline">+ Input Tiket Baru</span>
+              <span className="sm:hidden">+ Tiket</span>
             </button>
           )}
 
-          {/* Tombol Muat Data Demo Sampel */}
-          {onLoadSampleData && (
+          {/* Tombol Staf IT: Bersihkan Data Tiket Demo */}
+          {onClearDatabase && (
             <button
               type="button"
-              onClick={onLoadSampleData}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#3198dc]/30 border border-[#3f4850]/50 hover:border-[#93ccff]/50 text-[#bfc7d2] hover:text-[#93ccff] transition-all cursor-pointer font-headline text-xs font-semibold whitespace-nowrap"
-              title="Muat data sampel demo (#TKT-2023-0855) untuk demo atau referensi"
+              onClick={() => {
+                if (window.confirm('Bersihkan seluruh data tiket demo & pengujian agar database kembali bersih (0 tiket)?')) {
+                  onClearDatabase();
+                }
+              }}
+              className={`flex items-center gap-0.5 sm:gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md sm:rounded-lg border text-[10px] sm:text-xs font-headline font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                ticketCount === 0
+                  ? 'bg-[#222a3d] border-[#3f4850]/40 text-[#89929b] opacity-60'
+                  : 'bg-[#222a3d] hover:bg-[#93000a]/30 border-[#3f4850]/50 hover:border-[#ffb4ab]/50 text-[#ffb4ab]'
+              }`}
+              title="Staf IT: Bersihkan seluruh data tiket demo dan kembalikan ke 0 tiket"
             >
-              <span className="material-symbols-outlined text-[15px]">dataset</span>
-              <span>Muat Demo</span>
+              <span className="material-symbols-outlined text-[13px] sm:text-[15px]">delete_sweep</span>
+              <span className="hidden sm:inline">Reset ({ticketCount})</span>
+              <span className="sm:hidden">Reset</span>
             </button>
           )}
 
@@ -236,10 +189,10 @@ export const ReviewerStageBar: React.FC<ReviewerStageBarProps> = ({
           <button
             type="button"
             onClick={() => setIsCollapsed(true)}
-            className="p-1 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#89929b] hover:text-[#dae2fd] transition-all cursor-pointer flex items-center justify-center ml-1"
+            className="p-0.5 sm:p-1 rounded-md sm:rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 text-[#89929b] hover:text-[#dae2fd] transition-all cursor-pointer flex items-center justify-center ml-0.5 shrink-0"
             title="Sembunyikan bilah status ini"
           >
-            <span className="material-symbols-outlined text-[16px]">expand_less</span>
+            <span className="material-symbols-outlined text-[14px] sm:text-[16px]">expand_less</span>
           </button>
         </div>
       </div>

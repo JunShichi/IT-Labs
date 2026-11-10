@@ -17,23 +17,48 @@ interface TicketCreatedSuccessProps {
     deviceSpecs?: DeviceSpecification;
   };
   onCreateAnother: () => void;
-  onViewMyTickets: () => void;
+  onViewMyTickets?: () => void;
+  onOpenTracking?: (referenceCode: string) => void;
 }
 
 export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
   ticketData,
   onCreateAnother,
   onViewMyTickets,
+  onOpenTracking,
 }) => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const cleanCode = ticketData.referenceCode.replace(/#/g, '');
+  const trackingUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}/track/${cleanCode}`
+    : `/track/${cleanCode}`;
 
   const copyCode = () => {
     navigator.clipboard.writeText(ticketData.referenceCode);
-    alert(`Nomor tiket ${ticketData.referenceCode} berhasil disalin ke clipboard!`);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(trackingUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleOpenTracking = () => {
+    if (onOpenTracking) {
+      onOpenTracking(cleanCode);
+    } else {
+      window.history.pushState({ trackingCode: cleanCode }, '', `/track/${cleanCode}`);
+      window.location.href = `/track/${cleanCode}`;
+    }
   };
 
   const ticketToPrint: Ticket = {
-    id: `tkt-${ticketData.referenceCode}`,
+    id: `tkt-${cleanCode}`,
     referenceCode: ticketData.referenceCode,
     title: ticketData.title,
     description: ticketData.description,
@@ -80,7 +105,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
 
   return (
     <div className="space-y-6 pb-12 select-none">
-      {/* Breadcrumb Navigation */}
+      {/* Top Banner Navigation */}
       <nav className="flex items-center space-x-2 font-label text-xs text-[#89929b]">
         <span className="flex items-center space-x-1 text-[#bfc7d2]">
           <span className="material-symbols-outlined text-[15px]">home</span>
@@ -96,7 +121,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
       </nav>
 
       {/* Main Success Container */}
-      <div className="relative bg-[#171f33]/80 border border-[#68dba9]/35 rounded-2xl p-8 lg:p-10 shadow-2xl backdrop-blur-xl overflow-hidden space-y-8">
+      <div className="relative bg-[#171f33]/90 border border-[#68dba9]/40 rounded-2xl p-6 sm:p-8 lg:p-10 shadow-2xl backdrop-blur-xl overflow-hidden space-y-7">
         {/* Top subtle glow accent line */}
         <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#68dba9] to-transparent opacity-80"></div>
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#25a475]/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -104,43 +129,58 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
         {/* Success Icon & Headline */}
         <div className="relative z-10 flex flex-col items-center text-center max-w-2xl mx-auto space-y-3">
           <div className="relative mb-2">
-            <div className="w-20 h-20 rounded-full bg-[#131b2e] border-2 border-[#68dba9] flex items-center justify-center shadow-[0_0_30px_rgba(104,219,169,0.35)]">
-              <span className="material-symbols-outlined text-5xl text-[#68dba9]">check_circle</span>
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#131b2e] border-2 border-[#68dba9] flex items-center justify-center shadow-[0_0_30px_rgba(104,219,169,0.35)]">
+              <span className="material-symbols-outlined text-4xl sm:text-5xl text-[#68dba9]">check_circle</span>
             </div>
-            <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#25a475] border-2 border-[#0b1326] flex items-center justify-center text-[#00311f] shadow-sm">
-              <span className="material-symbols-outlined text-base font-bold">bolt</span>
+            <div className="absolute -bottom-1 -right-1 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#25a475] border-2 border-[#0b1326] flex items-center justify-center text-[#00311f] shadow-sm">
+              <span className="material-symbols-outlined text-sm sm:text-base font-bold">bolt</span>
             </div>
           </div>
 
-          <h2 className="font-headline font-bold text-2xl text-[#dae2fd] tracking-tight">
-            Tiket Telah Berhasil Dibuat!
+          <h2 className="font-headline font-bold text-xl sm:text-2xl text-[#dae2fd] tracking-tight">
+            Tiket Berhasil Didaftarkan ke Sistem!
           </h2>
           <p className="font-body text-xs text-[#bfc7d2] max-w-xl leading-relaxed">
-            Laporan kendala Anda telah diterima oleh sistem ITSM dan dialokasikan ke antrean teknisi On Desk secara real-time. Anda juga dapat mengunjungi meja staf IT untuk penjelasan masalah detail secara verbal.
+            Laporan kendala Anda telah masuk ke antrean triage meja staf IT. Gunakan kode unik dan alamat web di bawah ini untuk memantau progres penanganan secara real-time.
           </p>
         </div>
 
-        {/* Ticket Reference Code Bar */}
-        <div className="relative z-10 bg-[#060e20]/90 border border-[#3f4850]/50 rounded-xl p-4 shadow-inner">
+        {/* CRITICAL WARNING / INSTRUCTION BOX: HARUS SIMPAN KODE UNIK */}
+        <div className="relative z-10 p-4 sm:p-5 rounded-xl bg-[#e0b757]/15 border-2 border-[#e0b757]/60 shadow-lg space-y-2">
+          <div className="flex items-center gap-2 text-[#ffe082]">
+            <span className="material-symbols-outlined text-2xl font-bold animate-pulse">warning</span>
+            <h3 className="font-headline font-bold text-sm sm:text-base tracking-wide uppercase">
+              PENTING: KODE UNIK INI HARUS ANDA SIMPAN!
+            </h3>
+          </div>
+          <p className="font-body text-xs text-[#dae2fd] leading-relaxed">
+            Portal Karyawan difokuskan langsung untuk pengisian formulir tiket baru. Seluruh pemantauan progres pengerjaan teknisi, status verifikasi, dan penyelesaian kendala dapat Anda akses kapan pun <strong className="text-[#ffe082]">tanpa harus login</strong> melalui kode unik dan alamat web khusus di bawah ini.
+          </p>
+        </div>
+
+        {/* Ticket Reference Code Bar (Large Display) */}
+        <div className="relative z-10 bg-[#060e20]/95 border border-[#3f4850]/70 rounded-xl p-4 sm:p-5 shadow-inner space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-3">
-              <div className="p-2 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 text-[#68dba9]">
-                <span className="material-symbols-outlined text-[20px]">tag</span>
+              <div className="p-2.5 rounded-xl bg-[#222a3d] border border-[#3f4850]/70 text-[#68dba9]">
+                <span className="material-symbols-outlined text-[24px]">pin</span>
               </div>
               <div>
-                <span className="font-code text-[10px] text-[#89929b] block uppercase tracking-wider font-semibold">
-                  Nomor Referensi Tiket
+                <span className="font-code text-[11px] text-[#89929b] block uppercase tracking-wider font-semibold">
+                  Kode Unik Tiket Anda
                 </span>
-                <div className="flex items-center space-x-2 mt-0.5">
-                  <span className="font-code font-bold text-base text-[#dae2fd] tracking-wide">
+                <div className="flex items-center space-x-2.5 mt-0.5">
+                  <span className="font-code font-extrabold text-xl sm:text-2xl text-[#68dba9] tracking-wider">
                     {ticketData.referenceCode}
                   </span>
                   <button
                     onClick={copyCode}
-                    className="px-2 py-0.5 rounded bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] border border-[#3f4850]/50 transition-colors font-code text-[11px] flex items-center space-x-1"
+                    className="px-2.5 py-1 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#bfc7d2] hover:text-[#93ccff] border border-[#3f4850]/60 transition-all font-code text-xs flex items-center space-x-1 cursor-pointer active:scale-95 shadow-sm"
                   >
-                    <span className="material-symbols-outlined text-[13px]">content_copy</span>
-                    <span>Salin</span>
+                    <span className="material-symbols-outlined text-[14px]">
+                      {copiedCode ? 'check' : 'content_copy'}
+                    </span>
+                    <span>{copiedCode ? 'Tersalin' : 'Salin Kode'}</span>
                   </button>
                 </div>
               </div>
@@ -149,11 +189,44 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="px-3 py-1.5 rounded-full bg-[#3198dc]/15 border border-[#93ccff]/30 flex items-center space-x-2">
                 <span className="w-2 h-2 rounded-full bg-[#93ccff] animate-ping"></span>
-                <span className="font-label text-xs text-[#93ccff] font-semibold">Menunggu Antrean (On Desk)</span>
+                <span className="font-label text-xs text-[#93ccff] font-semibold">Status: On-Desk Triage</span>
               </div>
               <div className="px-3 py-1.5 rounded-full bg-[#93000a]/25 border border-[#ffb4ab]/30 flex items-center space-x-1.5">
                 <span className="material-symbols-outlined text-[14px] text-[#ffb4ab]">schedule</span>
-                <span className="font-label text-xs text-[#ffb4ab] font-medium">Tinggi (P2 - SLA &lt; 4 Jam)</span>
+                <span className="font-label text-xs text-[#ffb4ab] font-medium">Urgensi {ticketData.priority}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* DEDICATED TRACKING URL BOX */}
+          <div className="pt-3 border-t border-[#3f4850]/50 space-y-1.5">
+            <span className="font-code text-[11px] text-[#89929b] uppercase tracking-wider font-semibold block">
+              Alamat Web Khusus Pelacakan Tiket (Tanpa Perlu Login):
+            </span>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="flex-1 bg-[#131b2e] border border-[#3f4850]/80 rounded-xl px-3.5 py-2.5 font-code text-xs text-[#93ccff] truncate select-all">
+                {trackingUrl}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  className="px-3.5 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/70 text-[#dae2fd] hover:text-[#68dba9] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    {copiedLink ? 'check' : 'link'}
+                  </span>
+                  <span>{copiedLink ? 'Tautan Tersalin' : 'Salin Tautan'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenTracking}
+                  className="px-4 py-2.5 rounded-xl bg-[#3198dc] hover:bg-[#93ccff] text-[#002b44] hover:text-[#002033] text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#3198dc]/20 transition-all cursor-pointer active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  <span>Buka Tracking</span>
+                </button>
               </div>
             </div>
           </div>
@@ -188,7 +261,7 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
                 <span>&lt; 15 Menit</span>
                 <span className="font-body text-xs font-normal text-[#89929b]">(Prioritas Kerja)</span>
               </p>
-              <p className="font-body text-xs text-[#bfc7d2] mt-0.5">Meja Staf L1/L2 IT Labs • Lantai 3</p>
+              <p className="font-body text-xs text-[#bfc7d2] mt-0.5">Meja Staf L1/L2 IT Labs • Lantai 2</p>
             </div>
           </div>
 
@@ -202,33 +275,6 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             </div>
             <p className="font-body text-xs text-[#dae2fd] font-medium leading-relaxed">"{ticketData.title}"</p>
           </div>
-
-          {/* AI Pre-Assessment */}
-          <div className="p-4 rounded-xl bg-[#222a3d]/60 border border-[#93ccff]/30 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start space-x-3">
-              <div className="p-2 rounded-lg bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/30 shrink-0">
-                <span className="material-symbols-outlined text-lg">psychology</span>
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="font-headline text-xs font-bold text-[#93ccff]">AI Diagnostic Pre-Assessment</span>
-                  <span className="px-1.5 py-0.2 bg-[#3198dc]/20 text-[#93ccff] rounded font-code text-[10px]">
-                    Keyakinan 89%
-                  </span>
-                </div>
-                <p className="font-body text-xs text-[#dae2fd] mt-0.5">
-                  Laporan telah diverifikasi oleh AI Diagnostic Analyzer dan diteruskan ke tim IT Helpdesk untuk penanganan antrean.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => alert('Script Self-Fix diunduh ke workstation klien.')}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-[#171f33] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#93ccff] font-code text-xs flex items-center space-x-1.5 transition-colors self-start sm:self-center"
-            >
-              <span className="material-symbols-outlined text-[15px]">terminal</span>
-              <span>Self-Fix Script</span>
-            </button>
-          </div>
         </div>
 
         {/* Action CTAs */}
@@ -241,33 +287,22 @@ export const TicketCreatedSuccess: React.FC<TicketCreatedSuccessProps> = ({
             <span className="material-symbols-outlined text-base">receipt_long</span>
             <span>Cetak Struk Tiket (PDF)</span>
           </button>
+
           <button
             onClick={onCreateAnother}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-xs font-semibold flex items-center justify-center space-x-2 transition-all active:scale-95 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">add</span>
-            <span>Buat Tiket Lain</span>
+            <span>Buat Tiket Baru Lainnya</span>
           </button>
+
           <button
-            onClick={onViewMyTickets}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-[#25a475]/30 transition-all active:scale-95"
+            onClick={handleOpenTracking}
+            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#25a475] hover:bg-[#68dba9] text-[#00311f] font-headline text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-[#25a475]/30 transition-all active:scale-95 cursor-pointer"
           >
-            <span>Lihat Tiket Saya</span>
+            <span>Buka Pelacakan Tiket (Live Tracking)</span>
             <span className="material-symbols-outlined text-base font-bold">arrow_forward</span>
           </button>
-        </div>
-      </div>
-
-      {/* Helpful Notification Assist Banner */}
-      <div className="p-4 rounded-xl bg-[#131b2e]/60 border border-[#3f4850]/30 flex items-start space-x-3.5">
-        <div className="p-1.5 rounded-lg bg-[#222a3d] text-[#93ccff] shrink-0">
-          <span className="material-symbols-outlined text-lg">info</span>
-        </div>
-        <div className="text-[#bfc7d2] font-body text-xs space-y-0.5">
-          <p className="font-headline font-semibold text-[#dae2fd]">Pemberitahuan Otomatis Aktif</p>
-          <p className="leading-relaxed">
-            Notifikasi progres penanganan akan dikirimkan otomatis ke <strong className="text-[#dae2fd]">Slack #it-alerts</strong> & akun email korporat Anda. Teknisi mungkin menghubungi Anda via chat internal jika dibutuhkan remote troubleshooting langsung.
-          </p>
         </div>
       </div>
 

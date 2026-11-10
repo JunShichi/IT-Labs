@@ -6,6 +6,7 @@ import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 import { TicketClarificationModal, ClarificationPayload } from '../common/TicketClarificationModal';
 import { AuditLogViewerModal } from '../common/AuditLogViewerModal';
 import { detectDuplicateTicket, DuplicateDetectionResult } from '../../utils/duplicateDetector';
+import { COMPANY_CONFIG } from '../../config/company.config';
 
 interface TechnicianOnDeskPlannerProps {
   ticket: Ticket | null;
@@ -48,16 +49,16 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
 
   if (!ticket) {
     return (
-      <div className="space-y-6 max-w-7xl mx-auto pb-10">
-        <div className="p-12 rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
-            <span className="material-symbols-outlined text-3xl">task_alt</span>
+      <div className="max-w-md mx-auto space-y-3 sm:space-y-6 pt-2 sm:pt-4">
+        <div className="p-4 sm:p-8 rounded-xl sm:rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-2.5 sm:space-y-4 shadow-lg">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-xl sm:text-3xl">task_alt</span>
           </div>
           <div className="space-y-1">
-            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+            <h3 className="font-headline font-bold text-sm sm:text-base md:text-lg text-[#dae2fd]">
               Antrean On-Desk Bersih (0 Tiket Menunggu Triage)
             </h3>
-            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] max-w-sm mx-auto leading-relaxed">
               Semua tiket yang diajukan telah selesai ditinjau dan dialihkan ke tahap pengerjaan atau telah ditutup. Tidak ada tiket pending di meja On-Desk.
             </p>
           </div>
@@ -204,7 +205,7 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
         ticket.workflowSteps = regeneratedSteps;
       }
       setIsRegenerating(false);
-      setFeedbackToast(`Alur workflow AI berhasil diregenerasi secara presisi untuk tiket ${ticket.referenceCode}!`);
+      setFeedbackToast(`Rantai langkah kerja berhasil direset ke standar SOP untuk tiket ${ticket.referenceCode}!`);
       setTimeout(() => setFeedbackToast(null), 3500);
     }, 600);
   };
@@ -671,14 +672,14 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
           )}
         </div>
 
-        {/* Right: Device Log & AI Telemetry */}
+        {/* Right: Device Log & Telemetry */}
         <div className="lg:col-span-5 bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl p-5 shadow-sm flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#3f4850]/30">
               <div className="flex items-center space-x-2">
                 <span className="material-symbols-outlined text-[#93ccff] text-lg">terminal</span>
                 <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
-                  Device Log & AI Telemetry
+                  Device Log & Telemetry
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -711,43 +712,38 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
                 <>
                   <div className="text-[#89929b]">[SYS] Probe status connection to target endpoint {ticket.assetTag}...</div>
                   <div className="text-[#68dba9] font-medium">[OK] Device heartbeat ping responded in 18ms.</div>
-                  <div className="text-[#c0c1ff] font-medium">[AI-AGENT] Telemetry data matched ITSM diagnostic pattern for {ticket.category}.</div>
+                  <div className="text-[#89929b] font-medium">[SYSTEM] Telemetry intake endpoint logged for {ticket.category}.</div>
                 </>
               )}
             </div>
 
-            {/* AI RCA Predictor */}
-            <div className="p-3 bg-[#3131c0]/20 rounded-xl border border-[#c0c1ff]/30 space-y-1.5">
+            {/* AI RCA Predictor (Demo Testing Notice) */}
+            <div className="p-3 bg-[#060e20] rounded-xl border border-[#3f4850]/50 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-1.5 text-xs text-[#c0c1ff] font-bold">
-                  <span className="material-symbols-outlined text-sm">auto_awesome</span>
-                  <span>ROOT CAUSE ANALYSIS (RCA) PREDICTOR</span>
+                  <span className="material-symbols-outlined text-sm text-[#e0b757]">construction</span>
+                  <span className="text-[#dae2fd]">ROOT CAUSE ANALYSIS (RCA) PREDICTOR</span>
                 </div>
-                <span className="text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] px-1.5 py-0.2 rounded border border-[#68dba9]/30">
-                  {currentRca.confidence}
+                <span className="text-[10px] font-code bg-[#d97706]/20 text-[#fbbf24] px-1.5 py-0.5 rounded border border-[#d97706]/40 font-semibold">
+                  Menunggu Modelling AI
                 </span>
               </div>
               <p className="text-xs text-[#bfc7d2] leading-relaxed">
-                {currentRca.rootCause}
+                Saat ini hanya pengetesan demo, jadi AI Analyzer dan Root Cause Analysis (RCA) belum berjalan. DIperlukan modelling agar dapat difungsikan.
               </p>
-              {currentRca.targetSubsystem && (
-                <div className="text-[11px] font-code text-[#93ccff] pt-1 border-t border-[#c0c1ff]/20">
-                  Subsystem: {currentRca.targetSubsystem}
-                </div>
-              )}
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-[#3f4850]/30 font-code text-xs text-[#89929b]">
-            <span>Confidence: {currentRca.confidence}</span>
+            <span className="text-[#e0b757]">Status RCA: Menunggu Modelling AI</span>
             <span>Station: {ticket.benchStation || 'Lab NOC Lt. 1'}</span>
             <span className="text-[#68dba9]">Status: {ticket.statusLabel}</span>
           </div>
         </div>
       </div>
 
-      {/* ROW 2: AI Workflow Generator & RCA Assistant */}
-      <div className="bg-[#171f33]/90 border border-[#93ccff]/40 rounded-2xl p-6 shadow-xl space-y-6">
+      {/* ROW 2: Alur Pengerjaan & Rantai Langkah Kerja */}
+      <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-2xl p-6 shadow-xl space-y-6">
         {feedbackToast && (
           <div className="p-3 bg-[#25a475]/20 border border-[#68dba9] rounded-xl text-xs font-headline text-[#68dba9] flex items-center space-x-2 animate-fadeIn">
             <span className="material-symbols-outlined text-sm">verified</span>
@@ -757,82 +753,63 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
 
         <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-[#3f4850]/40 gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#3131c0] to-[#3198dc] flex items-center justify-center text-white shadow-md">
-              <span className="material-symbols-outlined text-2xl">psychology</span>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#222a3d] to-[#171f33] border border-[#3f4850]/60 flex items-center justify-center text-[#dae2fd] shadow-md">
+              <span className="material-symbols-outlined text-2xl">format_list_numbered</span>
             </div>
             <div>
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-headline font-bold text-base text-[#dae2fd]">
-                  AI Workflow Generator & RCA Assistant
+                  Rantai Langkah Remediasi & Alur Pengerjaan (Workflow Plan)
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[11px] font-code bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/30 font-semibold">
-                  Model: {currentRca.model}
+                <span className="px-2 py-0.5 rounded text-[11px] font-code bg-[#222a3d] text-[#bfc7d2] border border-[#3f4850]/60 font-semibold">
+                  Mode: Teknisi Manual
+                </span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
+                  Fitur AI Non-Aktif
                 </span>
               </div>
-              <p className="font-body text-xs text-[#bfc7d2]">
-                Algoritma orkestrator ITIL mengurai log kesalahan dan merekomendasikan rantai remediasi deterministik.
+              <p className="font-body text-xs text-[#bfc7d2] mt-0.5">
+                Langkah pengerjaan dikelola langsung oleh teknisi On Desk. Fitur AI generator dan RCA otomatis ditiadakan sementara.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 shrink-0">
             <button
               onClick={handleRegenerateWorkflow}
               disabled={isRegenerating}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 text-[#dae2fd] font-label text-xs hover:border-[#93ccff] transition-all disabled:opacity-50"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 text-[#dae2fd] font-label text-xs hover:border-[#93ccff] transition-all disabled:opacity-50 cursor-pointer"
+              title="Reset kembali langkah kerja ke urutan default SOP"
             >
               <span className={`material-symbols-outlined text-sm ${isRegenerating ? 'animate-spin text-[#93ccff]' : ''}`}>
-                refresh
+                restart_alt
               </span>
-              <span>{isRegenerating ? 'Menganalisis...' : 'Regenerate AI Workflow'}</span>
+              <span>{isRegenerating ? 'Mereset...' : 'Reset ke Standar SOP'}</span>
             </button>
             <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#25a475]/20 border border-[#68dba9]/40 text-[#68dba9] font-code text-xs font-semibold">
               <span className="material-symbols-outlined text-sm">check_circle</span>
-              <span>Execution Plan Ready ({steps.length} Langkah Terverifikasi)</span>
+              <span>Rencana Eksekusi Siap ({steps.length} Langkah)</span>
             </div>
           </div>
         </div>
 
-        {/* RCA Insight Deep-Dive Card */}
-        <div className="p-4 rounded-xl bg-[#060e20] border border-[#3198dc]/40 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3f4850]/40 pb-2.5">
+        {/* Sub-container: Notice Pengetesan Demo AI Workflow & RCA */}
+        <div className="p-4 rounded-xl bg-[#060e20] border border-[#3f4850]/50 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3f4850]/30 pb-2">
             <div className="flex items-center space-x-2">
-              <span className="material-symbols-outlined text-[#93ccff] text-base">manage_search</span>
+              <span className="material-symbols-outlined text-[#e0b757] text-base">construction</span>
               <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
-                Temuan Investigasi Root Cause Analysis (RCA) & Prescriptive Guide
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 font-semibold">
-                Match: {currentRca.confidence}
+                Pengetesan Demo AI Workflow & RCA
               </span>
             </div>
-            {currentRca.targetSubsystem && (
-              <span className="text-[11px] font-code text-[#bfc7d2] bg-[#171f33] px-2.5 py-0.5 rounded border border-[#3f4850]/50">
-                Target: {currentRca.targetSubsystem}
-              </span>
-            )}
+            <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
+              Menunggu Modelling AI
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="space-y-1 bg-[#131b2e] p-3 rounded-lg border border-[#3f4850]/30">
-              <span className="font-code font-bold text-[#ffb4ab] text-[11px] flex items-center space-x-1">
-                <span className="material-symbols-outlined text-xs">error_outline</span>
-                <span>Akar Masalah (Root Cause Diagnostic):</span>
-              </span>
-              <p className="font-body text-[#dae2fd] leading-relaxed">
-                {currentRca.rootCause}
-              </p>
-            </div>
-
-            <div className="space-y-1 bg-[#131b2e] p-3 rounded-lg border border-[#3f4850]/30">
-              <span className="font-code font-bold text-[#68dba9] text-[11px] flex items-center space-x-1">
-                <span className="material-symbols-outlined text-xs">task_alt</span>
-                <span>Rekomendasi Rantai Remediasi Otomatis:</span>
-              </span>
-              <p className="font-body text-[#bfc7d2] leading-relaxed">
-                {currentRca.recommendation}
-              </p>
-            </div>
-          </div>
+          <p className="text-xs text-[#bfc7d2] leading-relaxed">
+            Saat ini hanya pengetesan demo, jadi AI Workflow Generator dan Root Cause Analysis (RCA) belum berjalan. DIperlukan modelling agar dapat difungsikan.
+          </p>
         </div>
 
         {/* Workflow Steps Canvas */}
@@ -931,7 +908,7 @@ export const TechnicianOnDeskPlanner: React.FC<TechnicianOnDeskPlannerProps> = (
                 Saya telah memvalidasi alur eksekusi ini aman dan sesuai prosedur ITIL
               </span>
               <p className="font-body text-xs text-[#89929b]">
-                Konfirmasi ini akan tercatat dalam audit trail permanen sistem Bantu Teman ITSM untuk tiket{' '}
+                Konfirmasi ini akan tercatat dalam audit trail permanen sistem {COMPANY_CONFIG.brand.name} ITSM untuk tiket{' '}
                 <strong className="text-[#93ccff]">{ticket.referenceCode}</strong> atas nama pelapor{' '}
                 <strong className="text-[#dae2fd]">{ticket.submitterName} ({ticket.submitterDivision})</strong>.
               </p>

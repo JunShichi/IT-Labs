@@ -86,9 +86,9 @@ export const AuditLogViewerModal: React.FC<AuditLogViewerModalProps> = ({
       {
         id: 'mock-2',
         time: '08:31 WIB',
-        tag: '[AI-AGENT]',
-        message: 'Sentinel AI mendeteksi anomali telemetri perangkat dan menyusun pola diagnosa awal.',
-        type: 'ai' as const,
+        tag: '[TRIAGE]',
+        message: 'Sistem Helpdesk mencatat pola pelaporan kendala awal untuk penugasan teknisi.',
+        type: 'system' as const,
         hash: 'SHA256:9b4221da002',
       },
       {

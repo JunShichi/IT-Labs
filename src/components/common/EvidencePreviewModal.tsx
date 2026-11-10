@@ -280,8 +280,8 @@ export const EvidencePreviewModal: React.FC<EvidencePreviewModalProps> = ({
               </div>
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 font-code">
-                <span>Inspektor: Reza Pratama (TECH-99104)</span>
-                <span>Disetujui: Bpk. Hendra Gunawan (IT Manager)</span>
+                <span>Inspektor: Staf IT Lapangan</span>
+                <span>Disetujui: IT Operations Manager</span>
               </div>
             </div>
           )}

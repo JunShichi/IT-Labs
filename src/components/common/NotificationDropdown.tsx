@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { AppNotification, NotificationType, UserRole } from '../../types/itsm';
+import { AppNotification, NotificationType, UserRole, UserProfile } from '../../types/itsm';
 
 interface NotificationDropdownProps {
   isOpen: boolean;
   onClose: () => void;
   notifications: AppNotification[];
   currentRole: UserRole;
+  userProfile?: UserProfile;
   onSelectNotification: (notification: AppNotification) => void;
   onMarkAllAsRead: () => void;
 }
@@ -15,6 +16,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
   onClose,
   notifications,
   currentRole,
+  userProfile,
   onSelectNotification,
   onMarkAllAsRead,
 }) => {
@@ -22,10 +24,41 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
 
   if (!isOpen) return null;
 
-  // Filter notifications relevant to current role or marked for ALL
+  // Filter notifications relevant to current role or marked for ALL (dengan filtrasi spesifik multi-tier pelapor)
   const roleFiltered = notifications.filter((n) => {
     if (n.targetRole === 'ALL') return true;
-    return n.targetRole === currentRole;
+    if (n.targetRole !== currentRole) return false;
+    if (currentRole === 'EMPLOYEE') {
+      const userNikClean = (userProfile?.nik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const targetNikClean = (n.targetNik || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const matchNik = Boolean(userNikClean && targetNikClean && userNikClean === targetNikClean);
+
+      const userEmail = (userProfile?.email || '').trim().toLowerCase();
+      const targetEmail = (n.targetEmail || '').trim().toLowerCase();
+      const matchEmail = Boolean(
+        userEmail &&
+          targetEmail &&
+          (userEmail === targetEmail ||
+            (userEmail.includes('@') &&
+              targetEmail.includes('@') &&
+              userEmail.split('@')[0] === targetEmail.split('@')[0]))
+      );
+
+      const userName = (userProfile?.name || '').trim().toLowerCase();
+      const targetName = (n.targetSubmitterName || '').trim().toLowerCase();
+      const matchName = Boolean(
+        userName &&
+          targetName &&
+          (userName === targetName ||
+            userName.includes(targetName) ||
+            targetName.includes(userName))
+      );
+
+      if (n.targetNik || n.targetSubmitterName || n.targetEmail) {
+        return matchNik || matchEmail || matchName;
+      }
+    }
+    return true;
   });
 
   const displayList = roleFiltered.filter((n) => {
@@ -82,6 +115,24 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
           badgeText: 'Arsip Riwayat (Staf IT)',
           actionHint: 'Lihat di Closed Vault →',
         };
+      case 'REVISION_REQUIRED':
+        return {
+          icon: 'build',
+          color: 'text-[#ffb4ab]',
+          bgColor: 'bg-[#ba1a1a]/20',
+          borderColor: 'border-[#ffb4ab]/40',
+          badgeText: 'Revisi IT Manager',
+          actionHint: 'Buka Dalam Pengerjaan →',
+        };
+      case 'RE_VERIFICATION_SUBMITTED':
+        return {
+          icon: 'history_edu',
+          color: 'text-[#c0a2ff]',
+          bgColor: 'bg-[#a882ff]/20',
+          borderColor: 'border-[#c0a2ff]/40',
+          badgeText: 'Perbaikan Siap Ditinjau',
+          actionHint: 'Buka Verifikasi Tier-1 →',
+        };
       case 'CLARIFICATION_REQUESTED':
         return {
           icon: 'contact_support',
@@ -114,13 +165,13 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
 
   return (
     <>
-      {/* Backdrop */}
-      <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px]" onClick={onClose} />
+      {/* Click-outside Backdrop Transparan */}
+      <div className="fixed inset-0 z-[60] bg-transparent" onClick={onClose} />
 
-      {/* Popover Card */}
-      <div className="absolute right-0 top-12 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#0b1326] border border-[#3f4850]/60 shadow-2xl overflow-hidden animate-fade-in flex flex-col max-h-[85vh]">
+      {/* Popover Card Glassmorphism */}
+      <div className="fixed left-2 right-2 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 sm:max-w-md z-[70] rounded-2xl bg-[#0b1326]/85 backdrop-blur-xl border border-[#3f4850]/70 shadow-2xl overflow-hidden animate-fade-in flex flex-col max-h-[80vh] sm:max-h-[85vh]">
         {/* Header */}
-        <div className="p-4 bg-[#131b2e] border-b border-[#3f4850]/40 flex items-center justify-between gap-3">
+        <div className="p-4 bg-[#131b2e]/85 backdrop-blur-md border-b border-[#3f4850]/40 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/40 text-[#93ccff] flex items-center justify-center">
               <span className="material-symbols-outlined text-[18px]">notifications_active</span>
@@ -137,7 +188,13 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
                 )}
               </div>
               <p className="text-[10px] font-code text-[#89929b]">
-                {currentRole === 'EMPLOYEE' ? 'Portal Karyawan' : 'Workspace Teknisi IT'}
+                {currentRole === 'EMPLOYEE'
+                  ? 'Portal Karyawan'
+                  : currentRole === 'IT_MANAGER'
+                  ? 'Portal IT Manager'
+                  : currentRole === 'GENERAL_AFFAIRS'
+                  ? 'Portal GA / Asset'
+                  : 'Workspace Teknisi IT'}
               </p>
             </div>
           </div>
@@ -164,7 +221,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-2 px-4 py-2 bg-[#060e20] border-b border-[#3f4850]/30 text-xs">
+        <div className="flex items-center gap-2 px-4 py-2 bg-[#060e20]/80 backdrop-blur-sm border-b border-[#3f4850]/30 text-xs">
           <button
             type="button"
             onClick={() => setActiveFilter('all')}
@@ -268,7 +325,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-2.5 bg-[#060e20] border-t border-[#3f4850]/40 flex items-center justify-between text-[10px] font-code text-[#89929b]">
+        <div className="p-2.5 bg-[#060e20]/80 backdrop-blur-sm border-t border-[#3f4850]/40 flex items-center justify-between text-[10px] font-code text-[#89929b]">
           <span className="flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
             ITSM Event Broker Active

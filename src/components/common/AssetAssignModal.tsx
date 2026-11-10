@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { OfficeAssetRecord } from '../manager/OfficeInventoryDatabaseView';
+import { getStoredEmployees } from '../manager/EmployeeDatabaseView';
 import { Ticket } from '../../types/itsm';
 
 export interface AssetAssignPayload {
@@ -23,18 +24,19 @@ interface AssetAssignModalProps {
   onAssignSuccess?: (payload: AssetAssignPayload) => void;
 }
 
-// Preset Daftar Karyawan Korporat untuk Penautan Cepat
-const EMPLOYEE_PRESETS = [
-  { name: 'Rian Anggoro', roleDept: 'FinOps & Keuangan (EMP-88204)', location: 'Gedung Utama, Lt. 2 - Sayap Barat Meja W-14' },
-  { name: 'Dewi Lestari', roleDept: 'Human Capital & General Affairs (GA-55409)', location: 'Gedung Utama, Lt. 1 - Meja GA / Asset Ops' },
-  { name: 'Budi Santoso', roleDept: 'General Affairs & Logistik (GA-33105)', location: 'Gedung Utama, Lt. 1 - Gudang Logistik' },
-  { name: 'Siti Nurhaliza', roleDept: 'Human Capital & Talent (EMP-77102)', location: 'Gedung Utama, Lt. 2 - HR Corner Meja H-03' },
-  { name: 'Ibu Ratna Paramitha', roleDept: 'Head of HC & GA (HC-00105)', location: 'Gedung Utama, Lt. 2 - Ruang Eksekutif HC' },
-  { name: 'Ahmad Zaky', roleDept: 'Software Engineering (TECH-1092)', location: 'Gedung Utama, Lt. 3 - Tech Hub Desk E-09' },
-  { name: 'Reza Pratama', roleDept: 'IT Support & Operations (TECH-0912)', location: 'Lab NOC Triage Meja #02' },
-  { name: 'Ruang Rapat Utama (Boardroom)', roleDept: 'Fasilitas Rapat Bersama Lantai 2', location: 'Gedung Utama, Lt. 2 - Boardroom' },
-  { name: 'Ruang Rapat Eksekutif', roleDept: 'Fasilitas Rapat Bersama Lantai 3', location: 'Gedung Utama, Lt. 3 - Executive Room' },
-];
+// Preset Daftar Karyawan Korporat untuk Penautan Cepat (Tersinkronisasi dengan Database Master)
+const getEmployeePresets = () => {
+  const storedEmployees = getStoredEmployees();
+  return [
+    ...storedEmployees.map((e) => ({
+      name: e.name,
+      roleDept: `${e.division} (${e.nik})`,
+      location: 'Gedung Kantor Utama',
+    })),
+    { name: 'Ruang Rapat Utama (Boardroom)', roleDept: 'Fasilitas Rapat Bersama Lantai 2', location: 'Gedung Utama, Lt. 2 - Boardroom' },
+    { name: 'Ruang Rapat Eksekutif', roleDept: 'Fasilitas Rapat Bersama Lantai 3', location: 'Gedung Utama, Lt. 3 - Executive Room' },
+  ];
+};
 
 // Preset Buffer Stock Units jika dipanggil dari mode teknisi tiket
 const BUFFER_STOCK_UNITS = [
@@ -70,6 +72,7 @@ export const AssetAssignModal: React.FC<AssetAssignModalProps> = ({
   onAssignSuccess,
 }) => {
   const isBufferMode = mode === 'buffer_stock';
+  const EMPLOYEE_PRESETS = getEmployeePresets();
 
   const [selectedBufferUnit, setSelectedBufferUnit] = useState(BUFFER_STOCK_UNITS[0]);
   const [selectedEmployeeName, setSelectedEmployeeName] = useState('');

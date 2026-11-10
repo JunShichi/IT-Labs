@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { exportToCSV } from '../../utils/csvExporter';
+import { COMPANY_CONFIG } from '../../config/company.config';
 
 export interface DigitalAssetRecord {
   id: string;
@@ -14,114 +15,20 @@ export interface DigitalAssetRecord {
   lastUpdated: string;
 }
 
-const INITIAL_DIGITAL_ASSETS: DigitalAssetRecord[] = [
-  {
-    id: 'asset-1',
-    platform: 'Google Workspace Super Admin',
-    category: 'Workspace & Email',
-    email: 'admin.it@kantor.co.id',
-    passwordEncrypted: 'GAdmin$BantuTeman#2025',
-    authMethod2FA: 'Titan Security Key / FIDO2 (Hendra G.)',
-    picName: 'Bpk. Hendra Gunawan',
-    renewalDate: '15 Jan 2026 (Tahunan)',
-    notes: 'Akses root seluruh akun @kantor.co.id, Gmail, Google Drive, dan Admin Console.',
-    lastUpdated: '12 Okt 2025',
-  },
-  {
-    id: 'asset-2',
-    platform: 'Microsoft 365 Tenant Admin',
-    category: 'Workspace & Email',
-    email: 'tenant.admin@kantor.co.id',
-    passwordEncrypted: 'MS365#Enterprise!9942',
-    authMethod2FA: 'Microsoft Authenticator Push',
-    picName: 'Bpk. Hendra Gunawan',
-    renewalDate: '01 Mar 2026 (Tahunan)',
-    notes: 'Lisensi Office 365 Apps for Enterprise & Azure Active Directory SSO.',
-    lastUpdated: '05 Sep 2025',
-  },
-  {
-    id: 'asset-3',
-    platform: 'Amazon Web Services (AWS Root)',
-    category: 'Cloud Infrastructure',
-    email: 'aws.billing@kantor.co.id',
-    passwordEncrypted: 'AwsProdRoot@JKT!2024',
-    authMethod2FA: 'Hardware MFA Token (Brankas IT)',
-    picName: 'Bayu Tri Atmojo',
-    renewalDate: 'Tagihan Bulanan (Auto-Debit)',
-    notes: 'Akun billing server production, S3 backup snapshot, dan VPC peering data center.',
-    lastUpdated: '18 Agu 2025',
-  },
-  {
-    id: 'asset-4',
-    platform: 'Cloudflare Enterprise DNS & WAF',
-    category: 'Domain & DNS',
-    email: 'noc.dns@kantor.co.id',
-    passwordEncrypted: 'CfShield*KantorDns91',
-    authMethod2FA: 'Google Authenticator TOTP',
-    picName: 'Bayu Tri Atmojo',
-    renewalDate: '20 Des 2025 (Tahunan)',
-    notes: 'Kelola NS records, sertifikat SSL edge, DDoS mitigation, dan routing domain kantor.co.id.',
-    lastUpdated: '02 Okt 2025',
-  },
-  {
-    id: 'asset-5',
-    platform: 'Niagahoster Domain Registrar',
-    category: 'Domain & DNS',
-    email: 'domain.billing@kantor.co.id',
-    passwordEncrypted: 'NiagaDomain*2025JKT',
-    authMethod2FA: 'SMS OTP (Nomor Hotline IT Ops)',
-    picName: 'Reza Pratama',
-    renewalDate: '10 Nov 2026 (2 Tahun)',
-    notes: 'Registrar kepemilikan domain resmi kantor.co.id, kantor.id, dan asetteman.id.',
-    lastUpdated: '15 Jul 2025',
-  },
-  {
-    id: 'asset-6',
-    platform: 'GitHub Enterprise Organization',
-    category: 'DevOps & Git',
-    email: 'devops.lead@kantor.co.id',
-    passwordEncrypted: 'GhEnt*KantorOps@2025',
-    authMethod2FA: 'YubiKey 5C NFC Token',
-    picName: 'Reza Pratama',
-    renewalDate: '01 Mei 2026 (Tahunan)',
-    notes: 'Source code internal Bantu Teman ITSM, AsetTeman, dan repository CI/CD pipeline.',
-    lastUpdated: '28 Sep 2025',
-  },
-  {
-    id: 'asset-7',
-    platform: 'Midtrans Payment Gateway Core',
-    category: 'Payment Gateway',
-    email: 'finance.tech@kantor.co.id',
-    passwordEncrypted: 'MidtransPay#Kantor99!',
-    authMethod2FA: 'OTP WhatsApp Manager FinOps',
-    picName: 'Siti Nurhaliza',
-    renewalDate: 'Saldo Deposit Merchant',
-    notes: 'Server key dan client key gateway pembayaran koperasi & transaksi digital internal.',
-    lastUpdated: '10 Agu 2025',
-  },
-  {
-    id: 'asset-8',
-    platform: 'Zoom Video Enterprise Suite',
-    category: 'SaaS License',
-    email: 'zoom.admin@kantor.co.id',
-    passwordEncrypted: 'ZoomMeeting#Kantor2025',
-    authMethod2FA: 'Email Verification Link',
-    picName: 'Dimas Aditya',
-    renewalDate: '25 Sep 2026 (Tahunan)',
-    notes: '10 Room lisensi 500 peserta untuk Townhall & Meeting Board of Directors.',
-    lastUpdated: '01 Okt 2025',
-  },
-];
+// Database aset digital mentah dari GA / HC belum diserahkan, diinisialisasi bersih / kosong ([]).
+const INITIAL_DIGITAL_ASSETS: DigitalAssetRecord[] = [];
 
-const STORAGE_KEY = 'bantu_teman_digital_assets_vault_v1';
+const STORAGE_KEY = 'bantu_teman_digital_assets_vault_v3';
 
 export const DigitalAssetsVaultView: React.FC = () => {
   const [assets, setAssets] = useState<DigitalAssetRecord[]>(() => {
     try {
+      localStorage.removeItem('bantu_teman_digital_assets_vault_v1');
+      localStorage.removeItem('bantu_teman_digital_assets_vault_v2');
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
       console.error(e);
@@ -142,7 +49,7 @@ export const DigitalAssetsVaultView: React.FC = () => {
     email: '',
     passwordEncrypted: '',
     authMethod2FA: 'Google Authenticator TOTP',
-    picName: 'Bpk. Hendra Gunawan',
+    picName: COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT',
     renewalDate: 'Tahunan',
     notes: '',
   });
@@ -150,6 +57,7 @@ export const DigitalAssetsVaultView: React.FC = () => {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(assets));
+      window.dispatchEvent(new Event('itsm_digital_assets_updated'));
     } catch (e) {
       console.error(e);
     }
@@ -190,7 +98,7 @@ export const DigitalAssetsVaultView: React.FC = () => {
       email: newAsset.email,
       passwordEncrypted: newAsset.passwordEncrypted,
       authMethod2FA: newAsset.authMethod2FA || 'Standard OTP',
-      picName: newAsset.picName || 'Bpk. Hendra Gunawan',
+      picName: newAsset.picName || (COMPANY_CONFIG.initialAdmin.name || 'Administrator IT'),
       renewalDate: newAsset.renewalDate || 'Tahunan',
       notes: newAsset.notes || 'Aset digital resmi kantor.',
       lastUpdated: 'Hari Ini',
@@ -204,7 +112,7 @@ export const DigitalAssetsVaultView: React.FC = () => {
       email: '',
       passwordEncrypted: '',
       authMethod2FA: 'Google Authenticator TOTP',
-      picName: 'Bpk. Hendra Gunawan',
+      picName: COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT',
       renewalDate: 'Tahunan',
       notes: '',
     });
@@ -224,7 +132,14 @@ export const DigitalAssetsVaultView: React.FC = () => {
     return matchSearch && matchCat;
   });
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const handleExportVaultCSV = () => {
+    if (filteredAssets.length === 0) {
+      showToast('Tidak ada data aset digital untuk diekspor.');
+      return;
+    }
+
     const success = exportToCSV({
       filename: `Master_Aset_Digital_Lisensi_ITLabs_${new Date().toISOString().slice(0, 10)}`,
       headers: [
@@ -256,8 +171,136 @@ export const DigitalAssetsVaultView: React.FC = () => {
     }
   };
 
+  const handleDownloadTemplateCSV = () => {
+    const success = exportToCSV({
+      filename: `Templat_Inventaris_Aset_Digital_Enterprise`,
+      headers: [
+        'Platform / Layanan',
+        'Kategori Aset (Workspace & Email | Cloud Infrastructure | Domain & DNS | Payment Gateway | DevOps & Git | SaaS License)',
+        'Email Akun Resmi Kantor',
+        'Password / Kredensial Akses',
+        'Metode 2FA & Otentikasi',
+        'Penanggung Jawab (PIC)',
+        'Siklus Perpanjangan',
+        'Catatan Lisensi / Kebijakan',
+      ],
+      rows: [
+        [
+          'Google Workspace Super Admin',
+          'Workspace & Email',
+          'admin.it@example.com',
+          'IsikanSandiDisini',
+          'Google Authenticator / Titan Key',
+          COMPANY_CONFIG.initialAdmin?.name || 'Administrator IT',
+          'Tahunan',
+          'Akun root admin seluruh domain kantor',
+        ],
+      ],
+    });
+
+    if (success) {
+      showToast('✓ Berhasil mengunduh format templat CSV untuk GA / HC!');
+    }
+  };
+
+  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const text = evt.target?.result as string;
+        if (!text) return;
+
+        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        if (lines.length <= 1) {
+          showToast('Berkas CSV kosong atau tidak memiliki data.');
+          return;
+        }
+
+        const parseCSVLine = (line: string): string[] => {
+          const result: string[] = [];
+          let cur = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const char = line[i];
+            if (char === '"') {
+              if (inQuotes && line[i + 1] === '"') {
+                cur += '"';
+                i++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (char === ',' && !inQuotes) {
+              result.push(cur.trim());
+              cur = '';
+            } else {
+              cur += char;
+            }
+          }
+          result.push(cur.trim());
+          return result;
+        };
+
+        const newRecords: DigitalAssetRecord[] = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCSVLine(lines[i]);
+          if (cols.length >= 3 && cols[0]) {
+            newRecords.push({
+              id: `asset-${Date.now()}-${i}`,
+              platform: cols[0],
+              category: (cols[1] as any) || 'Workspace & Email',
+              email: cols[2] || '-',
+              passwordEncrypted: cols[3] || '••••••••',
+              authMethod2FA: cols[4] || 'Standard OTP',
+              picName: cols[5] || (COMPANY_CONFIG.initialAdmin.name || 'Administrator IT'),
+              renewalDate: cols[6] || 'Tahunan',
+              notes: cols[7] || 'Diimpor dari berkas GA/HC',
+              lastUpdated: new Date().toLocaleDateString('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              }),
+            });
+          }
+        }
+
+        if (newRecords.length > 0) {
+          setAssets((prev) => [...newRecords, ...prev]);
+          showToast(`✓ Berhasil mengimpor ${newRecords.length} aset digital dari berkas CSV!`);
+        } else {
+          showToast('Format baris CSV tidak dikenali atau kosong.');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal memproses berkas CSV.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleClearAllAssets = () => {
+    if (assets.length === 0) return;
+    if (
+      window.confirm(
+        'PERINGATAN: Apakah Anda yakin ingin membersihkan dan mengosongkan seluruh database aset digital? Seluruh akun & sandi di Vault akan dihapus.'
+      )
+    ) {
+      setAssets([]);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        window.dispatchEvent(new Event('itsm_digital_assets_updated'));
+      } catch (e) {
+        console.error(e);
+      }
+      showToast('✓ Seluruh database aset digital telah dibersihkan.');
+    }
+  };
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-3.5 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border-2 border-[#e0b757] px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-bounce text-xs font-headline font-semibold text-[#e0b757]">
@@ -266,63 +309,120 @@ export const DigitalAssetsVaultView: React.FC = () => {
         </div>
       )}
 
+      {/* Hidden File Input for CSV Import */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv"
+        className="hidden"
+        onChange={handleImportCSV}
+      />
+
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#3f4850]/40">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-headline font-bold text-lg text-[#dae2fd]">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-[#3f4850]/40">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <h2 className="font-headline font-bold text-base sm:text-lg text-[#dae2fd]">
               Database Aset Digital Kantor (Email & Password Vault)
             </h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-code bg-[#e0b757]/20 text-[#e0b757] border border-[#e0b757]/40 font-bold flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-code bg-[#e0b757]/20 text-[#e0b757] border border-[#e0b757]/40 font-bold flex items-center gap-1 shrink-0">
               <span className="material-symbols-outlined text-xs">lock</span>
-              AES-256 ENCRYPTED
+              AES-256
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-code font-bold flex items-center gap-1 shrink-0 ${
+                assets.length === 0
+                  ? 'bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40'
+                  : 'bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[11px]">
+                {assets.length === 0 ? 'hourglass_empty' : 'check_circle'}
+              </span>
+              {assets.length === 0 ? '0 Aset' : `${assets.length} Aset Terdaftar`}
             </span>
           </div>
-          <p className="font-body text-xs text-[#bfc7d2] mt-0.5">
+          <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] mt-0.5 sm:mt-1 leading-relaxed max-w-3xl">
             Brankas sandi kredensial akun digital, domain, cloud, lisensi software resmi kantor yang terproteksi khusus otorisasi IT Operations Manager.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
           <button
-            onClick={handleExportVaultCSV}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25a475]/20 hover:bg-[#25a475] border border-[#68dba9]/40 text-[#68dba9] hover:text-[#00311f] font-headline text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
-            title="Unduh rekap lisensi & aset digital kantor dalam format CSV kompatibel Excel"
+            type="button"
+            onClick={handleDownloadTemplateCSV}
+            className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-[#171f33] hover:bg-[#222a3d] border border-[#3f4850]/60 text-[#bfc7d2] hover:text-[#dae2fd] font-headline text-[11px] sm:text-xs font-semibold transition-all shadow-sm active:scale-95 cursor-pointer"
+            title="Unduh templat berkas CSV untuk diberikan kepada tim GA / HC"
           >
-            <span className="material-symbols-outlined text-base">table_view</span>
-            <span>Ekspor CSV</span>
+            <span className="material-symbols-outlined text-[15px] sm:text-base text-[#e0b757]">download</span>
+            <span>Templat GA/HC</span>
           </button>
 
           <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-[#25a475]/20 hover:bg-[#25a475]/30 border border-[#68dba9]/40 text-[#68dba9] font-headline text-[11px] sm:text-xs font-semibold transition-all shadow-sm active:scale-95 cursor-pointer"
+            title="Impor data aset digital dari berkas CSV resmi GA / HC"
           >
-            <span className="material-symbols-outlined text-base">add_moderator</span>
-            <span>Tambah Aset Digital Baru</span>
+            <span className="material-symbols-outlined text-[15px] sm:text-base">upload_file</span>
+            <span>Impor CSV</span>
+          </button>
+
+          {assets.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleExportVaultCSV}
+                className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-[#171f33] hover:bg-[#222a3d] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-[11px] sm:text-xs font-semibold transition-all shadow-sm active:scale-95 cursor-pointer"
+                title="Unduh rekap lisensi & aset digital kantor dalam format CSV"
+              >
+                <span className="material-symbols-outlined text-[15px] sm:text-base text-[#68dba9]">table_view</span>
+                <span>Ekspor CSV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearAllAssets}
+                className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl bg-[#ba1a1a]/20 hover:bg-[#ba1a1a]/40 border border-[#ffb4ab]/30 text-[#ffb4ab] font-headline text-[11px] sm:text-xs font-semibold transition-all shadow-sm active:scale-95 cursor-pointer"
+                title="Kosongkan seluruh database aset digital"
+              >
+                <span className="material-symbols-outlined text-[15px] sm:text-base">delete_sweep</span>
+                <span>Bersihkan</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-headline text-[11px] sm:text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
+          >
+            <span className="material-symbols-outlined text-[15px] sm:text-base">add_moderator</span>
+            <span>+ Tambah Kredensial</span>
           </button>
         </div>
       </div>
 
       {/* Security Warning Notice */}
-      <div className="p-4 rounded-2xl bg-[#060e20] border border-[#e0b757]/40 shadow-inner flex items-start gap-3.5 text-xs">
-        <div className="w-9 h-9 rounded-xl bg-[#e0b757]/15 text-[#e0b757] border border-[#e0b757]/30 flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-xl">shield</span>
+      <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#060e20] border border-[#e0b757]/40 shadow-inner flex items-start gap-2.5 sm:gap-3.5 text-xs">
+        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[#e0b757]/15 text-[#e0b757] border border-[#e0b757]/30 flex items-center justify-center shrink-0">
+          <span className="material-symbols-outlined text-lg sm:text-xl">shield</span>
         </div>
-        <div className="space-y-1">
-          <h4 className="font-headline font-bold text-xs text-[#dae2fd] flex items-center gap-2">
+        <div className="space-y-0.5 sm:space-y-1">
+          <h4 className="font-headline font-bold text-[11px] sm:text-xs text-[#dae2fd] flex items-center gap-2 flex-wrap">
             <span>Standar Keamanan Tingkat Tinggi (Enterprise Vault Security)</span>
-            <span className="px-2 py-0.2 rounded font-code text-[9px] bg-[#25a475]/20 text-[#68dba9]">
-              2FA Super Admin Active
+            <span className="px-1.5 sm:px-2 py-0.2 rounded font-code text-[9px] bg-[#25a475]/20 text-[#68dba9]">
+              2FA Super Admin
             </span>
           </h4>
-          <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
-            Seluruh data kredensial dienkripsi secara lokal. Password disamarkan secara default. Hanya Bpk. Hendra Gunawan (IT Manager) dan teknisi terotorisasi yang diperkenankan mengakses kredensial ini untuk keperluan pemeliharaan infrastruktur.
+          <p className="text-[10px] sm:text-[11px] text-[#bfc7d2] leading-relaxed">
+            Seluruh data kredensial dienkripsi secara lokal. Password disamarkan secara default. Hanya ${COMPANY_CONFIG.initialAdmin.name || 'IT Operations Manager'} dan teknisi terotorisasi yang diperkenankan mengakses kredensial ini.
           </p>
         </div>
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="p-4 rounded-xl bg-[#171f33]/90 border border-[#3f4850]/50 flex flex-col md:flex-row items-center justify-between gap-3 shadow-sm">
+      <div className="p-2.5 sm:p-4 rounded-xl bg-[#171f33]/90 border border-[#3f4850]/50 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 sm:gap-3 shadow-sm">
         <div className="relative flex-1 w-full">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#89929b]">
             search
@@ -369,115 +469,185 @@ export const DigitalAssetsVaultView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3f4850]/30 text-[#bfc7d2]">
-              {filteredAssets.map((item) => {
-                const isPasswordShown = !!visiblePasswords[item.id];
-                return (
-                  <tr key={item.id} className="hover:bg-[#1a233b]/60 transition-colors">
-                    {/* Platform & Category */}
-                    <td className="px-4 py-3.5">
-                      <div className="space-y-0.5">
-                        <div className="font-headline font-bold text-xs text-[#dae2fd]">
-                          {item.platform}
-                        </div>
-                        <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-code bg-[#222a3d] text-[#93ccff] border border-[#3f4850]/40">
-                          {item.category}
+              {assets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-16 text-center">
+                    <div className="flex flex-col items-center justify-center max-w-lg mx-auto space-y-3">
+                      <div className="w-16 h-16 rounded-2xl bg-[#e0b757]/10 border border-[#e0b757]/30 flex items-center justify-center text-[#e0b757] shadow-lg">
+                        <span className="material-symbols-outlined text-3xl">vpn_key_off</span>
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="font-headline font-bold text-base text-[#dae2fd]">
+                          Database Aset Digital Masih Kosong
+                        </h3>
+                        <span className="inline-block px-3 py-0.5 rounded-full text-[10px] font-code bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
+                          Menunggu Penyerahan Berkas Mentah dari GA / HC
                         </span>
                       </div>
-                    </td>
-
-                    {/* Email Akun Kantor */}
-                    <td className="px-4 py-3.5 font-code text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[#dae2fd]">{item.email}</span>
+                      <p className="text-xs text-[#89929b] leading-relaxed max-w-md">
+                        Belum ada kredensial akun digital, domain, lisensi cloud, atau server kantor yang tersimpan. Database ini siap diisi secara manual, diimpor via berkas CSV, atau menggunakan templat resmi setelah data mentah diserahkan oleh GA / HC.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3">
                         <button
                           type="button"
-                          onClick={() => handleCopyText(item.email, `Email ${item.platform}`)}
-                          className="text-[#89929b] hover:text-[#93ccff] p-0.5 rounded cursor-pointer"
-                          title="Salin Email"
+                          onClick={() => setIsAddModalOpen(true)}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
                         >
-                          <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                          <span className="material-symbols-outlined text-base">add_moderator</span>
+                          <span>Input Aset Digital Manual</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadTemplateCSV}
+                          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#171f33] hover:bg-[#222a3d] border border-[#3f4850]/60 text-[#bfc7d2] hover:text-[#dae2fd] font-headline text-xs font-semibold transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-base text-[#e0b757]">download</span>
+                          <span>Unduh Templat GA / HC</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25a475]/20 hover:bg-[#25a475]/30 border border-[#68dba9]/40 text-[#68dba9] font-headline text-xs font-semibold transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-base">upload_file</span>
+                          <span>Impor CSV Mentah</span>
                         </button>
                       </div>
-                    </td>
-
-                    {/* Password Terselubung */}
-                    <td className="px-4 py-3.5 font-code text-xs">
-                      <div className="flex items-center gap-2 bg-[#060e20] px-2.5 py-1.5 rounded-lg border border-[#3f4850]/40 max-w-[210px]">
-                        <span className="font-bold text-[#e0b757] truncate flex-1 select-all">
-                          {isPasswordShown ? item.passwordEncrypted : '••••••••••••••••'}
-                        </span>
-
-                        {/* Toggle Eye Button */}
-                        <button
-                          type="button"
-                          onClick={() => togglePasswordVisibility(item.id)}
-                          className="text-[#89929b] hover:text-[#dae2fd] p-0.5 rounded transition-colors cursor-pointer"
-                          title={isPasswordShown ? 'Sembunyikan Sandi' : 'Tampilkan Sandi'}
-                        >
-                          <span className="material-symbols-outlined text-[15px]">
-                            {isPasswordShown ? 'visibility_off' : 'visibility'}
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredAssets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-[#89929b]">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <span className="material-symbols-outlined text-3xl">search_off</span>
+                      <p className="text-xs">
+                        Tidak ditemukan aset digital yang cocok dengan filter atau kata kunci &quot;{searchQuery}&quot;.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSelectedCategory('ALL');
+                        }}
+                        className="text-xs text-[#e0b757] hover:underline cursor-pointer"
+                      >
+                        Reset Pencarian & Kategori
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredAssets.map((item) => {
+                  const isPasswordShown = !!visiblePasswords[item.id];
+                  return (
+                    <tr key={item.id} className="hover:bg-[#1a233b]/60 transition-colors">
+                      {/* Platform & Category */}
+                      <td className="px-4 py-3.5">
+                        <div className="space-y-0.5">
+                          <div className="font-headline font-bold text-xs text-[#dae2fd]">
+                            {item.platform}
+                          </div>
+                          <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-code bg-[#222a3d] text-[#93ccff] border border-[#3f4850]/40">
+                            {item.category}
                           </span>
-                        </button>
+                        </div>
+                      </td>
 
-                        {/* Copy Password Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleCopyText(item.passwordEncrypted, `Password ${item.platform}`)}
-                          className="text-[#89929b] hover:text-[#e0b757] p-0.5 rounded transition-colors cursor-pointer"
-                          title="Salin Password"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">content_copy</span>
-                        </button>
-                      </div>
-                    </td>
+                      {/* Email Akun Kantor */}
+                      <td className="px-4 py-3.5 font-code text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[#dae2fd]">{item.email}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(item.email, `Email ${item.platform}`)}
+                            className="text-[#89929b] hover:text-[#93ccff] p-0.5 rounded cursor-pointer"
+                            title="Salin Email"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                          </button>
+                        </div>
+                      </td>
 
-                    {/* 2FA Method */}
-                    <td className="px-4 py-3.5 font-code text-[11px] text-[#68dba9]">
-                      <div className="flex items-center gap-1">
-                        <span className="material-symbols-outlined text-xs">security</span>
-                        <span className="truncate max-w-[170px]">{item.authMethod2FA}</span>
-                      </div>
-                    </td>
+                      {/* Password Terselubung */}
+                      <td className="px-4 py-3.5 font-code text-xs">
+                        <div className="flex items-center gap-2 bg-[#060e20] px-2.5 py-1.5 rounded-lg border border-[#3f4850]/40 max-w-[210px]">
+                          <span className="font-bold text-[#e0b757] truncate flex-1 select-all">
+                            {isPasswordShown ? item.passwordEncrypted : '••••••••••••••••'}
+                          </span>
 
-                    {/* PIC */}
-                    <td className="px-4 py-3.5 text-xs text-[#dae2fd]">
-                      {item.picName}
-                    </td>
+                          {/* Toggle Eye Button */}
+                          <button
+                            type="button"
+                            onClick={() => togglePasswordVisibility(item.id)}
+                            className="text-[#89929b] hover:text-[#dae2fd] p-0.5 rounded transition-colors cursor-pointer"
+                            title={isPasswordShown ? 'Sembunyikan Sandi' : 'Tampilkan Sandi'}
+                          >
+                            <span className="material-symbols-outlined text-[15px]">
+                              {isPasswordShown ? 'visibility_off' : 'visibility'}
+                            </span>
+                          </button>
 
-                    {/* Siklus Perpanjangan */}
-                    <td className="px-4 py-3.5 font-code text-[11px] text-[#bfc7d2]">
-                      {item.renewalDate}
-                    </td>
+                          {/* Copy Password Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(item.passwordEncrypted, `Password ${item.platform}`)}
+                            className="text-[#89929b] hover:text-[#e0b757] p-0.5 rounded transition-colors cursor-pointer"
+                            title="Salin Password"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">content_copy</span>
+                          </button>
+                        </div>
+                      </td>
 
-                    {/* Aksi */}
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => alert(`Catatan Aset: ${item.notes || 'Tidak ada catatan khusus.'}`)}
-                          className="p-1.5 rounded-lg hover:bg-[#222a3d] text-[#89929b] hover:text-[#dae2fd] transition-colors"
-                          title="Lihat Detail Catatan"
-                        >
-                          <span className="material-symbols-outlined text-base">info</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (confirm(`Hapus kredensial ${item.platform} dari Vault?`)) {
-                              setAssets((prev) => prev.filter((a) => a.id !== item.id));
-                              showToast(`Aset ${item.platform} dihapus dari Vault.`);
-                            }
-                          }}
-                          className="p-1.5 rounded-lg hover:bg-[#222a3d] text-[#89929b] hover:text-[#ffb4ab] transition-colors"
-                          title="Hapus Aset"
-                        >
-                          <span className="material-symbols-outlined text-base">delete</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                      {/* 2FA Method */}
+                      <td className="px-4 py-3.5 font-code text-[11px] text-[#68dba9]">
+                        <div className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-xs">security</span>
+                          <span className="truncate max-w-[170px]">{item.authMethod2FA}</span>
+                        </div>
+                      </td>
+
+                      {/* PIC */}
+                      <td className="px-4 py-3.5 text-xs text-[#dae2fd]">
+                        {item.picName}
+                      </td>
+
+                      {/* Siklus Perpanjangan */}
+                      <td className="px-4 py-3.5 font-code text-[11px] text-[#bfc7d2]">
+                        {item.renewalDate}
+                      </td>
+
+                      {/* Aksi */}
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => alert(`Catatan Aset: ${item.notes || 'Tidak ada catatan khusus.'}`)}
+                            className="p-1.5 rounded-lg hover:bg-[#222a3d] text-[#89929b] hover:text-[#dae2fd] transition-colors"
+                            title="Lihat Detail Catatan"
+                          >
+                            <span className="material-symbols-outlined text-base">info</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Hapus kredensial ${item.platform} dari Vault?`)) {
+                                setAssets((prev) => prev.filter((a) => a.id !== item.id));
+                                showToast(`Aset ${item.platform} dihapus dari Vault.`);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-[#222a3d] text-[#89929b] hover:text-[#ffb4ab] transition-colors"
+                            title="Hapus Aset"
+                          >
+                            <span className="material-symbols-outlined text-base">delete</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -550,7 +720,7 @@ export const DigitalAssetsVaultView: React.FC = () => {
                   required
                   value={newAsset.email}
                   onChange={(e) => setNewAsset({ ...newAsset, email: e.target.value })}
-                  placeholder="akun.resmi@kantor.co.id"
+                  placeholder="akun.resmi@example.com"
                   className="w-full bg-[#060e20] border border-[#3f4850]/50 rounded-lg px-3 py-2 text-xs text-[#dae2fd] outline-none focus:border-[#e0b757]"
                 />
               </div>

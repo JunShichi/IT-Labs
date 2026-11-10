@@ -50,7 +50,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const quickNavItems = [
     { id: 'dashboard', label: 'Dashboard IT & Monitoring', icon: 'space_dashboard', portal: 'Karyawan' },
-    { id: 'create_ticket', label: 'Buat Tiket Baru (AI Analyzer)', icon: 'add_circle', portal: 'Karyawan' },
+    { id: 'create_ticket', label: 'Buat Tiket Baru (Form Pelaporan)', icon: 'add_circle', portal: 'Karyawan' },
     { id: 'my_tickets_progress', label: 'Tiket Saya: Dalam Pengerjaan (2D Workbench Lab)', icon: 'engineering', portal: 'Karyawan' },
     { id: 'my_tickets_done', label: 'Tiket Saya: Selesai & Verifikasi Kasus', icon: 'task_alt', portal: 'Karyawan' },
     { id: 'ticket_history', label: 'Riwayat Tiket: Arsip Kasus & Tinjauan Selesai', icon: 'history', portal: 'Karyawan' },
@@ -64,8 +64,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     { id: 'mgr_employee_db', label: 'Portal IT Manager: Database Karyawan (Google Admin Sync)', icon: 'badge', portal: 'IT Manager' },
     { id: 'mgr_digital_assets', label: 'Portal IT Manager: Database Aset Digital (Sandi Vault)', icon: 'key', portal: 'IT Manager' },
     { id: 'mgr_office_inventory', label: 'Portal IT Manager: Database Inventaris Kantor (CMDB IT × GA)', icon: 'inventory_2', portal: 'IT Manager' },
-    { id: 'mgr_ecosystem_status', label: 'Portal IT Manager: Status Platform Ekosistem Bantu Teman', icon: 'hub', portal: 'IT Manager' },
-    { id: 'ai_diagnostic', label: 'Peralatan: Diagnostik AI Multi-Vektor & RCA', icon: 'psychology', portal: 'Teknisi' },
+    { id: 'mgr_ecosystem_status', label: 'Portal IT Manager: Status Platform Ekosistem Enterprise', icon: 'hub', portal: 'IT Manager' },
+    { id: 'ai_diagnostic', label: 'Peralatan: Diagnostik AI & RCA (Fitur Non-Aktif)', icon: 'psychology', portal: 'Teknisi' },
     { id: 'service_catalog', label: 'Peralatan: Katalog Layanan & GA Coordination', icon: 'dns', portal: 'Teknisi' },
     { id: 'automation_scripts', label: 'Peralatan: Skrip Otomasi & Runbook TTY', icon: 'terminal', portal: 'Teknisi' },
     { id: 'sla_monitor', label: 'Peralatan: Pemantau SLA & Radar Risiko', icon: 'timer', portal: 'Teknisi' },
@@ -95,11 +95,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-[#060e20]/80 backdrop-blur-md">
       <div
-        className="w-full max-w-2xl bg-[#131b2e] border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-2xl bg-[#131b2e]/90 backdrop-blur-xl border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}
-        <div className="flex items-center px-4 py-3.5 border-b border-[#3f4850]/50 bg-[#0b1326]">
+        <div className="flex items-center px-4 py-3.5 border-b border-[#3f4850]/50 bg-[#0b1326]/85 backdrop-blur-md">
           <span className="material-symbols-outlined text-[#93ccff] text-[22px] mr-3">search</span>
           <input
             type="text"

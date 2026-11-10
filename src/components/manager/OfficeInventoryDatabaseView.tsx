@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserRole } from '../../types/itsm';
 import { AssetAssignModal, AssetAssignPayload } from '../common/AssetAssignModal';
 import { exportToCSV } from '../../utils/csvExporter';
+import { parseOfficeAssetsFromContent } from '../../utils/fileImporter';
 
 export interface OfficeAssetRecord {
   tagNumber: string;
@@ -23,9 +24,10 @@ export interface OfficeAssetRecord {
     osVersion: string;
   };
   gaDetails: {
-    roomType: 'meeting_room' | 'presentation_hall' | 'employee_desk' | 'server_room' | 'shared_facility';
+    roomType: 'meeting_room' | 'presentation_hall' | 'employee_desk' | 'server_room' | 'shared_facility' | 'warehouse' | 'management_office' | 'hall_auditorium';
     poNumber: string;
     vendor: string;
+    warrantyExpiry?: string;
     acquisitionDate: string;
     assetValue: string;
     bastNumber?: string;
@@ -38,419 +40,220 @@ export interface OfficeAssetRecord {
   notes?: string;
 }
 
-const INITIAL_OFFICE_ASSETS: OfficeAssetRecord[] = [
+export const CORPORATE_MASTER_ASSETS: OfficeAssetRecord[] = [
   {
-    tagNumber: 'ITL-NBK-2023-88204',
-    name: 'Laptop ASUS ROG Strix G16 (2024)',
+    tagNumber: 'ITL-NBK-2026-001',
+    name: 'Lenovo ThinkPad T14 Gen 4',
     category: 'workstation',
     categoryLabel: 'Laptop & Workstation',
-    assignedTo: 'Rian Anggoro',
-    userRoleDept: 'FinOps & Keuangan (EMP-88204)',
-    location: 'Gedung Utama, Lt. 2 - Sayap Barat Meja W-14',
-    serialNumber: 'ROG-G16-992014-ID',
-    ipOrMacAddress: '10.24.112.42 (DHCP Lease / VLAN-CORP)',
+    assignedTo: 'Buffer Stock Gudang Lab IT (Siap Dialokasikan)',
+    userRoleDept: 'Operasional Unit Cadangan Lab IT',
+    location: 'Gedung Utama, Lt. 1 - Rak Buffer Lab IT B-01',
+    serialNumber: 'TP-T14-2026-9921',
+    ipOrMacAddress: '10.24.112.42 (DHCP / VLAN-CORP)',
     condition: 'GRADE_A',
     status: 'ACTIVE',
     telemetrySpecs: {
-      processor: 'Intel Core i9-13980HX (24 Cores / 32 Threads)',
-      ram: '32 GB DDR5-4800 MHz Dual-Channel',
-      storage: '1 TB NVMe PCIe 4.0 SSD (Free: 640 GB)',
-      displayOrOptics: '16.0" QHD+ 240Hz ROG Nebula Display',
-      osVersion: 'Windows 11 Enterprise x64 (Build 23H2.22631)',
+      processor: 'AMD Ryzen 7 PRO 7840U (8C/16T)',
+      ram: '32 GB LPDDR5X-6400 MHz',
+      storage: '1 TB NVMe PCIe 4.0 SSD',
+      displayOrOptics: '14.0" WUXGA Low Power IPS 400 nits',
+      osVersion: 'Windows 11 Pro 64-bit (23H2)',
     },
     gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2023-0188',
-      vendor: 'PT Metrodata Electronics Tbk',
-      acquisitionDate: '15 Jan 2023',
-      assetValue: 'Rp 29.800.000',
-      bastNumber: 'BAST/GA-IT/2023/042',
-      lastPhysicalAudit: '12 Okt 2026',
+      roomType: 'warehouse',
+      poNumber: 'PO/2026/08/IT-GA/00142',
+      vendor: 'PT Lenovo Indonesia Partner',
+      warrantyExpiry: '26 Okt 2028',
+      acquisitionDate: '15 Jan 2026',
+      assetValue: 'Rp 22.500.000',
+      bastNumber: 'BAST/2026/GA-IT/0042',
+      lastPhysicalAudit: '26 Okt 2026',
     },
     managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
+      itManager: 'IT Operations Manager',
+      generalAffairs: 'General Affairs Staff',
     },
-    notes: 'Unit terdaftar resmi di portal CMDB. Stiker barcode fisik terverifikasi terpasang di sasis bawah.',
+    notes: 'Unit laptop cadangan operasional kantor terdaftar di CMDB resmi.',
   },
   {
-    tagNumber: 'ITL-TV-2023-072',
-    name: 'Samsung Commercial Smart TV 75" 4K UHD',
-    category: 'presentation',
-    categoryLabel: 'Sarana Presentasi Rapat',
-    assignedTo: 'Ruang Rapat Utama (Boardroom Lt. 2)',
-    userRoleDept: 'Fasilitas Pertemuan & Presentasi Bersama',
-    location: 'Gedung Utama, Lt. 2 - Ruang Rapat Eksekutif RR-201',
-    serialNumber: 'TV-DISP-75-0842-SAM',
-    ipOrMacAddress: '10.24.110.15 (Static IP / VLAN-MEDIA)',
+    tagNumber: 'ITL-NBK-2026-002',
+    name: 'Apple MacBook Pro 16" (M3 Max)',
+    category: 'workstation',
+    categoryLabel: 'Laptop & Workstation',
+    assignedTo: 'Workstation IT Management',
+    userRoleDept: 'IT Operations Management',
+    location: 'Gedung Utama, Lt. 2 - Ruang IT Manager',
+    serialNumber: 'MBP16-M3MAX-982110',
+    ipOrMacAddress: '10.24.110.15 (Static DHCP / VLAN-MGMT)',
     condition: 'GRADE_A',
     status: 'ACTIVE',
     telemetrySpecs: {
-      processor: 'Quantum Processor 4K Dual-Core Video Engine',
-      ram: '4 GB Internal Framebuffer System RAM',
-      storage: '16 GB eMMC Solid-State Firmware Storage',
-      displayOrOptics: '75" Ultra HD 4K (3840x2160 @ 60Hz), HDR10+, 500 nits',
-      osVersion: 'Samsung Tizen OS 7.0 for Commercial Displays',
+      processor: 'Apple M3 Max (16-Core CPU / 40-Core GPU)',
+      ram: '64 GB Unified Memory',
+      storage: '1 TB Apple Fabric SSD',
+      displayOrOptics: '16.2" Liquid Retina XDR (3456x2234)',
+      osVersion: 'macOS Sonoma 14.5 (23F79)',
+    },
+    gaDetails: {
+      roomType: 'management_office',
+      poNumber: 'PO/2026/02/IT-DIR/00012',
+      vendor: 'iBox Enterprise Corporate Sales',
+      warrantyExpiry: '15 Feb 2027',
+      acquisitionDate: '10 Feb 2026',
+      assetValue: 'Rp 58.999.000',
+      bastNumber: 'BAST/2026/GA-IT/0009',
+      lastPhysicalAudit: '26 Okt 2026',
+    },
+    managedBy: {
+      itManager: 'IT Operations Manager',
+      generalAffairs: 'General Affairs Staff',
+    },
+    notes: 'Perangkat kerja utama IT Operations Manager untuk pemantauan server dan tata kelola ITSM.',
+  },
+  {
+    tagNumber: 'ITL-TV-2026-001',
+    name: 'Samsung 75" UHD 4K Smart Signage (QET Series)',
+    category: 'presentation',
+    categoryLabel: 'Sarana Presentasi Ruang Rapat',
+    assignedTo: 'Fasilitas Ruang Rapat Eksekutif (Boardroom A)',
+    userRoleDept: 'Fasilitas Umum Kantor / GA Managed',
+    location: 'Gedung Utama, Lt. 3 - Ruang Rapat Eksekutif A',
+    serialNumber: 'SAM-75-QET4K-8812',
+    ipOrMacAddress: '10.24.115.80 (VLAN-IOT-DISPLAY)',
+    condition: 'GRADE_A',
+    status: 'ACTIVE',
+    telemetrySpecs: {
+      processor: 'Crystal Processor 4K SoC',
+      ram: '2.5 GB Tizen OS Memory',
+      storage: '8 GB eMMC Storage',
+      displayOrOptics: '75" 4K UHD 3840x2160 IPS 16/7 Panel',
+      osVersion: 'Tizen OS 6.5 Enterprise',
     },
     gaDetails: {
       roomType: 'meeting_room',
-      poNumber: 'PO-GA-2023-0094',
-      vendor: 'PT Samsung Electronics Indonesia',
-      acquisitionDate: '20 Feb 2023',
-      assetValue: 'Rp 34.500.000',
-      bastNumber: 'BAST/GA-FAC/2023/019',
-      lastPhysicalAudit: '15 Okt 2026',
+      poNumber: 'PO/2026/04/GA-FAS/00290',
+      vendor: 'PT Samsung Electronics Indonesia Commercial',
+      warrantyExpiry: '20 Apr 2029',
+      acquisitionDate: '18 Apr 2026',
+      assetValue: 'Rp 28.500.000',
+      bastNumber: 'BAST/2026/GA-IT/0078',
+      lastPhysicalAudit: '26 Okt 2026',
     },
     managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Budi Santoso (Staf General Affairs - Verified)',
+      itManager: 'IT Operations Manager',
+      generalAffairs: 'Human Capital Supervisor',
     },
-    notes: 'Sarana presentasi rapat harian. Dilengkapi wall-mount bracket, switcher 3x HDMI 2.1, dan Miracast/AirPlay 2 nirkabel.',
+    notes: 'Layar presentasi utama ruang rapat direksi. Dilengkapi wireless screen mirroring dan HDMI extender.',
   },
   {
-    tagNumber: 'ITL-PRJ-2023-019',
-    name: 'Epson WUXGA 3LCD Laser Projector (5,000 Lumens)',
-    category: 'presentation',
-    categoryLabel: 'Sarana Presentasi Rapat',
-    assignedTo: 'Ruang Rapat Serbaguna & Aula Lt. 3',
-    userRoleDept: 'Fasilitas Presentasi Skala Besar & Townhall',
-    location: 'Gedung Utama, Lt. 3 - Auditorium Serbaguna RR-305',
-    serialNumber: 'PRJ-LASER-5K-019-EPS',
-    ipOrMacAddress: '10.24.110.18 (Static IP / PJLink Utility)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'PixelWorks Video Processor & Microcontroller 1.5GHz',
-      ram: '2 GB DDR3 Scaling Memory',
-      storage: '8 GB Flash Network Presentation Storage',
-      displayOrOptics: 'WUXGA Native 1920x1200, 5,000 ANSI Lumens, Kontras 2.500.000:1',
-      osVersion: 'Embedded Laser Engine Controller Firmware v2.10',
-    },
-    gaDetails: {
-      roomType: 'presentation_hall',
-      poNumber: 'PO-GA-2023-0112',
-      vendor: 'PT Epson Indonesia Authorized Partner',
-      acquisitionDate: '10 Mar 2023',
-      assetValue: 'Rp 42.000.000',
-      bastNumber: 'BAST/GA-FAC/2023/028',
-      lastPhysicalAudit: '14 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
-    },
-    notes: 'Terpasang ceiling bracket auditorium. Jam operasi laser terpakai 1.420 jam dari estimasi umur 20.000 jam.',
-  },
-  {
-    tagNumber: 'ITL-NBK-2023-07710',
-    name: 'Lenovo ThinkPad T14 Gen 3',
-    category: 'workstation',
-    categoryLabel: 'Laptop & Workstation',
-    assignedTo: 'Siti Nurhaliza',
-    userRoleDept: 'Human Capital & HR (EMP-77102)',
-    location: 'Gedung Utama, Lt. 1 - Meja HC-08',
-    serialNumber: 'PF-491K02-LNV',
-    ipOrMacAddress: '10.24.112.88 (DHCP Lease / VLAN-CORP)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'Intel Core i7-1260P vPro (12 Cores / 16 Threads)',
-      ram: '16 GB DDR4-3200 MHz Onboard + SODIMM',
-      storage: '512 GB NVMe PCIe 4.0 SSD',
-      displayOrOptics: '14.0" WUXGA IPS Anti-glare 400 nits Low Power',
-      osVersion: 'Windows 11 Pro 64-bit Corporate Image v23H2',
-    },
-    gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2023-0055',
-      vendor: 'PT Lenovo Indonesia Partner',
-      acquisitionDate: '01 Mar 2023',
-      assetValue: 'Rp 22.400.000',
-      bastNumber: 'BAST/GA-IT/2023/011',
-      lastPhysicalAudit: '10 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
-    },
-    notes: 'Baru saja tuntas perawatan penggantian thermal paste Arctic MX-6 & pembersihan heatsink via tiket #TKT-2023-0855.',
-  },
-  {
-    tagNumber: 'ITL-PRN-2023-44102',
-    name: 'HP LaserJet Enterprise MFP M630 (Network MFP)',
-    category: 'peripheral',
-    categoryLabel: 'Periferal Kantor',
-    assignedTo: 'Subnet Cetak Bersama Lantai 2',
-    userRoleDept: 'Fasilitas Cetak, Copy & Scan Seluruh Divisi',
-    location: 'Gedung Utama, Lt. 2 - Koridor Tengah Printer Hub',
-    serialNumber: 'PRN-ENT-M630-9941',
-    ipOrMacAddress: '10.24.112.45 (Static IP / VLAN-PRINTERS)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'ARM Dual-Core 1.2GHz Embedded Print Processor',
-      ram: '1.5 GB Print Buffer Memory',
-      storage: '320 GB HP Encrypted Hard Disk',
-      displayOrOptics: '8.0" SVGA Color Graphic Touchscreen',
-      osVersion: 'HP FutureSmart Firmware v5.6',
-    },
-    gaDetails: {
-      roomType: 'shared_facility',
-      poNumber: 'PO-GA-2022-0941',
-      vendor: 'PT Astra Graphia Tbk / HP Authorized',
-      acquisitionDate: '18 Nov 2022',
-      assetValue: 'Rp 38.500.000',
-      bastNumber: 'BAST/GA-FAC/2022/108',
-      lastPhysicalAudit: '08 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Budi Santoso (Staf General Affairs - Verified)',
-    },
-    notes: 'Toner level 68%. Paper Tray 2 siap 420 lembar A4 80g. Terintegrasi kartu RFID Badge Tap untuk pencetakan dokumen rahasia.',
-  },
-  {
-    tagNumber: 'ITL-NET-2023-11029',
-    name: 'Cisco Catalyst 9200L 48-Port Switch & Aruba AP-515',
+    tagNumber: 'ITL-NET-2026-001',
+    name: 'Cisco Catalyst 9200L 48-Port PoE+ Switch',
     category: 'network',
-    categoryLabel: 'Infrastruktur Jaringan',
-    assignedTo: 'Server Room Distribution Rack & Wi-Fi Area',
-    userRoleDept: 'Infrastruktur Backbone LAN & Wi-Fi 6',
-    location: 'Gedung Utama, Lt. 1 - Data Center & Network Rack 02',
-    serialNumber: 'CSCO-CAT9200L-48P-JKT',
-    ipOrMacAddress: '10.24.0.2 / VLAN-MGMT-1',
+    categoryLabel: 'Jaringan & Infrastruktur LAN',
+    assignedTo: 'Infrastruktur Jaringan Core Server Room',
+    userRoleDept: 'Pusat Distribusi Jaringan & PoE AP Lab IT',
+    location: 'Gedung Utama, Lt. 1 - Ruang Server Utama Rack-01',
+    serialNumber: 'FOC2441C9200L',
+    ipOrMacAddress: '10.24.100.2 (Management IP / VLAN-MGMT)',
     condition: 'GRADE_A',
     status: 'ACTIVE',
     telemetrySpecs: {
-      processor: 'Cisco UADP 2.0 Mini ASIC & Multi-Core ARM 1.4GHz',
-      ram: '4 GB High-Speed Packet Buffer Memory',
-      storage: '4 GB Onboard Flash Storage',
-      displayOrOptics: '48x 1G PoE+ (370W Budget) + 4x 10G SFP+ Uplink',
-      osVersion: 'Cisco IOS-XE Amsterdam 17.9.4a Enterprise',
+      processor: 'Cisco UADP 2.0mini ASIC',
+      ram: '2 GB DRAM',
+      storage: '4 GB Flash Memory',
+      displayOrOptics: '48x 1G PoE+ (370W) + 4x 10G SFP+ Uplink',
+      osVersion: 'Cisco IOS XE 17.9.4a',
     },
     gaDetails: {
       roomType: 'server_room',
-      poNumber: 'PO-GA-2023-0012',
-      vendor: 'PT Computrade Technology International (CTI)',
-      acquisitionDate: '10 Jan 2023',
-      assetValue: 'Rp 65.000.000',
-      bastNumber: 'BAST/GA-IT/2023/004',
-      lastPhysicalAudit: '01 Okt 2026',
+      poNumber: 'PO/2026/01/IT-INFRA/00004',
+      vendor: 'PT Mitra Integrasi Informatika (Cisco Gold)',
+      warrantyExpiry: '10 Jan 2031',
+      acquisitionDate: '08 Jan 2026',
+      assetValue: 'Rp 64.200.000',
+      bastNumber: 'BAST/2026/GA-IT/0002',
+      lastPhysicalAudit: '26 Okt 2026',
     },
     managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Budi Santoso (Staf General Affairs - Verified)',
+      itManager: 'IT Operations Manager',
+      generalAffairs: 'General Affairs Staff',
     },
-    notes: 'Infrastruktur kritikal kantor. Suhu rack 21.5°C dengan dual power supply redundant. Uptime 428 hari tanpa gangguan.',
+    notes: 'Switch distribusi utama access layer lantai 1 & 2 serta power supply access point Wi-Fi kantor.',
   },
   {
-    tagNumber: 'ITL-PC-2023-99104',
-    name: 'Dell Precision 3660 Tower Linux Workstation',
-    category: 'workstation',
-    categoryLabel: 'Laptop & Workstation',
-    assignedTo: 'Reza Pratama',
-    userRoleDept: 'IT Operations Desk & Klinik Lab (TECH-99104)',
-    location: 'Gedung Utama, Lt. 1 - Lab Teknisi Hardware Bench-01',
-    serialNumber: '8K90FL2-PRECISION',
-    ipOrMacAddress: '10.24.112.42 (Static IP / enp4s0)',
+    tagNumber: 'ITL-PRN-2026-001',
+    name: 'HP LaserJet Enterprise MFP M528dn',
+    category: 'peripheral',
+    categoryLabel: 'Periferal & Printer Multifungsi',
+    assignedTo: 'Area Cetak Bersama Lantai 2',
+    userRoleDept: 'Operasional Dokumen Kantor / Shared Resource',
+    location: 'Gedung Utama, Lt. 2 - Hallway Printing Hub',
+    serialNumber: 'HP-MFP528-66291',
+    ipOrMacAddress: '10.24.114.25 (VLAN-PRINTER)',
     condition: 'GRADE_A',
     status: 'ACTIVE',
     telemetrySpecs: {
-      processor: 'AMD Ryzen 7 PRO 7840U / Intel i7-13700 16-Core',
-      ram: '32 GB DDR5-4800 MHz ECC Memory',
-      storage: '1 TB NVMe PCIe Gen4 M.2 SSD + 2 TB HDD',
-      displayOrOptics: 'Dual 27" Dell UltraSharp QHD 2560x1440',
-      osVersion: 'Ubuntu 24.04.1 LTS x86_64 (Kernel 6.8.0)',
+      processor: '1.2 GHz Embedded Processor',
+      ram: '1.25 GB System Memory',
+      storage: '16 GB eMMC (Optional Hard Disk)',
+      displayOrOptics: '8.0" Color Touchscreen Control Panel',
+      osVersion: 'HP FutureSmart Firmware 5.6',
     },
     gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2023-0210',
-      vendor: 'PT Dell Indonesia Direct Corporate',
-      acquisitionDate: '22 Apr 2023',
-      assetValue: 'Rp 31.200.000',
-      bastNumber: 'BAST/GA-IT/2023/058',
-      lastPhysicalAudit: '16 Okt 2026',
+      roomType: 'shared_facility',
+      poNumber: 'PO/2026/03/GA-OFFICE/00188',
+      vendor: 'PT Astragraphia Tbk',
+      warrantyExpiry: '12 Mar 2028',
+      acquisitionDate: '10 Mar 2026',
+      assetValue: 'Rp 36.800.000',
+      bastNumber: 'BAST/2026/GA-IT/0055',
+      lastPhysicalAudit: '26 Okt 2026',
     },
     managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
+      itManager: 'IT Operations Manager',
+      generalAffairs: 'Human Capital Supervisor',
     },
-    notes: 'Workstation diagnostik hardware utama lab IT Labs.',
-  },
-  {
-    tagNumber: 'ITL-TV-2023-088',
-    name: 'LG UltraFine 65" Commercial 4K Interactive Display',
-    category: 'presentation',
-    categoryLabel: 'Sarana Presentasi Rapat',
-    assignedTo: 'Ruang Kolaborasi Tim Desain & Produk Lt. 4',
-    userRoleDept: 'Sarana Presentasi & Brainstorming Tim',
-    location: 'Gedung Utama, Lt. 4 - Ruang Kolaborasi RR-402',
-    serialNumber: 'LG-DISP-65-8810-ID',
-    ipOrMacAddress: '10.24.110.22 (Wi-Fi 6 Dedicated / VLAN-MEDIA)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'LG Alpha 7 Gen 5 4K AI Video Processor',
-      ram: '3 GB DDR4 Video Memory',
-      storage: '16 GB Flash Storage',
-      displayOrOptics: '65" 4K UHD (3840x2160), Anti-Glare Coating, Direct-LED',
-      osVersion: 'LG webOS 23 Commercial Edition',
-    },
-    gaDetails: {
-      roomType: 'meeting_room',
-      poNumber: 'PO-GA-2023-0311',
-      vendor: 'PT LG Electronics Indonesia Partner',
-      acquisitionDate: '05 Jun 2023',
-      assetValue: 'Rp 27.800.000',
-      bastNumber: 'BAST/GA-FAC/2023/074',
-      lastPhysicalAudit: '11 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
-    },
-    notes: 'Digunakan untuk presentasi review sprint mingguan, screen cast laptop tim, dan demo produk.',
-  },
-  {
-    tagNumber: 'ITL-TAB-2023-55112',
-    name: 'Samsung Galaxy Tab S9 Ultra 5G (DeX Mode)',
-    category: 'mobile',
-    categoryLabel: 'Tablet & Smartphone',
-    assignedTo: 'Putri Ananda',
-    userRoleDept: 'Public Relations & CSR (EMP-55112)',
-    location: 'Gedung Utama, Lt. 3 - Divisi Komunikasi Publik',
-    serialNumber: 'SM-X916B-R52X801-ID',
-    ipOrMacAddress: '10.24.112.92 (Wireless / 5G Enterprise APN)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'Snapdragon 8 Gen 2 for Galaxy (8-Core 3.36 GHz)',
-      ram: '12 GB LPDDR5X RAM',
-      storage: '512 GB UFS 4.0 Internal Flash',
-      displayOrOptics: '14.6" Dynamic AMOLED 2X 120Hz LTPO',
-      osVersion: 'Android 14 (One UI 6.1 for Tablet / DeX Enabled)',
-    },
-    gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2023-0401',
-      vendor: 'PT Samsung Electronics Indonesia',
-      acquisitionDate: '12 Agu 2023',
-      assetValue: 'Rp 21.500.000',
-      bastNumber: 'BAST/GA-IT/2023/092',
-      lastPhysicalAudit: '05 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
-    },
-    notes: 'Dilengkapi S-Pen dan Keyboard Cover resmi untuk mobilitas media conference dan liputan korporat.',
-  },
-  {
-    tagNumber: 'ITL-MAC-2023-44210',
-    name: 'Apple MacBook Pro 16" (Apple M3 Max Chip)',
-    category: 'workstation',
-    categoryLabel: 'Laptop & Workstation',
-    assignedTo: 'Hendra Wijaya',
-    userRoleDept: 'Engineering & Dev Lead (EMP-44210)',
-    location: 'Gedung Utama, Lt. 4 - Tech Core Wing',
-    serialNumber: 'C02G9941M3X-APL',
-    ipOrMacAddress: '10.24.112.55 (DHCP Lease / VLAN-ENG)',
-    condition: 'GRADE_A',
-    status: 'ACTIVE',
-    telemetrySpecs: {
-      processor: 'Apple M3 Max (16-Core CPU, 40-Core GPU, 16-Core Neural Engine)',
-      ram: '48 GB Unified Memory (300 GB/s bandwidth)',
-      storage: '1 TB PCIe High-Speed SSD',
-      displayOrOptics: '16.2" Liquid Retina XDR (3456x2234 @ 120Hz ProMotion)',
-      osVersion: 'macOS Sonoma 14.5 (Darwin 23.5.0)',
-    },
-    gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2023-0520',
-      vendor: 'iBox / PT Erajaya Swasembada Tbk',
-      acquisitionDate: '18 Nov 2023',
-      assetValue: 'Rp 58.900.000',
-      bastNumber: 'BAST/GA-IT/2023/118',
-      lastPhysicalAudit: '09 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Bpk. Hendra Gunawan (IT Manager - Verified)',
-      generalAffairs: 'Budi Santoso (Staf General Affairs - Verified)',
-    },
-    notes: 'Unit engineering workstation dengan enkripsi FileVault aktif & MDM Jamf Pro enrollment.',
-  },
-  // PENDING REGISTRATION ASSETS (HASIL PENGAJUAN FORM TIKET KARYAWAN: "Belum Diregistrasikan (Wajib IT Manager)")
-  {
-    tagNumber: '[PENDING-REG] ITM-2026-091',
-    name: 'Lenovo ThinkPad X1 Carbon Gen 11',
-    category: 'workstation',
-    categoryLabel: 'Laptop & Workstation',
-    assignedTo: 'Ahmad Fauzi (Karyawan Baru)',
-    userRoleDept: 'Marketing & Digital Sales (EMP-66301)',
-    location: 'Gedung Utama, Lt. 2 - Meja MKT-04',
-    serialNumber: 'PF-99401X-LNV-NEW',
-    ipOrMacAddress: 'Belum dialokasikan (Menunggu Setup)',
-    condition: 'GRADE_A',
-    status: 'PENDING_REGISTRATION',
-    telemetrySpecs: {
-      processor: 'Intel Core i7-1365U vPro (10 Cores / 12 Threads)',
-      ram: '16 GB LPDDR5-6400 MHz',
-      storage: '512 GB NVMe SSD',
-      displayOrOptics: '14.0" WUXGA IPS Low Power 400 nits',
-      osVersion: 'Windows 11 Pro 64-bit (Factory Image)',
-    },
-    gaDetails: {
-      roomType: 'employee_desk',
-      poNumber: 'PO-GA-2026-0044',
-      vendor: 'PT Lenovo Indonesia Partner',
-      acquisitionDate: '19 Okt 2026',
-      assetValue: 'Rp 26.500.000',
-      bastNumber: 'Menunggu Pengesahan BAST',
-      lastPhysicalAudit: '20 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Menunggu Verifikasi & Tag Barcode IT Manager',
-      generalAffairs: 'Dewi Lestari (Staf General Affairs - Diajukan)',
-    },
-    notes: 'Unit baru pengadaan karyawan baru. Diajukan melalui form tiket pengaduan dengan status [Belum Diregistrasikan (Wajib IT Manager)]. Menunggu penerbitan nomor tag CMDB permanen.',
-  },
-  {
-    tagNumber: '[PENDING-REG] ITM-2026-044',
-    name: 'BenQ Conference Laser Projector 4,500 Lumens',
-    category: 'presentation',
-    categoryLabel: 'Sarana Presentasi Rapat',
-    assignedTo: 'Ruang Rapat Diskusi Lt. 4 (Ruang Baru)',
-    userRoleDept: 'Fasilitas Presentasi Rapat & Koordinasi Tim',
-    location: 'Gedung Utama, Lt. 4 - Ruang Rapat RR-406',
-    serialNumber: 'BNQ-LH730-99214-ID',
-    ipOrMacAddress: '10.24.110.35 (Standby)',
-    condition: 'GRADE_A',
-    status: 'PENDING_REGISTRATION',
-    telemetrySpecs: {
-      processor: 'BenQ Smart Laser Optical Processor 1.2GHz',
-      ram: '2 GB DDR3 Memory',
-      storage: '4 GB Embedded Storage',
-      displayOrOptics: 'Full HD 1080p, 4,500 ANSI Lumens, 4LED Solid State',
-      osVersion: 'BenQ Corporate Display OS v1.8',
-    },
-    gaDetails: {
-      roomType: 'meeting_room',
-      poNumber: 'PO-GA-2026-0051',
-      vendor: 'PT BenQ Electronic Indonesia',
-      acquisitionDate: '20 Okt 2026',
-      assetValue: 'Rp 24.200.000',
-      bastNumber: 'Menunggu Pengesahan BAST',
-      lastPhysicalAudit: '21 Okt 2026',
-    },
-    managedBy: {
-      itManager: 'Menunggu Verifikasi & Tag Barcode IT Manager',
-      generalAffairs: 'Budi Santoso (Staf General Affairs - Diajukan)',
-    },
-    notes: 'Pengadaan sarana presentasi proyektor ruang rapat baru lantai 4. Menunggu validasi nomor barcode CMDB resmi dari IT Manager.',
+    notes: 'Printer sentral multifungsi (Print, Scan, Copy) dengan autentikasi PIN karyawan.',
   },
 ];
 
-const STORAGE_KEY = 'bantu_teman_office_inventory_v1';
+// Initial state must be completely zeroed out (empty)
+export const INITIAL_OFFICE_ASSETS: OfficeAssetRecord[] = [];
+
+export const OFFICE_ASSET_STORAGE_KEY = 'bantu_teman_office_inventory_v4';
+
+export const saveStoredOfficeAssets = (records: OfficeAssetRecord[]) => {
+  try {
+    localStorage.setItem(OFFICE_ASSET_STORAGE_KEY, JSON.stringify(records));
+    window.dispatchEvent(new Event('itsm_assets_updated'));
+  } catch (e) {
+    console.error('Failed to save office assets', e);
+  }
+};
+
+export const getStoredOfficeAssets = (): OfficeAssetRecord[] => {
+  try {
+    localStorage.removeItem('bantu_teman_office_inventory_v1');
+    localStorage.removeItem('bantu_teman_office_inventory_v2');
+    localStorage.removeItem('bantu_teman_office_inventory_v3');
+    const saved = localStorage.getItem(OFFICE_ASSET_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load inventory from storage', e);
+  }
+  return INITIAL_OFFICE_ASSETS;
+};
+
+export const importCorporateMasterAssets = (): OfficeAssetRecord[] => {
+  saveStoredOfficeAssets(CORPORATE_MASTER_ASSETS);
+  return CORPORATE_MASTER_ASSETS;
+};
 
 interface OfficeInventoryDatabaseViewProps {
   currentUserRole?: UserRole;
@@ -460,23 +263,12 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
   currentUserRole,
 }) => {
   const isGARole = currentUserRole === 'GENERAL_AFFAIRS';
-  const [assets, setAssets] = useState<OfficeAssetRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error('Failed to load inventory from storage', e);
-    }
-    return INITIAL_OFFICE_ASSETS;
-  });
+  const [assets, setAssets] = useState<OfficeAssetRecord[]>(getStoredOfficeAssets);
 
   // Active Manager Persona Mode:
   // 'ALL' = Kolaborasi Terpadu (IT Manager & GA)
-  // 'IT_MGR' = Sudut Pandang IT Manager (Bpk. Hendra Gunawan)
-  // 'GA_STAFF' = Sudut Pandang Staf General Affairs (Dewi Lestari / Budi Santoso)
+  // 'IT_MGR' = Sudut Pandang IT Manager
+  // 'GA_STAFF' = Sudut Pandang Staf General Affairs
   const [activePersona, setActivePersona] = useState<'ALL' | 'IT_MGR' | 'GA_STAFF'>(
     isGARole ? 'GA_STAFF' : 'ALL'
   );
@@ -487,7 +279,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
   const [conditionFilter, setConditionFilter] = useState<'ALL' | 'GRADE_A' | 'GRADE_B' | 'GRADE_C'>('ALL');
 
   // Live Barcode Scanner / Tag Verifier
-  const [barcodeInput, setBarcodeInput] = useState('ITL-NBK-2023-88204');
+  const [barcodeInput, setBarcodeInput] = useState('ITL-MAC-2023-44210');
   const [verifiedAsset, setVerifiedAsset] = useState<OfficeAssetRecord | null>(null);
 
   // Selected asset for modal view
@@ -511,14 +303,64 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Save to localStorage helper
+  // Save to localStorage helper and broadcast real-time
   const saveAssets = (newAssets: OfficeAssetRecord[]) => {
     setAssets(newAssets);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newAssets));
-    } catch (e) {
-      console.error('Error saving assets to localStorage', e);
-    }
+    saveStoredOfficeAssets(newAssets);
+  };
+
+  // Real-time synchronization listener
+  useEffect(() => {
+    const handleUpdate = () => {
+      setAssets(getStoredOfficeAssets());
+    };
+    window.addEventListener('itsm_assets_updated', handleUpdate);
+    window.addEventListener('itsm_master_db_state_changed', handleUpdate);
+    return () => {
+      window.removeEventListener('itsm_assets_updated', handleUpdate);
+      window.removeEventListener('itsm_master_db_state_changed', handleUpdate);
+    };
+  }, []);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportMasterAssets = () => {
+    const imported = importCorporateMasterAssets();
+    setAssets(imported);
+    showToast(`✓ Berhasil menginisiasi ${imported.length} unit data master aset kantor resmi ke dalam CMDB!`);
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const content = evt.target?.result as string;
+      if (!content) {
+        showToast('Berkas kosong atau tidak dapat dibaca.');
+        return;
+      }
+
+      const result = parseOfficeAssetsFromContent(content, file.name);
+      if (!result.success || result.data.length === 0) {
+        showToast(result.message || 'Gagal memproses berkas aset.');
+        return;
+      }
+
+      // Merge data aset: perbarui jika nomor tag cocok, atau tambahkan jika baru
+      const existingMap = new Map(assets.map((a) => [a.tagNumber.toLowerCase(), a]));
+      result.data.forEach((item) => {
+        existingMap.set(item.tagNumber.toLowerCase(), item);
+      });
+
+      const merged = Array.from(existingMap.values());
+      saveAssets(merged);
+      setAssets(merged);
+      showToast(`✓ Berhasil mengimpor ${result.data.length} aset dari berkas ${file.name}!`);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   // Handler Penautan Aset / Mutasi Pemegang
@@ -610,8 +452,8 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
           tagNumber: newTag,
           status: 'ACTIVE' as const,
           managedBy: {
-            itManager: 'Bpk. Hendra Gunawan (IT Manager - Approved & Barcoded)',
-            generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
+            itManager: 'IT Operations Manager (Approved & Barcoded)',
+            generalAffairs: 'General Affairs Staff (Verified)',
           },
           notes: `Aset telah disetujui & diverifikasi resmi oleh IT Manager dan Staf General Affairs pada ${new Date().toLocaleDateString('id-ID')}. Nomor tag fisik diterbitkan: ${newTag}.`,
         };
@@ -675,7 +517,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto select-none">
+    <div className="space-y-3.5 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12 select-none">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#131b2e] border-2 border-[#68dba9] text-[#68dba9] px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 animate-fadeIn font-headline text-xs font-bold">
@@ -685,49 +527,77 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
       )}
 
       {/* TOP BANNER: HEADER & DUAL-MANAGEMENT ROLES */}
-      <div className="bg-[#131b2e] border border-[#3f4850]/50 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-xl bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center border border-[#68dba9]/40 shadow-inner">
-                <span className="material-symbols-outlined text-[24px]">inventory_2</span>
+      <div className="bg-[#131b2e] border border-[#3f4850]/50 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 sm:gap-6 relative z-10">
+          <div className="space-y-1.5 sm:space-y-2 flex-1 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center border border-[#68dba9]/40 shadow-inner shrink-0">
+                <span className="material-symbols-outlined text-[20px] sm:text-[24px]">inventory_2</span>
               </span>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-headline font-extrabold text-xl md:text-2xl text-[#dae2fd] tracking-tight">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                  <h1 className="font-headline font-extrabold text-base sm:text-xl md:text-2xl text-[#dae2fd] tracking-tight">
                     Database Inventaris Kantor (CMDB IT & GA / HC)
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded text-[10px] font-code font-bold bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40">
+                  <span className="px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-code font-bold bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40 shrink-0">
                     Dual Governance IT × GA
                   </span>
-                  <span className="px-2.5 py-0.5 rounded text-[10px] font-code font-bold bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40">
+                  <span className="px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-code font-bold bg-[#68dba9]/20 text-[#68dba9] border border-[#68dba9]/40 shrink-0">
                     ISO 27001 & ISO 55001 Asset Mgmt
                   </span>
                 </div>
-                <p className="text-xs text-[#89929b] mt-0.5">
-                  Tata kelola terpadu aset kantor: validasi hardware & konektivitas oleh <strong>IT Manager (Bpk. Hendra Gunawan)</strong> dan tata kelola fisik, sarana presentasi rapat, serta pengadaan oleh <strong>Staf GA / HC (Dewi Lestari & Budi Santoso)</strong>.
+                <p className="text-[11px] sm:text-xs text-[#89929b] mt-0.5 sm:mt-1 leading-relaxed max-w-3xl">
+                  Tata kelola terpadu aset kantor: validasi hardware & konektivitas oleh <strong>IT Manager</strong> dan tata kelola fisik, sarana presentasi rapat, serta pengadaan oleh <strong>Staf GA / HC</strong>.
                 </p>
               </div>
             </div>
           </div>
 
           {/* Action Buttons Top Right */}
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 flex-wrap w-full xl:w-auto shrink-0">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileImport}
+              accept=".csv,.json"
+              style={{ display: 'none' }}
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl bg-[#222a3d] hover:bg-[#2d3449] text-[#dae2fd] hover:text-white font-headline text-[11px] sm:text-xs font-semibold border border-[#3f4850]/60 flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer"
+              title="Unggah dan impor berkas aset lokal (.CSV atau .JSON) ke dalam CMDB"
+            >
+              <span className="material-symbols-outlined text-[15px] sm:text-[17px] text-[#93ccff]">upload_file</span>
+              <span>Impor Berkas</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleImportMasterAssets}
+              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl bg-[#3198dc]/20 hover:bg-[#3198dc]/30 text-[#93ccff] font-headline text-[11px] sm:text-xs font-semibold border border-[#93ccff]/40 flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer"
+              title="Inisiasi database master aset kantor standar perusahaan"
+            >
+              <span className="material-symbols-outlined text-[15px] sm:text-[17px]">cloud_download</span>
+              <span>Inisiasi Master Aset</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportCSV}
-              className="px-3.5 py-2 rounded-xl bg-[#060e20] hover:bg-[#1e273d] text-[#bfc7d2] hover:text-[#dae2fd] font-headline text-xs font-semibold border border-[#3f4850]/60 flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl bg-[#060e20] hover:bg-[#1e273d] text-[#bfc7d2] hover:text-[#dae2fd] font-headline text-[11px] sm:text-xs font-semibold border border-[#3f4850]/60 flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[17px]">download</span>
+              <span className="material-symbols-outlined text-[15px] sm:text-[17px]">download</span>
               <span>Ekspor CSV</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsAddModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-[#25a475] hover:bg-[#1e8b62] text-[#00311f] font-headline text-xs font-bold shadow-md shadow-[#25a475]/20 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl bg-[#25a475] hover:bg-[#1e8b62] text-[#00311f] font-headline text-[11px] sm:text-xs font-bold shadow-md shadow-[#25a475]/20 flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[18px]">add_circle</span>
+              <span className="material-symbols-outlined text-[16px] sm:text-[18px]">add_circle</span>
               <span>Registrasi Aset Baru</span>
             </button>
           </div>
@@ -740,7 +610,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
               <span className="material-symbols-outlined text-[20px] text-[#e0b757]">domain_verification</span>
               <div>
                 <span className="font-headline font-bold text-[#ffe082]">
-                  Sesi Aktif: Staf GA / HC & Asset Management (Dewi Lestari / Budi Santoso)
+                  Sesi Aktif: Staf GA / HC & Asset Management
                 </span>
                 <p className="text-[11px] text-[#bfc7d2] font-body mt-0.5">
                   Hak kelola: Registrasi pengadaan aset kantor, audit nomor PO & BAST, pemeriksaan sarana presentasi rapat (TV & proyektor), serta pencetakan label barcode CMDB.
@@ -784,7 +654,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
               }`}
             >
               <span className="material-symbols-outlined text-[15px]">verified_user</span>
-              <span>Bpk. Hendra (IT Manager)</span>
+              <span>IT Operations Manager</span>
             </button>
 
             <button
@@ -797,7 +667,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
               }`}
             >
               <span className="material-symbols-outlined text-[15px]">domain</span>
-              <span>Staf GA / HC (Dewi/Budi)</span>
+              <span>Staf General Affairs & Facility</span>
             </button>
           </div>
         </div>
@@ -844,7 +714,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-code text-[#68dba9] bg-[#25a475]/15 px-2.5 py-0.5 rounded border border-[#68dba9]/30 font-bold">
-              Verifikasi IT Manager (Hendra Gunawan) & GA
+              Verifikasi IT Operations Manager & GA
             </span>
           </div>
         </div>
@@ -938,98 +808,98 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
       </div>
 
       {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-3.5">
         {/* Total Aset Terdaftar */}
-        <div className="bg-[#171f33] border border-[#3f4850]/40 rounded-xl p-4 space-y-1 shadow-sm">
+        <div className="bg-[#171f33] border border-[#3f4850]/40 rounded-lg sm:rounded-xl p-2.5 sm:p-4 space-y-0.5 sm:space-y-1 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-label text-[#89929b]">Total Aset CMDB</span>
-            <span className="material-symbols-outlined text-[20px] text-[#93ccff]">inventory_2</span>
+            <span className="text-[9px] sm:text-[11px] font-label text-[#89929b]">Total Aset CMDB</span>
+            <span className="material-symbols-outlined text-[17px] sm:text-[20px] text-[#93ccff]">inventory_2</span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-code font-extrabold text-2xl text-[#dae2fd]">{totalCount}</span>
-            <span className="text-[10px] font-code text-[#68dba9]">Unit Aktif</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
+            <span className="font-code font-extrabold text-lg sm:text-2xl text-[#dae2fd]">{totalCount}</span>
+            <span className="text-[9px] sm:text-[10px] font-code text-[#68dba9]">Unit Aktif</span>
           </div>
-          <p className="text-[10px] text-[#89929b] leading-tight">Terdata di CMDB IT & GA</p>
+          <p className="text-[9px] sm:text-[10px] text-[#89929b] leading-tight truncate">Terdata di CMDB IT & GA</p>
         </div>
 
         {/* Sarana Presentasi (TV & Proyektor) */}
         <div
           onClick={() => setCategoryFilter('presentation')}
-          className={`border rounded-xl p-4 space-y-1 shadow-sm cursor-pointer transition-all ${
+          className={`border rounded-lg sm:rounded-xl p-2.5 sm:p-4 space-y-0.5 sm:space-y-1 shadow-sm cursor-pointer transition-all ${
             categoryFilter === 'presentation'
               ? 'bg-[#3198dc]/15 border-[#93ccff] ring-1 ring-[#93ccff]/30'
               : 'bg-[#171f33] border-[#3f4850]/40 hover:border-[#89929b]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-label text-[#89929b]">Sarana Presentasi</span>
-            <span className="material-symbols-outlined text-[20px] text-[#d1c4e9]">tv</span>
+            <span className="text-[9px] sm:text-[11px] font-label text-[#89929b]">Sarana Presentasi</span>
+            <span className="material-symbols-outlined text-[17px] sm:text-[20px] text-[#d1c4e9]">tv</span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-code font-extrabold text-2xl text-[#dae2fd]">{presentationCount}</span>
-            <span className="text-[10px] font-code text-[#a882ff]">TV & Proyektor</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
+            <span className="font-code font-extrabold text-lg sm:text-2xl text-[#dae2fd]">{presentationCount}</span>
+            <span className="text-[9px] sm:text-[10px] font-code text-[#a882ff]">TV & Proyektor</span>
           </div>
-          <p className="text-[10px] text-[#89929b] leading-tight">Ruang Rapat & Aula</p>
+          <p className="text-[9px] sm:text-[10px] text-[#89929b] leading-tight truncate">Ruang Rapat & Aula</p>
         </div>
 
         {/* Workstation & Laptop */}
         <div
           onClick={() => setCategoryFilter('workstation')}
-          className={`border rounded-xl p-4 space-y-1 shadow-sm cursor-pointer transition-all ${
+          className={`border rounded-lg sm:rounded-xl p-2.5 sm:p-4 space-y-0.5 sm:space-y-1 shadow-sm cursor-pointer transition-all ${
             categoryFilter === 'workstation'
               ? 'bg-[#3198dc]/15 border-[#93ccff] ring-1 ring-[#93ccff]/30'
               : 'bg-[#171f33] border-[#3f4850]/40 hover:border-[#89929b]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-label text-[#89929b]">Workstation & PC</span>
-            <span className="material-symbols-outlined text-[20px] text-[#93ccff]">laptop_mac</span>
+            <span className="text-[9px] sm:text-[11px] font-label text-[#89929b]">Workstation & PC</span>
+            <span className="material-symbols-outlined text-[17px] sm:text-[20px] text-[#93ccff]">laptop_mac</span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-code font-extrabold text-2xl text-[#dae2fd]">{workstationCount}</span>
-            <span className="text-[10px] font-code text-[#68dba9]">Unit Dinas</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
+            <span className="font-code font-extrabold text-lg sm:text-2xl text-[#dae2fd]">{workstationCount}</span>
+            <span className="text-[9px] sm:text-[10px] font-code text-[#68dba9]">Unit Dinas</span>
           </div>
-          <p className="text-[10px] text-[#89929b] leading-tight">Laptop & PC Karyawan</p>
+          <p className="text-[9px] sm:text-[10px] text-[#89929b] leading-tight truncate">Laptop & PC Karyawan</p>
         </div>
 
         {/* Periferal & Network */}
         <div
           onClick={() => setCategoryFilter('peripheral')}
-          className={`border rounded-xl p-4 space-y-1 shadow-sm cursor-pointer transition-all ${
+          className={`border rounded-lg sm:rounded-xl p-2.5 sm:p-4 space-y-0.5 sm:space-y-1 shadow-sm cursor-pointer transition-all ${
             categoryFilter === 'peripheral'
               ? 'bg-[#3198dc]/15 border-[#93ccff] ring-1 ring-[#93ccff]/30'
               : 'bg-[#171f33] border-[#3f4850]/40 hover:border-[#89929b]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-label text-[#89929b]">Periferal & LAN</span>
-            <span className="material-symbols-outlined text-[20px] text-[#ffe082]">print</span>
+            <span className="text-[9px] sm:text-[11px] font-label text-[#89929b]">Periferal & LAN</span>
+            <span className="material-symbols-outlined text-[17px] sm:text-[20px] text-[#ffe082]">print</span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-code font-extrabold text-2xl text-[#dae2fd]">{peripheralNetworkCount}</span>
-            <span className="text-[10px] font-code text-[#ffb77c]">Unit Bersama</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
+            <span className="font-code font-extrabold text-lg sm:text-2xl text-[#dae2fd]">{peripheralNetworkCount}</span>
+            <span className="text-[9px] sm:text-[10px] font-code text-[#ffb77c]">Unit Bersama</span>
           </div>
-          <p className="text-[10px] text-[#89929b] leading-tight">Printer, Switch, AP</p>
+          <p className="text-[9px] sm:text-[10px] text-[#89929b] leading-tight truncate">Printer, Switch, AP</p>
         </div>
 
         {/* Permohonan Registrasi Baru (Pending) */}
         <div
           onClick={() => setCategoryFilter('pending')}
-          className={`border rounded-xl p-4 space-y-1 shadow-sm cursor-pointer transition-all ${
+          className={`border rounded-lg sm:rounded-xl p-2.5 sm:p-4 space-y-0.5 sm:space-y-1 shadow-sm cursor-pointer transition-all ${
             categoryFilter === 'pending'
               ? 'bg-[#ffb77c]/20 border-[#ffb77c] ring-1 ring-[#ffb77c]/40'
               : 'bg-[#171f33] border-[#3f4850]/40 hover:border-[#ffb77c]/60'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-label text-[#ffb77c] font-bold">Pending Registrasi</span>
-            <span className="material-symbols-outlined text-[20px] text-[#ffb77c]">pending_actions</span>
+            <span className="text-[9px] sm:text-[11px] font-label text-[#ffb77c] font-bold">Pending Registrasi</span>
+            <span className="material-symbols-outlined text-[17px] sm:text-[20px] text-[#ffb77c]">pending_actions</span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-code font-extrabold text-2xl text-[#ffb77c]">{pendingCount}</span>
-            <span className="text-[10px] font-code text-[#ffb77c] animate-pulse font-bold">Wajib IT/GA</span>
+          <div className="flex items-baseline gap-1.5 sm:gap-2">
+            <span className="font-code font-extrabold text-lg sm:text-2xl text-[#ffb77c]">{pendingCount}</span>
+            <span className="text-[9px] sm:text-[10px] font-code text-[#ffb77c] animate-pulse font-bold">Wajib IT/GA</span>
           </div>
-          <p className="text-[10px] text-[#89929b] leading-tight">Dari Tiket Form Karyawan</p>
+          <p className="text-[9px] sm:text-[10px] text-[#89929b] leading-tight truncate">Dari Tiket Form</p>
         </div>
       </div>
 
@@ -1138,9 +1008,39 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
             <tbody className="divide-y divide-[#3f4850]/30 font-body">
               {filteredAssets.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-[#89929b] text-xs">
-                    <span className="material-symbols-outlined text-[36px] text-[#3f4850] block mb-2">inventory_2</span>
-                    Tidak ada aset yang cocok dengan kriteria pencarian atau filter yang dipilih.
+                  <td colSpan={6} className="py-14 text-center text-[#89929b] text-xs">
+                    <span className="material-symbols-outlined text-[42px] text-[#3f4850] block mb-3">inventory_2</span>
+                    {assets.length === 0 ? (
+                      <div className="space-y-3 max-w-md mx-auto">
+                        <p className="font-headline font-bold text-sm text-[#dae2fd]">
+                          Database Inventaris Kantor Belum Memiliki Aset (0 Unit Standby)
+                        </p>
+                        <p className="text-[11px] text-[#89929b] leading-relaxed">
+                          Sesuai tata kelola IT korporat, data inventaris awal berada dalam kondisi bersih. Pihak IT Manager dapat menginisiasi impor database master aset kantor standar perusahaan atau mendaftarkan aset baru.
+                        </p>
+                        <div className="pt-2 flex items-center justify-center gap-3 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={handleImportMasterAssets}
+                            className="px-4 py-2 rounded-xl bg-[#25a475] hover:bg-[#1e8b62] text-[#00311f] font-headline text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-[#25a475]/20 transition-all cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">cloud_download</span>
+                            <span>Inisiasi Master Aset Standar</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="px-4 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[#dae2fd] font-headline text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[18px] text-[#93ccff]">upload_file</span>
+                            <span>Unggah / Impor Berkas (CSV/JSON)</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      'Tidak ada aset yang cocok dengan kriteria pencarian atau filter yang dipilih.'
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -1661,8 +1561,8 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
                     lastPhysicalAudit: new Date().toLocaleDateString('id-ID'),
                   },
                   managedBy: {
-                    itManager: 'Bpk. Hendra Gunawan (IT Manager - Approved)',
-                    generalAffairs: 'Dewi Lestari (Staf General Affairs - Verified)',
+                    itManager: 'IT Operations Manager (Approved)',
+                    generalAffairs: 'General Affairs Staff (Verified)',
                   },
                   notes: 'Aset baru berhasil didaftarkan langsung ke portal CMDB bersama.',
                 };
@@ -1753,7 +1653,7 @@ export const OfficeInventoryDatabaseView: React.FC<OfficeInventoryDatabaseViewPr
                   <input
                     type="text"
                     required
-                    placeholder="Contoh: Ruang Rapat Utama / Siti Nurhaliza (HR)"
+                    placeholder="Contoh: Ruang Rapat Utama / Buffer Stock Lab IT"
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, assignedTo: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-[#060e20] border border-[#3f4850]/70 text-[#dae2fd] focus:outline-none focus:border-[#93ccff]"
                   />

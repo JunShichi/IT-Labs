@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Tickets collection: Operasional tiket ITSM multi-peran
+    match /tickets/{ticketId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.title is string;
+      allow delete: if true;
+    }
+
+    // Notifications collection: Notifikasi alur kerja 4-tahap
+    match /notifications/{notificationId} {
+      allow read, write: if true;
+    }
+
+    // Employees collection: Sinkronisasi direktori master karyawan
+    match /employees/{employeeId} {
+      allow read, write: if true;
+    }
+
+    // Digital Assets: Brankas sandi digital dilindungi (hanya lokal peramban)
+    match /digital_assets/{assetId} {
+      allow read, write: if false;
+    }
+
+    // Default deny: Tutup akses ke koleksi lain yang tidak terdaftar
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

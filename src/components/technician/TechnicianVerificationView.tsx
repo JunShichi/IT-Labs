@@ -56,16 +56,18 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
 
   if (!ticket) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[480px] p-8 text-center bg-slate-900/40 border border-slate-800 rounded-2xl">
-        <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-4 shadow-lg shadow-emerald-500/5">
-          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+      <div className="max-w-md mx-auto space-y-3 sm:space-y-6 pt-2 sm:pt-4">
+        <div className="flex flex-col items-center justify-center p-4 sm:p-8 text-center bg-[#131b2e] border border-[#3f4850]/40 rounded-xl sm:rounded-2xl space-y-2.5 sm:space-y-4 shadow-lg">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-xl sm:text-3xl">verified</span>
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm sm:text-base md:text-lg font-bold text-white">Tidak Ada Tiket dalam Tahap Verifikasi</h3>
+            <p className="text-[11px] sm:text-xs text-[#bfc7d2] max-w-sm mx-auto leading-relaxed">
+              Belum ada tiket yang berada dalam tahap verifikasi 2 langkah (IT Manager & Klien). Seluruh verifikasi telah tuntas.
+            </p>
+          </div>
         </div>
-        <h3 className="text-xl font-bold text-white mb-2">Tidak Ada Tiket dalam Tahap Verifikasi</h3>
-        <p className="text-sm text-slate-400 max-w-md">
-          Belum ada tiket yang berada dalam tahap verifikasi 2 langkah (IT Manager & Klien). Seluruh verifikasi telah tuntas.
-        </p>
       </div>
     );
   }
@@ -344,7 +346,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                 <div>
                   <span className="text-[#89929b] block text-[10px]">Otorisasi Manajerial:</span>
                   <span className={ticket.verificationTier1Approved ? 'text-[#68dba9]' : 'text-[#a882ff]'}>
-                    {ticket.verificationTier1Approved ? 'Approved by Hendra G. (IT Manager)' : 'Menunggu Review IT Manager'}
+                    {ticket.verificationTier1Approved ? 'Disetujui oleh IT Manager' : 'Menunggu Review IT Manager'}
                   </span>
                 </div>
               </div>
@@ -496,7 +498,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                       <div className="font-headline font-bold text-xs text-[#dae2fd]">
                         Tahap 1: Verifikasi & Persetujuan IT Manager
                       </div>
-                      <div className="text-[11px] text-[#89929b]">Bpk. Hendra Gunawan · IT Operations Manager</div>
+                      <div className="text-[11px] text-[#89929b]">IT Operations Manager</div>
                     </div>
                   </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-code font-bold ${
@@ -577,7 +579,7 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
                   {ticket.title}
                 </div>
                 <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
-                  Disetujui oleh IT Manager Hendra Gunawan. Teknisi <strong className="text-[#dae2fd]">{ticket.technicianName}</strong> telah menyelesaikan penanganan masalah untuk {ticket.device}. Silakan klik konfirmasi di bawah ini.
+                  Disetujui oleh IT Operations Manager. Teknisi <strong className="text-[#dae2fd]">{ticket.technicianName}</strong> telah menyelesaikan penanganan masalah untuk {ticket.device}. Silakan klik konfirmasi di bawah ini.
                 </p>
                 <div className="pt-1.5 flex gap-2">
                   <button

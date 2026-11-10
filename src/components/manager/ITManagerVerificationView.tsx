@@ -82,16 +82,16 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
 
   if (!activeTicket) {
     return (
-      <div className="max-w-7xl mx-auto space-y-6">
-        <div className="p-10 rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 text-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#a882ff]/15 border border-[#a882ff]/40 flex items-center justify-center text-[#c0a2ff] mx-auto shadow-sm">
-            <span className="material-symbols-outlined text-3xl">task_alt</span>
+      <div className="max-w-md mx-auto space-y-3 sm:space-y-6 pt-2 sm:pt-4">
+        <div className="p-4 sm:p-8 rounded-xl sm:rounded-2xl bg-[#131b2e] border border-[#3f4850]/40 text-center space-y-2.5 sm:space-y-4 shadow-lg">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl bg-[#a882ff]/15 border border-[#a882ff]/40 flex items-center justify-center text-[#c0a2ff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-xl sm:text-3xl">task_alt</span>
           </div>
-          <div className="space-y-1.5">
-            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+          <div className="space-y-1">
+            <h3 className="font-headline font-bold text-sm sm:text-base md:text-lg text-[#dae2fd]">
               Semua Tiket Telah Selesai Ditinjau (Zero Pending Approval)
             </h3>
-            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto leading-relaxed">
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] max-w-sm mx-auto leading-relaxed">
               Tidak ada tiket staf IT yang saat ini menunggu verifikasi kepatuhan SOP dari IT Operations Manager. Anda dapat memantau antrean tiket global atau log audit.
             </p>
           </div>
@@ -109,10 +109,10 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
   const revisionCount = activeTicket.revisionCount || 0;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-3.5 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Top Breadcrumb & Authority Status */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#89929b] border-b border-[#3f4850]/40 pb-3">
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-[#a882ff] font-semibold flex items-center gap-1">
             <span className="material-symbols-outlined text-sm">verified_user</span>
             Portal IT Manager
@@ -129,40 +129,40 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
         </div>
         <div className="flex items-center space-x-2 font-code text-[11px]">
           <span className="px-2.5 py-0.5 rounded-full bg-[#a882ff]/20 border border-[#a882ff]/40 text-[#c0a2ff] font-bold">
-            Supervisor Gate: Hendra Gunawan
+            Supervisor Gate: IT Operations Manager
           </span>
         </div>
       </div>
 
       {/* TOP CAROUSEL: Antrean Tiket Menunggu Review IT Manager */}
-      <section className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-2xl p-5 backdrop-blur-md space-y-4 shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3f4850]/30 pb-3">
+      <section className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 backdrop-blur-md space-y-2.5 sm:space-y-4 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#3f4850]/30 pb-2.5 sm:pb-3">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#a882ff]/15 border border-[#a882ff]/30 flex items-center justify-center text-[#c0a2ff]">
-              <span className="material-symbols-outlined text-xl">fact_check</span>
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[#a882ff]/15 border border-[#a882ff]/30 flex items-center justify-center text-[#c0a2ff]">
+              <span className="material-symbols-outlined text-lg sm:text-xl">fact_check</span>
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="font-headline font-bold text-sm text-[#dae2fd]">
+                <h3 className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">
                   Tiket Menunggu Verifikasi IT Manager
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#a882ff]/20 text-[#c0a2ff] border border-[#a882ff]/30 font-bold">
-                  {verificationTickets.length} Menunggu Persetujuan
+                <span className="px-1.5 sm:px-2 py-0.2 sm:py-0.5 rounded text-[9px] sm:text-[10px] font-code bg-[#a882ff]/20 text-[#c0a2ff] border border-[#a882ff]/30 font-bold">
+                  {verificationTickets.length} Menunggu
                 </span>
               </div>
-              <p className="font-body text-xs text-[#bfc7d2]">
-                Tinjau kepatuhan to-do list, telemetri, dan kelengkapan bukti sebelum menyetujui atau meminta perbaikan teknis.
+              <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2]">
+                Tinjau kepatuhan to-do list, telemetri, dan kelengkapan bukti sebelum persetujuan.
               </p>
             </div>
           </div>
 
-          <div className="text-[11px] font-code text-[#89929b]">
-            Pilih tiket untuk membuka lembar persetujuan
+          <div className="text-[10px] sm:text-[11px] font-code text-[#89929b]">
+            Pilih tiket untuk review
           </div>
         </div>
 
         {/* Carousel Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3">
           {verificationTickets.map((t) => {
             const isSelected = t.id === activeTicket.id;
             const revNum = t.revisionCount || 0;
@@ -170,7 +170,7 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
               <div
                 key={t.id}
                 onClick={() => onSelectTicket(t)}
-                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-2.5 relative ${
+                className={`p-2.5 sm:p-3.5 rounded-lg sm:rounded-xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 sm:space-y-2.5 relative ${
                   isSelected
                     ? 'border-2 border-[#a882ff] bg-[#222a3d] shadow-lg ring-1 ring-[#a882ff]/30'
                     : 'border-[#3f4850]/40 bg-[#131b2e]/70 hover:border-[#89929b] opacity-85 hover:opacity-100'
@@ -198,7 +198,7 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                   {t.title}
                 </h4>
 
-                <div className="pt-2 border-t border-[#3f4850]/30 flex items-center justify-between text-[11px] font-code text-[#89929b]">
+                <div className="pt-1.5 sm:pt-2 border-t border-[#3f4850]/30 flex items-center justify-between text-[10px] sm:text-[11px] font-code text-[#89929b]">
                   <span className="truncate max-w-[120px] text-[#bfc7d2]">{t.submitterName}</span>
                   <span className="text-[#a882ff] font-semibold">PIC: {t.technicianName}</span>
                 </div>
@@ -209,11 +209,11 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
       </section>
 
       {/* Main Review Section: Split into 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* KOLOM KIRI (7 Kolom): Detail Tiket, To-Do List Workflow & Bukti */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="xl:col-span-7 space-y-3.5 sm:space-y-5">
           {/* Active Ticket Card Header */}
-          <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-2xl p-5 backdrop-blur-md space-y-4 shadow-sm">
+          <div className="bg-[#171f33]/90 border border-[#3f4850]/50 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 backdrop-blur-md space-y-3 sm:space-y-4 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#3f4850]/30">
               <div className="flex items-center gap-2">
                 <span className="font-code text-sm font-bold text-[#93ccff] bg-[#222a3d] px-2.5 py-1 rounded border border-[#3f4850]/40">
@@ -444,61 +444,61 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
         </div>
 
         {/* KOLOM KANAN (5 Kolom): Panel Keputusan Approval IT Manager (Bagian Inti) */}
-        <div className="lg:col-span-5 space-y-5">
+        <div className="xl:col-span-5 space-y-5">
           {/* Action Approval Card */}
-          <div className="bg-[#171f33] border-2 border-[#a882ff]/50 rounded-2xl p-6 backdrop-blur-md space-y-5 shadow-2xl relative overflow-hidden">
+          <div className="bg-[#171f33] border-2 border-[#a882ff]/50 rounded-xl sm:rounded-2xl p-4 sm:p-6 backdrop-blur-md space-y-3.5 sm:space-y-5 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-[#a882ff]/10 rounded-full blur-2xl pointer-events-none"></div>
 
-            <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/30">
+            <div className="flex items-center justify-between pb-2.5 sm:pb-3 border-b border-[#3f4850]/30">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-[#a882ff]/20 text-[#c0a2ff] flex items-center justify-center font-bold">
-                  <span className="material-symbols-outlined text-lg">gavel</span>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#a882ff]/20 text-[#c0a2ff] flex items-center justify-center font-bold">
+                  <span className="material-symbols-outlined text-base sm:text-lg">gavel</span>
                 </div>
                 <div>
-                  <h4 className="font-headline font-bold text-sm text-[#dae2fd]">
+                  <h4 className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">
                     Keputusan Approval IT Manager
                   </h4>
-                  <p className="font-body text-[11px] text-[#bfc7d2]">
+                  <p className="font-body text-[10px] sm:text-[11px] text-[#bfc7d2]">
                     Otoritas Penentu Kelayakan SOP
                   </p>
                 </div>
               </div>
-              <span className="px-2.5 py-0.5 rounded text-[10px] font-code bg-[#a882ff]/20 text-[#c0a2ff] font-bold border border-[#a882ff]/30">
+              <span className="px-2 sm:px-2.5 py-0.5 rounded text-[9px] sm:text-[10px] font-code bg-[#a882ff]/20 text-[#c0a2ff] font-bold border border-[#a882ff]/30">
                 TIER-1 GATE
               </span>
             </div>
 
             {/* Approval Status Banner if already approved */}
             {activeTicket.verificationTier1Approved && (
-              <div className="p-3.5 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 flex items-start gap-3 text-xs text-[#68dba9]">
-                <span className="material-symbols-outlined text-lg mt-0.5 shrink-0">check_circle</span>
+              <div className="p-3 sm:p-3.5 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/40 flex items-start gap-2.5 sm:gap-3 text-xs text-[#68dba9]">
+                <span className="material-symbols-outlined text-base sm:text-lg mt-0.5 shrink-0">check_circle</span>
                 <div>
-                  <strong className="font-headline font-bold block text-sm text-white">
+                  <strong className="font-headline font-bold block text-xs sm:text-sm text-white">
                     Pekerjaan Telah Anda Setujui (Tier-1 Pass)
                   </strong>
-                  <span className="text-[11px] text-emerald-200">
+                  <span className="text-[10px] sm:text-[11px] text-emerald-200">
                     SOP telah diverifikasi. Tiket saat ini menunggu validasi akhir pemohon ({activeTicket.submitterName}) di Portal Karyawan.
                   </span>
                 </div>
               </div>
             )}
 
-            <div className="p-3.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-2 text-xs">
-              <span className="font-headline font-semibold text-[#dae2fd] block">
+            <div className="p-3 sm:p-3.5 rounded-xl bg-[#060e20] border border-[#3f4850]/40 space-y-1.5 sm:space-y-2 text-xs">
+              <span className="font-headline font-semibold text-[11px] sm:text-xs text-[#dae2fd] block">
                 Aturan & Tata Alir Verifikasi:
               </span>
-              <ul className="space-y-1.5 text-[11px] text-[#bfc7d2] font-body list-disc pl-4">
+              <ul className="space-y-1 sm:space-y-1.5 text-[10px] sm:text-[11px] text-[#bfc7d2] font-body list-disc pl-4">
                 <li>
                   <strong className="text-[#68dba9]">Setujui Pekerjaan:</strong> Jika disetujui, tiket baru dapat diverifikasi & divalidasi oleh karyawan di Portal Karyawan.
                 </li>
                 <li>
-                  <strong className="text-[#ffb4ab]">Perlu Perbaikan / Revisi:</strong> Status Staf IT dikembalikan ke <em>"Dalam Pengerjaan"</em> beserta catatan perbaikan to-do list. Staf IT wajib mengirim ulang verifikasi setelah selesai.
+                  <strong className="text-[#ffb4ab]">Perlu Perbaikan / Revisi:</strong> Status Staf IT dikembalikan ke <em>"Dalam Pengerjaan"</em> beserta catatan perbaikan to-do list.
                 </li>
               </ul>
             </div>
 
             {/* Dua Tombol Keputusan Utama */}
-            <div className="space-y-3 pt-2">
+            <div className="space-y-2.5 sm:space-y-3 pt-1 sm:pt-2">
               {/* OPSI 1: SETUJUI PEKERJAAN */}
               <button
                 type="button"
@@ -508,15 +508,15 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                     `Pekerjaan Staf IT pada tiket #${activeTicket.referenceCode} berhasil disetujui! Notifikasi validasi pekerjaan dialirkan ke Portal Karyawan (${activeTicket.submitterName}).`
                   );
                 }}
-                className={`w-full p-4 rounded-xl font-headline font-bold text-sm shadow-lg transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer border ${
+                className={`w-full p-3 sm:p-4 rounded-xl font-headline font-bold text-xs sm:text-sm shadow-lg transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer border ${
                   activeTicket.verificationTier1Approved
                     ? 'bg-[#1e4a38] hover:bg-[#25a475] text-white border-[#68dba9]/50'
                     : 'bg-gradient-to-r from-[#25a475] to-[#208c63] hover:from-[#208c63] hover:to-[#1a7351] text-[#00311f] border-[#68dba9]/40'
                 }`}
               >
-                <div className="flex items-center gap-3 text-left">
-                  <div className="w-9 h-9 rounded-lg bg-[#00311f]/20 flex items-center justify-center text-white shrink-0">
-                    <span className="material-symbols-outlined text-2xl group-hover:scale-110 transition-transform">
+                <div className="flex items-center gap-2.5 sm:gap-3 text-left">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#00311f]/20 flex items-center justify-center text-white shrink-0">
+                    <span className="material-symbols-outlined text-xl sm:text-2xl group-hover:scale-110 transition-transform">
                       task_alt
                     </span>
                   </div>
@@ -524,14 +524,14 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                     <div className="text-white font-bold leading-tight">
                       {activeTicket.verificationTier1Approved ? 'Perbarui Persetujuan SOP' : 'Setujui Pekerjaan'}
                     </div>
-                    <div className="text-emerald-100 text-[11px] font-normal">
+                    <div className="text-emerald-100 text-[10px] sm:text-[11px] font-normal">
                       {activeTicket.verificationTier1Approved
                         ? 'Kepatuhan SOP sudah lolos verifikasi Anda'
                         : 'Lolos SOP • Lanjutkan ke Verifikasi Klien'}
                     </div>
                   </div>
                 </div>
-                <span className="material-symbols-outlined text-white text-xl group-hover:translate-x-1 transition-transform">
+                <span className="material-symbols-outlined text-white text-lg sm:text-xl group-hover:translate-x-1 transition-transform">
                   arrow_forward
                 </span>
               </button>
@@ -540,11 +540,11 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
               <button
                 type="button"
                 onClick={() => setIsRevisionModalOpen(true)}
-                className="w-full p-4 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border-2 border-[#ffb4ab]/40 hover:border-[#ffb4ab] text-[#ffb4ab] font-headline font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer"
+                className="w-full p-3 sm:p-4 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border-2 border-[#ffb4ab]/40 hover:border-[#ffb4ab] text-[#ffb4ab] font-headline font-bold text-xs sm:text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-between group cursor-pointer"
               >
-                <div className="flex items-center gap-3 text-left">
-                  <div className="w-9 h-9 rounded-lg bg-[#ffb4ab]/20 flex items-center justify-center text-[#ffb4ab] shrink-0">
-                    <span className="material-symbols-outlined text-2xl group-hover:rotate-45 transition-transform">
+                <div className="flex items-center gap-2.5 sm:gap-3 text-left">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#ffb4ab]/20 flex items-center justify-center text-[#ffb4ab] shrink-0">
+                    <span className="material-symbols-outlined text-xl sm:text-2xl group-hover:rotate-45 transition-transform">
                       published_with_changes
                     </span>
                   </div>
@@ -552,12 +552,12 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
                     <div className="text-[#ffb4ab] font-bold leading-tight">
                       Perlu Perbaikan / Revisi
                     </div>
-                    <div className="text-[#bfc7d2] text-[11px] font-normal">
+                    <div className="text-[#bfc7d2] text-[10px] sm:text-[11px] font-normal">
                       Lempar kembali ke Teknisi dengan Notes Perbaikan
                     </div>
                   </div>
                 </div>
-                <span className="material-symbols-outlined text-[#ffb4ab] text-xl group-hover:-translate-x-1 transition-transform">
+                <span className="material-symbols-outlined text-[#ffb4ab] text-lg sm:text-xl group-hover:-translate-x-1 transition-transform">
                   replay
                 </span>
               </button>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Ticket, DeviceSpecification } from '../../types/itsm';
+import { COMPANY_CONFIG } from '../../config/company.config';
 import { DeviceSpecificationWidget } from '../common/DeviceSpecificationWidget';
 import { getDeviceSpecification } from '../../utils/deviceSpecsHelper';
 
@@ -31,7 +32,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   };
 
   const inProgressAndActive = tickets.filter(
-    (t) => t.status === 'IN_PROGRESS' || t.status === 'UNDER_VERIFICATION'
+    (t) => t.status === 'IN_PROGRESS' || t.status === 'UNDER_VERIFICATION' || t.status === 'ON_DESK'
   );
 
   const dynamicSlides = inProgressAndActive.map((t) => ({
@@ -61,11 +62,18 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         ? 'Layanan Sistem'
         : 'Aset Dinas',
     },
-    channel: t.currentStepLabel || 'Pengerjaan Spesialis IT Lab',
-    nodeB: { name: t.benchStation || 'Lab IT Labs', icon: 'build' },
-    stageLabel: t.currentStepLabel || (t.status === 'UNDER_VERIFICATION' ? 'Tuntas - Menunggu Verifikasi Klien' : `Progres: ${t.progressPercent}%`),
-    progress: t.progressPercent,
-    tech: `${t.technicianName} (${t.technicianRole})`,
+    channel: t.status === 'ON_DESK'
+      ? 'Antrean Masuk On-Desk (Menunggu Triage Meja IT)'
+      : (t.currentStepLabel || 'Pengerjaan Spesialis IT Lab'),
+    nodeB: {
+      name: t.benchStation || 'Lab IT Labs',
+      icon: t.status === 'ON_DESK' ? 'desk' : 'build'
+    },
+    stageLabel: t.status === 'ON_DESK'
+      ? 'Tiket Diterima - Menunggu Triage & Alokasi Teknisi'
+      : (t.currentStepLabel || (t.status === 'UNDER_VERIFICATION' ? 'Tuntas - Menunggu Verifikasi Klien' : `Progres: ${t.progressPercent}%`)),
+    progress: t.status === 'ON_DESK' ? 10 : t.progressPercent,
+    tech: t.status === 'ON_DESK' ? 'Menunggu Penugasan Staf IT' : `${t.technicianName} (${t.technicianRole})`,
     targetSla: t.slaTargetFormatted || `${t.slaRemainingMinutes || 45} Menit`,
     logs: t.logs.map((l) => ({ time: l.time, tag: l.tag, text: l.message })),
   }));
@@ -86,9 +94,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5 sm:space-y-6 w-full max-w-full min-w-0">
       {/* INLINE TELEMETRY & DEVICE SPECIFICATION WIDGET (DI ATAS MONITORING & STATUS TIKET IT) */}
-      <div id="device-specs-dashboard-section" className="pt-1">
+      <div id="device-specs-dashboard-section" className="pt-0.5 sm:pt-1">
         <DeviceSpecificationWidget
           currentTicket={inspectedTicket || (inProgressAndActive.length > 0 ? inProgressAndActive[safeActiveSlide] : null)}
           title="Telemetri & Spesifikasi Perangkat Karyawan"
@@ -99,27 +107,27 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       </div>
 
       {/* Top Status & Shortcuts Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-[#222a3d] border border-[#3f4850]/40 text-[#93ccff]">
-            <span className="material-symbols-outlined text-[24px]">confirmation_number</span>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-0.5 sm:pb-1">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-[#222a3d] border border-[#3f4850]/40 text-[#93ccff]">
+            <span className="material-symbols-outlined text-[20px] sm:text-[24px]">confirmation_number</span>
           </div>
           <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-headline font-bold text-xl text-[#dae2fd]">Monitoring & Status Tiket IT</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-headline font-bold text-base sm:text-xl text-[#dae2fd]">Monitoring & Status Tiket IT</h2>
               {criticalActiveCount > 0 ? (
-                <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 px-2 py-0.5 rounded text-[11px] font-code font-semibold flex items-center gap-1">
+                <span className="bg-[#93000a]/30 text-[#ffb4ab] border border-[#ffb4ab]/30 px-1.5 sm:px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-code font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#ffb4ab] animate-ping"></span>
                   {criticalActiveCount} Tiket Kritis Aktif
                 </span>
               ) : (
-                <span className="bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 px-2 py-0.5 rounded text-[11px] font-code font-semibold flex items-center gap-1">
+                <span className="bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/30 px-1.5 sm:px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-code font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span>
                   Semua Sistem Normal
                 </span>
               )}
             </div>
-            <p className="font-body text-xs text-[#bfc7d2]">
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2]">
               Pantau progres penanganan langsung, telemetri perbaikan teknisi real-time, dan status SLA.
             </p>
           </div>
@@ -128,16 +136,16 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={onOpenCreateTicket}
-            className="flex items-center gap-2 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-3.5 py-2 rounded-lg font-headline text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 sm:gap-2 bg-[#93ccff] text-[#003351] hover:bg-[#3198dc] hover:text-white px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg font-headline text-[11px] sm:text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px]">add_circle</span>
+            <span className="material-symbols-outlined text-[16px] sm:text-[18px]">add_circle</span>
             <span>+ Buat Tiket Baru</span>
           </button>
           <button
             onClick={onRefresh}
-            className="flex items-center gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-3 py-2 rounded-lg text-[#dae2fd] text-xs font-label transition-colors cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg text-[#dae2fd] text-[11px] sm:text-xs font-label transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[17px] text-[#68dba9]">refresh</span>
+            <span className="material-symbols-outlined text-[15px] sm:text-[17px] text-[#68dba9]">refresh</span>
             <span>Segarkan Status</span>
           </button>
         </div>
@@ -145,22 +153,22 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 
       {/* Hero Carousel: Tiket Aktif Sedang Ditangani or Empty State */}
       {dynamicSlides.length === 0 ? (
-        <div className="bg-[#171f33] rounded-2xl border border-[#3f4850]/40 p-8 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
-            <span className="material-symbols-outlined text-3xl">task_alt</span>
+        <div className="bg-[#171f33] rounded-xl sm:rounded-2xl border border-[#3f4850]/40 p-5 sm:p-8 text-center space-y-3 sm:space-y-4">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-2xl sm:text-3xl">task_alt</span>
           </div>
           <div className="space-y-1">
-            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+            <h3 className="font-headline font-bold text-base sm:text-lg text-[#dae2fd]">
               Tidak Ada Tiket yang Sedang Aktif Ditangani
             </h3>
-            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] max-w-md mx-auto">
               Database mock telah dibersihkan. Buat tiket baru melalui tombol di bawah untuk menguji alur triage otomatis, monitoring telemetri, dan workbench teknisi.
             </p>
           </div>
-          <div className="pt-2">
+          <div className="pt-1 sm:pt-2">
             <button
               onClick={onOpenCreateTicket}
-              className="inline-flex items-center gap-2 bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white px-4 py-2 rounded-xl font-headline text-xs font-bold transition-all shadow-md active:scale-95"
+              className="inline-flex items-center gap-2 bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] hover:text-white px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl font-headline text-[11px] sm:text-xs font-bold transition-all shadow-md active:scale-95"
             >
               <span className="material-symbols-outlined text-sm">add_circle</span>
               <span>+ Buat Tiket Pertama Saya</span>
@@ -168,47 +176,47 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-[#171f33] rounded-2xl border border-[#93ccff]/40 shadow-xl p-5 lg:p-6 relative overflow-hidden space-y-5">
+        <div className="bg-[#171f33] rounded-xl sm:rounded-2xl border border-[#93ccff]/40 shadow-xl p-3.5 sm:p-5 lg:p-6 relative overflow-hidden space-y-3.5 sm:space-y-5">
           <div className="absolute -right-16 -top-16 w-64 h-64 bg-[#3198dc]/10 rounded-full blur-3xl pointer-events-none"></div>
 
           {/* Carousel Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3f4850]/40 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff]">
-                <span className="material-symbols-outlined text-[19px]">engineering</span>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-[#3f4850]/40 pb-2.5 sm:pb-3">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#222a3d] border border-[#93ccff]/30 flex items-center justify-center text-[#93ccff]">
+                <span className="material-symbols-outlined text-[17px] sm:text-[19px]">engineering</span>
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-headline font-bold text-sm text-[#dae2fd]">Tiket Aktif Sedang Ditangani</h3>
-                  <span className="bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 px-2 py-0.5 rounded-full text-[11px] font-code font-semibold flex items-center gap-1">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <h3 className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">Tiket Aktif Sedang Ditangani</h3>
+                  <span className="bg-[#25a475]/15 text-[#68dba9] border border-[#68dba9]/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-code font-semibold flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
-                    {dynamicSlides.length} Penanganan Berjalan
+                    {dynamicSlides.length} Berjalan
                   </span>
                 </div>
-                <p className="font-body text-xs text-[#89929b]">
+                <p className="font-body text-[11px] sm:text-xs text-[#89929b]">
                   Pantau tahapan teknis, ilustrasi progres, dan logger live real-time teknisi.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <span className="font-code text-xs text-[#93ccff] bg-[#222a3d] px-2.5 py-1 rounded border border-[#3f4850]/40 font-medium">
-                Tiket {activeSlide + 1} dari {slides.length} Sedang Ditangani
+            <div className="flex items-center gap-2 sm:gap-3">
+              <span className="font-code text-[11px] sm:text-xs text-[#93ccff] bg-[#222a3d] px-2 py-0.5 sm:px-2.5 sm:py-1 rounded border border-[#3f4850]/40 font-medium">
+                {activeSlide + 1} / {slides.length}
               </span>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)}
-                  className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
                   title="Tiket Sebelumnya"
                 >
-                  <span className="material-symbols-outlined text-[18px]">chevron_left</span>
+                  <span className="material-symbols-outlined text-[16px] sm:text-[18px]">chevron_left</span>
                 </button>
                 <button
                   onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
-                  className="w-8 h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/50 flex items-center justify-center text-[#dae2fd] hover:text-[#93ccff] transition-colors"
                   title="Tiket Selanjutnya"
                 >
-                  <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                  <span className="material-symbols-outlined text-[16px] sm:text-[18px]">chevron_right</span>
                 </button>
               </div>
             </div>
@@ -216,11 +224,11 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
 
           {/* Slide Content: Left Diagram + Right Logger */}
           {currentSlideData && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch">
               {/* Left: Card Diagram & Progress (6 cols) */}
-              <div className="lg:col-span-6 bg-[#131b2e] border border-[#3f4850]/40 rounded-xl p-4 flex flex-col justify-between space-y-4">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
+              <div className="lg:col-span-6 bg-[#131b2e] border border-[#3f4850]/40 rounded-lg sm:rounded-xl p-3 sm:p-4 flex flex-col justify-between space-y-3 sm:space-y-4">
+                <div className="space-y-1.5 sm:space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span className="font-code text-xs text-[#93ccff] bg-[#93ccff]/15 border border-[#93ccff]/30 px-2 py-0.5 rounded font-bold">
                       {currentSlideData.code}
                     </span>
@@ -403,10 +411,10 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center bg-[#060e20] border border-[#3f4850]/50 rounded-lg p-0.5 text-xs font-label">
+          <div className="flex items-center bg-[#060e20] border border-[#3f4850]/50 rounded-lg p-0.5 text-xs font-label max-w-full overflow-x-auto no-scrollbar scrollbar-none py-1 min-w-0">
             <button
               onClick={() => setTableFilter('all')}
-              className={`px-3 py-1 rounded transition-colors ${
+              className={`px-3 py-1 rounded transition-colors shrink-0 whitespace-nowrap ${
                 tableFilter === 'all'
                   ? 'bg-[#222a3d] text-[#93ccff] font-bold shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
@@ -416,7 +424,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             </button>
             <button
               onClick={() => setTableFilter('in_progress')}
-              className={`px-3 py-1 rounded transition-colors ${
+              className={`px-3 py-1 rounded transition-colors shrink-0 whitespace-nowrap ${
                 tableFilter === 'in_progress'
                   ? 'bg-[#222a3d] text-[#93ccff] font-bold shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
@@ -426,7 +434,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             </button>
             <button
               onClick={() => setTableFilter('waiting')}
-              className={`px-3 py-1 rounded transition-colors ${
+              className={`px-3 py-1 rounded transition-colors shrink-0 whitespace-nowrap ${
                 tableFilter === 'waiting'
                   ? 'bg-[#222a3d] text-[#93ccff] font-bold shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
@@ -436,7 +444,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             </button>
             <button
               onClick={() => setTableFilter('resolved')}
-              className={`px-3 py-1 rounded transition-colors ${
+              className={`px-3 py-1 rounded transition-colors shrink-0 whitespace-nowrap ${
                 tableFilter === 'resolved'
                   ? 'bg-[#222a3d] text-[#93ccff] font-bold shadow-sm'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd]'
@@ -448,8 +456,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         </div>
 
         {/* Tickets Table */}
-        <div className="overflow-x-auto rounded-xl border border-[#3f4850]/40 bg-[#171f33] shadow-sm">
-          <table className="w-full text-left border-collapse font-body text-xs">
+        <div className="w-full max-w-full overflow-x-auto rounded-xl border border-[#3f4850]/40 bg-[#171f33] shadow-sm">
+          <table className="w-full min-w-[700px] text-left border-collapse font-body text-xs">
             <thead>
               <tr className="bg-[#131b2e] border-b border-[#3f4850]/40 font-code text-[11px] text-[#89929b]">
                 <th className="py-3 px-4">NOMOR TIKET</th>
@@ -601,7 +609,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
       {/* Operational Footer Bar */}
       <footer className="pt-4 pb-4 border-t border-[#3f4850]/30 flex flex-wrap items-center justify-between text-[#89929b] text-xs font-label gap-4">
         <div className="flex items-center gap-3">
-          <span>IT Labs by Bantu Teman © 2025</span>
+          <span>{COMPANY_CONFIG.brand.name} {COMPANY_CONFIG.brand.tagline} © {COMPANY_CONFIG.brand.copyrightYear}</span>
           <span>•</span>
           <a href="#sop" className="hover:text-[#93ccff] transition-colors">Kebijakan Privasi Korporat</a>
           <span>•</span>

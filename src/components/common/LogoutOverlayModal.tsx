@@ -1,5 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { UserRole, UserProfile } from '../../types/itsm';
+import { getLiveClientHardwareSpecs, detectClientGpu } from '../../utils/deviceSpecsHelper';
+import { COMPANY_CONFIG } from '../../config/company.config';
 
 interface LogoutOverlayModalProps {
   isOpen: boolean;
@@ -16,6 +18,89 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
   currentRole,
   userProfile,
 }) => {
+  const liveSpecs = useMemo(() => getLiveClientHardwareSpecs(), []);
+  const gpuInfo = useMemo(() => detectClientGpu(), []);
+
+  // Waktu Login Aktual Sesi Ini (Disimpan di sessionStorage saat pertama kali aktif)
+  const [sessionLoginTime] = useState<string>(() => {
+    try {
+      const stored = sessionStorage.getItem('itsm_active_session_login_time');
+      if (stored) return stored;
+      const now = new Date();
+      const timeStr = `Hari ini, ${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`;
+      sessionStorage.setItem('itsm_active_session_login_time', timeStr);
+      return timeStr;
+    } catch (_) {
+      return `Hari ini, ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`;
+    }
+  });
+
+  // Deteksi Jaringan & Endpoint IP Real-time
+  const [clientEndpoint, setClientEndpoint] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname;
+      return host === 'localhost' || host === '127.0.0.1' ? '127.0.0.1 (Localhost)' : `Client • ${host}`;
+    }
+    return 'Web Client (Real-time)';
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+    try {
+      const rtc = new RTCPeerConnection({ iceServers: [] });
+      rtc.createDataChannel('');
+      rtc.createOffer().then((offer) => rtc.setLocalDescription(offer));
+      rtc.onicecandidate = (event) => {
+        if (!event || !event.candidate) return;
+        const candidate = event.candidate.candidate;
+        const ipMatch = candidate.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
+        if (ipMatch && ipMatch[1]) {
+          if (isMounted) setClientEndpoint(`${ipMatch[1]} (LAN)`);
+          rtc.close();
+        }
+      };
+      setTimeout(() => {
+        if (isMounted) {
+          setClientEndpoint((prev) => {
+            if (prev.includes('127.0.0.1') || prev.includes('(LAN)')) return prev;
+            const host = window.location.hostname;
+            return host === 'localhost' || host === '127.0.0.1' ? '127.0.0.1 (Localhost)' : `Koneksi Aktif (${host})`;
+          });
+        }
+      }, 1200);
+    } catch (_) {}
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Nama Workstation yang terdeteksi secara real-time dari browser & hardware
+  const realTimeWorkstation = useMemo(() => {
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const isWindows = /Windows/i.test(ua);
+    const isMac = /Macintosh|Mac OS X/i.test(ua);
+    const isLinux = /Linux/i.test(ua) && !/Android/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad/i.test(ua);
+
+    if (gpuInfo.cleanRenderer && !gpuInfo.cleanRenderer.includes('Standard')) {
+      const cleanGpu = gpuInfo.cleanRenderer
+        .replace(/Laptop GPU|Direct3D.*|vs_.*|ps_.*/gi, '')
+        .replace(/,/g, '')
+        .trim();
+      const osShort = isWindows ? 'Win11/10' : isMac ? 'macOS' : isLinux ? 'Linux' : isAndroid ? 'Android' : isIOS ? 'iOS' : 'Client';
+      return `${osShort} • ${cleanGpu} (${cores}C)`;
+    }
+
+    if (isWindows) return `Windows PC/Laptop (${cores} Cores)`;
+    if (isMac) return `Mac Workstation (${cores} Cores)`;
+    if (isLinux) return `Linux PC (${cores} Cores)`;
+    if (isAndroid) return `Perangkat Android (${cores} Cores)`;
+    if (isIOS) return `Apple iOS Device`;
+    return `${liveSpecs.platformLabel} (${cores} Cores)`;
+  }, [gpuInfo, liveSpecs]);
+
   // Handle ESC key to close
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -32,21 +117,26 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
   const isEmployee = currentRole === 'EMPLOYEE';
   const isManager = currentRole === 'IT_MANAGER';
   const isGA = currentRole === 'GENERAL_AFFAIRS';
+  const isHumanCapital =
+    userProfile?.name?.toLowerCase().includes('human capital') ||
+    userProfile?.email?.toLowerCase().includes('humancapital');
+  const officialRole = userProfile?.officialRoleTitle;
+  const admin = COMPANY_CONFIG.initialAdmin;
   const userName =
     userProfile?.name ||
-    (isGA ? 'Dewi Lestari' : isManager ? 'Bpk. Hendra Gunawan' : isEmployee ? 'Rian Anggoro' : 'Reza Pratama');
+    (isGA ? (isHumanCapital ? 'Human Capital' : 'Staff GA / HC') : isManager ? (admin?.name || 'Administrator IT') : isEmployee ? 'Karyawan Pengguna' : 'Staf IT Support');
   const userEmail =
     userProfile?.email ||
-    (isGA ? 'dewi.lestari@kantor.co.id' : isManager ? 'hendra.gunawan@kantor.co.id' : isEmployee ? 'karyawan.rian@kantor.co.id' : 'technician.reza@kantor.co.id');
+    (isGA ? 'ga.hc@example.com' : isManager ? (admin?.email || 'admin.it@example.com') : isEmployee ? 'user@example.com' : 'support.it@example.com');
   const userNik =
     userProfile?.nik ||
-    (isGA ? 'GA-55409' : isManager ? 'ITM-00101' : isEmployee ? 'EMP-88204' : 'TECH-99104');
+    (isGA ? 'GA-00001' : isManager ? (admin?.nik || 'ITM-00001') : isEmployee ? 'EMP-00001' : 'TECH-00001');
   const userDivision =
     userProfile?.division ||
-    (isGA ? 'Human Capital & General Affairs' : isManager ? 'IT Operations Management' : isEmployee ? 'FinOps' : 'IT Operations Desk');
+    (isGA ? 'General Affairs & Human Capital' : isManager ? (admin?.division || 'IT Operations') : isEmployee ? 'Divisi Operasional' : 'IT Support & Operations');
   const userAvatar =
     userProfile?.avatar ||
-    (isGA ? 'DL' : isManager ? 'HG' : isEmployee ? 'RA' : 'RP');
+    (isGA ? 'GA' : isManager ? (admin?.avatar || 'AI') : isEmployee ? 'KP' : 'IT');
 
   return (
     <div
@@ -56,11 +146,11 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="w-full max-w-md bg-[#131b2e] border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#dae2fd] animate-scaleUp"
+        className="w-full max-w-md bg-[#131b2e]/90 backdrop-blur-xl border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#dae2fd] animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-[#3f4850]/50 bg-[#0b1326] flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-[#3f4850]/50 bg-[#0b1326]/85 backdrop-blur-md flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff]">
               <span className="material-symbols-outlined text-[18px]">account_circle</span>
@@ -92,7 +182,9 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
               <div className="relative shrink-0">
                 <div
                   className={`w-12 h-12 rounded-xl flex items-center justify-center font-headline font-bold text-base shadow-inner border ${
-                    isGA
+                    officialRole === 'Direktur'
+                      ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/60 shadow-[0_0_10px_rgba(224,183,87,0.3)]'
+                      : isGA
                       ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/50'
                       : isManager
                       ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/50'
@@ -119,7 +211,9 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
                   </h4>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-code font-bold border ${
-                      isGA
+                      officialRole === 'Direktur'
+                        ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/50 font-bold'
+                        : isGA
                         ? 'bg-[#e0b757]/20 text-[#ffe082] border-[#e0b757]/30'
                         : isManager
                         ? 'bg-[#a882ff]/20 text-[#c0a2ff] border-[#a882ff]/30'
@@ -128,13 +222,14 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
                         : 'bg-[#25a475]/20 text-[#68dba9] border-[#68dba9]/30'
                     }`}
                   >
-                    {isGA
-                      ? 'Staf GA / HC'
-                      : isManager
-                      ? 'IT Operations Manager'
-                      : isEmployee
-                      ? 'Portal Karyawan'
-                      : 'Tech L2 • On-Duty'}
+                    {officialRole ||
+                      (isGA
+                        ? 'Staf GA / HC'
+                        : isManager
+                        ? 'IT Operations Manager'
+                        : isEmployee
+                        ? 'Portal Karyawan'
+                        : 'Tech L2 • On-Duty')}
                   </span>
                 </div>
                 <p className="font-code text-xs text-[#89929b] truncate mt-0.5">
@@ -146,30 +241,39 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
               </div>
             </div>
 
-            {/* Session & Workstation Specs */}
+            {/* Session & Workstation Specs (Real-Time Detected) */}
             <div className="pt-2 border-t border-[#3f4850]/40 grid grid-cols-2 gap-2 text-[11px] font-code">
               <div className="space-y-0.5">
-                <span className="text-[#89929b] block text-[10px]">WORKSTATION</span>
-                <span className="text-[#dae2fd] font-medium truncate block">
-                  ThinkPad P1 Gen 5
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#89929b] block text-[10px]">WORKSTATION</span>
+                  <span className="px-1 py-0.2 rounded text-[8px] font-code bg-[#68dba9]/15 text-[#68dba9] border border-[#68dba9]/30 font-bold leading-none">
+                    LIVE
+                  </span>
+                </div>
+                <span
+                  className="text-[#dae2fd] font-medium truncate block cursor-help"
+                  title={`Spesifikasi Terdeteksi Real-Time:\n• Platform: ${liveSpecs.platformLabel}\n• OS: ${liveSpecs.osVersion}\n• CPU Threads: ${typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8} Cores\n• GPU: ${gpuInfo.cleanRenderer}\n• Layar: ${typeof window !== 'undefined' ? `${window.screen.width} × ${window.screen.height}` : '1920x1080'} px`}
+                >
+                  {realTimeWorkstation}
                 </span>
               </div>
               <div className="space-y-0.5">
-                <span className="text-[#89929b] block text-[10px]">IP INTERNAL</span>
-                <span className="text-[#68dba9] font-medium block">
-                  10.24.112.42
+                <span className="text-[#89929b] block text-[10px]">IP / ENDPOINT</span>
+                <span className="text-[#68dba9] font-medium truncate block" title={clientEndpoint}>
+                  {clientEndpoint}
                 </span>
               </div>
               <div className="space-y-0.5">
                 <span className="text-[#89929b] block text-[10px]">WAKTU LOGIN</span>
                 <span className="text-[#dae2fd] font-medium block">
-                  Hari ini, 08:30 WIB
+                  {sessionLoginTime}
                 </span>
               </div>
               <div className="space-y-0.5">
                 <span className="text-[#89929b] block text-[10px]">STATUS SESI</span>
                 <span className="text-[#68dba9] font-medium flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9]"></span> Aktif & Aman
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] animate-pulse"></span>
+                  Aktif & Terverifikasi
                 </span>
               </div>
             </div>
@@ -183,7 +287,7 @@ export const LogoutOverlayModal: React.FC<LogoutOverlayModalProps> = ({
             <div className="space-y-0.5 font-body">
               <p className="font-semibold font-headline">Konfirmasi Logout Sesi</p>
               <p className="text-[11px] text-[#bfc7d2] leading-relaxed">
-                Apakah Anda yakin ingin keluar? Sesi aktif di workstation ini akan diakhiri dan dialihkan kembali ke Gerbang Otentikasi SSO.
+                Apakah Anda yakin ingin keluar? Sesi aktif di perangkat ini akan diakhiri dan dialihkan kembali ke Gerbang Otentikasi SSO.
               </p>
             </div>
           </div>

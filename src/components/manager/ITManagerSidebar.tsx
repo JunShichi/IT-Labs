@@ -5,6 +5,9 @@ interface ITManagerSidebarProps {
   onSelectMenu: (menuId: string) => void;
   onTriggerDiagnostic?: () => void;
   onOpenDeviceSpecs?: () => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  onOpenLogout?: () => void;
   counts?: {
     queue: number;
     onDesk: number;
@@ -22,19 +25,48 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
   onSelectMenu,
   onTriggerDiagnostic,
   onOpenDeviceSpecs,
+  isMobileOpen,
+  onCloseMobile,
+  onOpenLogout,
   counts = {
-    queue: 4,
-    onDesk: 1,
-    inProgress: 2,
-    verification: 1,
-    resolvedHistory: 5,
-    employeeCount: 14,
-    digitalAssetsCount: 8,
-    inventoryCount: 12,
+    queue: 0,
+    onDesk: 0,
+    inProgress: 0,
+    verification: 0,
+    resolvedHistory: 0,
+    employeeCount: 0,
+    digitalAssetsCount: 0,
+    inventoryCount: 0,
   },
 }) => {
+  const handleItemClick = (menuId: string) => {
+    onSelectMenu(menuId);
+    onCloseMobile?.();
+  };
+
   return (
-    <aside className="w-64 lg:w-72 bg-[#060e20] border-r border-[#3f4850]/40 flex flex-col shrink-0 sticky top-16 self-start h-[calc(100vh-4rem)] p-4 select-none">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-full shadow-2xl bg-[#060e20]/85 backdrop-blur-xl border-r border-[#3f4850]/40 flex flex-col shrink-0 p-2.5 pt-2 sm:pt-2.5 select-none transition-transform duration-250 ease-out ${
+        isMobileOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+      } lg:translate-x-0 lg:pointer-events-auto lg:static lg:w-72 lg:h-full lg:z-auto lg:shadow-none`}
+    >
+      {/* Mobile Drawer Header */}
+      <div className="lg:hidden flex items-center justify-between pb-3 mb-2 border-b border-[#3f4850]/40 px-1 pt-1">
+        <div className="flex items-center gap-2 text-[#c0a2ff]">
+          <span className="material-symbols-outlined text-[20px]">manage_accounts</span>
+          <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
+            Menu IT Manager
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 flex items-center justify-center text-[#bfc7d2] hover:text-[#ffb4ab] active:scale-95"
+          aria-label="Tutup navigasi"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
       <div className="flex-1 space-y-5 overflow-y-auto pr-1">
         {/* 1. SEKSI UTAMA: Tinjauan & Approval */}
         <div className="space-y-1">
@@ -43,7 +75,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </p>
 
           <button
-            onClick={() => onSelectMenu('verification')}
+            onClick={() => handleItemClick('verification')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-headline font-bold text-left transition-all ${
               currentMenu === 'verification'
                 ? 'bg-[#a882ff]/20 text-[#dae2fd] border border-[#a882ff]/60 shadow-lg shadow-[#a882ff]/10 ring-1 ring-[#a882ff]/30'
@@ -80,7 +112,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
 
           {/* Database Inventaris Kantor (Kolaborasi IT Manager & General Affairs) */}
           <button
-            onClick={() => onSelectMenu('office_inventory')}
+            onClick={() => handleItemClick('office_inventory')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
               currentMenu === 'office_inventory'
                 ? 'bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/60 shadow-lg shadow-[#25a475]/10 ring-1 ring-[#68dba9]/30'
@@ -107,7 +139,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
 
           {/* Database Karyawan (Google Admin Sync) */}
           <button
-            onClick={() => onSelectMenu('employee_db')}
+            onClick={() => handleItemClick('employee_db')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'employee_db'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -131,7 +163,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
 
           {/* Database Aset Digital (Email & Password Vault) */}
           <button
-            onClick={() => onSelectMenu('digital_assets')}
+            onClick={() => handleItemClick('digital_assets')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'digital_assets'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -153,9 +185,9 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
             </span>
           </button>
 
-          {/* Status Platform Ekosistem Bantu Teman */}
+          {/* Status Platform Ekosistem Enterprise */}
           <button
-            onClick={() => onSelectMenu('ecosystem_status')}
+            onClick={() => handleItemClick('ecosystem_status')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'ecosystem_status'
                 ? 'bg-[#222a3d] text-[#68dba9] border border-[#68dba9]/40 font-semibold'
@@ -170,7 +202,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               >
                 hub
               </span>
-              <span>Ekosistem Bantu Teman</span>
+              <span>Ekosistem Digital</span>
             </div>
             <span className="px-1.5 py-0.2 rounded text-[9px] font-code bg-[#25a475]/20 text-[#68dba9] font-bold border border-[#68dba9]/30">
               6 Sistem
@@ -185,7 +217,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </p>
 
           <button
-            onClick={() => onSelectMenu('queue')}
+            onClick={() => handleItemClick('queue')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'queue'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -206,7 +238,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('on_desk')}
+            onClick={() => handleItemClick('on_desk')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'on_desk'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -227,7 +259,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('in_progress')}
+            onClick={() => handleItemClick('in_progress')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'in_progress'
                 ? 'bg-[#222a3d] text-[#68dba9] border border-[#68dba9]/40 font-semibold'
@@ -248,7 +280,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('resolved_history')}
+            onClick={() => handleItemClick('resolved_history')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'resolved_history'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -276,7 +308,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </p>
 
           <button
-            onClick={() => onSelectMenu('sla_monitor')}
+            onClick={() => handleItemClick('sla_monitor')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'sla_monitor'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -296,7 +328,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('audit_logs')}
+            onClick={() => handleItemClick('audit_logs')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'audit_logs'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -316,7 +348,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('ai_diagnostic')}
+            onClick={() => handleItemClick('ai_diagnostic')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'ai_diagnostic'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -333,10 +365,13 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
               </span>
               <span>Diagnostik AI & RCA</span>
             </div>
+            <span className="text-[9px] font-code px-1.5 py-0.2 rounded bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
+              Off
+            </span>
           </button>
 
           <button
-            onClick={() => onSelectMenu('service_catalog')}
+            onClick={() => handleItemClick('service_catalog')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'service_catalog'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -356,7 +391,7 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           </button>
 
           <button
-            onClick={() => onSelectMenu('automation_scripts')}
+            onClick={() => handleItemClick('automation_scripts')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-label text-left transition-all ${
               currentMenu === 'automation_scripts'
                 ? 'bg-[#222a3d] text-[#93ccff] border border-[#93ccff]/40 font-semibold'
@@ -386,6 +421,21 @@ export const ITManagerSidebar: React.FC<ITManagerSidebarProps> = ({
           <span className="material-symbols-outlined text-sm text-[#93ccff]">devices</span>
           <span>Inspeksi Spek Perangkat</span>
         </button>
+
+        {/* Tombol Logout Khusus Mobile Drawer */}
+        {onOpenLogout && (
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenLogout();
+            }}
+            className="lg:hidden w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#93000a]/20 hover:bg-[#93000a]/35 text-[#ffb4ab] border border-[#ffb4ab]/40 text-xs font-headline font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">logout</span>
+            <span>Keluar Sesi (Logout)</span>
+          </button>
+        )}
       </div>
     </aside>
   );

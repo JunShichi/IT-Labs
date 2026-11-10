@@ -18,5 +18,20 @@ export default defineConfig(() => {
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
+    build: {
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalizedId = id.replace(/\\/g, '/');
+            if (normalizedId.includes('node_modules')) {
+              if (normalizedId.includes('firebase')) return 'vendor-firebase';
+              if (normalizedId.includes('react') || normalizedId.includes('scheduler')) return 'vendor-react';
+              return 'vendor-core';
+            }
+          },
+        },
+      },
+    },
   };
 });

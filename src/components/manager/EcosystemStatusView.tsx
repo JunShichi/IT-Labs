@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { COMPANY_CONFIG } from '../../config/company.config';
 
 interface PlatformSystem {
   id: string;
@@ -16,63 +17,65 @@ interface PlatformSystem {
   icon: string;
 }
 
+const domain = COMPANY_CONFIG.domains.primaryDomain || 'example.com';
+
 const INITIAL_PLATFORMS: PlatformSystem[] = [
   {
-    id: 'asetteman',
-    name: 'Sistem AsetTeman',
+    id: 'asset_management',
+    name: 'Sistem Manajemen Aset',
     category: 'Manajemen Aset & Inventaris Perangkat',
-    url: 'https://asetteman.kantor.co.id',
+    url: `https://asset.${domain}`,
     description: 'Pengelolaan inventaris perangkat IT kantor, pelacakan barcode serial number, mutasi workstation antar-karyawan, dan masa garansi vendor.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.98,
-    latencyMs: 18,
+    uptimePercent: 100,
+    latencyMs: 0,
     version: 'v3.4.1 Enterprise',
-    picName: 'Bayu Tri Atmojo',
-    picRole: 'Staf IT Asset & Infrastructure',
+    picName: 'Tim Fasilitas & Aset',
+    picRole: 'General Affairs & Asset Facility',
     sslExpiry: 'Valid hingga Nov 2026',
     icon: 'inventory_2',
   },
   {
     id: 'rab_lra',
-    name: 'Sistem RAB & LRA',
+    name: 'Sistem Keuangan & Anggaran',
     category: 'Rencana Anggaran Biaya & Laporan Realisasi Anggaran',
-    url: 'https://anggaran.kantor.co.id/rab-lra',
+    url: `https://anggaran.${domain}/rab-lra`,
     description: 'Pengajuan belanja modal IT (Capex/Opex), purchase order suku cadang lab, serta monitoring realisasi penyerapan anggaran divisi FinOps.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.95,
-    latencyMs: 24,
+    uptimePercent: 100,
+    latencyMs: 0,
     version: 'v2.8.0 Release',
-    picName: 'Siti Nurhaliza',
-    picRole: 'FinOps Budget Controller',
+    picName: 'Tim FinOps & Anggaran',
+    picRole: 'Finance & Asset Planning',
     sslExpiry: 'Valid hingga Feb 2027',
     icon: 'account_balance_wallet',
   },
   {
     id: 'koperasi',
-    name: 'Sistem Koperasi Karyawan',
-    category: 'Koperasi Simpan Pinjam & Belanja Digital',
-    url: 'https://koperasi.kantor.co.id',
+    name: 'Sistem Layanan Staf & Benefit',
+    category: 'Koperasi Karyawan & Layanan Kesejahteraan',
+    url: `https://benefit.${domain}`,
     description: 'Portal layanan simpan pinjam anggota koperasi, pembiayaan cicilan perangkat kerja staf, serta voucher digital kantin kantor.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.90,
-    latencyMs: 32,
+    uptimePercent: 100,
+    latencyMs: 0,
     version: 'v1.9.4 Core',
-    picName: 'Ratna Dewi',
-    picRole: 'Pengurus Koperasi Karyawan',
+    picName: 'Tim People Operations',
+    picRole: 'Human Capital & People Operations',
     sslExpiry: 'Valid hingga Des 2026',
     icon: 'storefront',
   },
   {
     id: 'itlabs',
-    name: 'IT Labs',
+    name: `${COMPANY_CONFIG.brand.name || 'IT Labs'} Helpdesk`,
     category: 'Sistem Service Desk & Manajemen Insiden Utama',
-    url: 'https://itlabs.kantor.co.id',
+    url: `https://itlabs.${domain}`,
     description: 'Pusat komando helpdesk terpadu, triage insiden, otomasi skrip teknisi, dan verifikasi kepatuhan 2-tahap perbaikan perangkat kantor.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.99,
-    latencyMs: 12,
-    version: 'v2.4 Clinical Ops',
-    picName: 'Reza Pratama & Tim IT',
+    uptimePercent: 100,
+    latencyMs: 0,
+    version: 'v2.7 Clinical Ops',
+    picName: 'Tim Service Desk & IT Staff',
     picRole: 'IT Operations Desk',
     sslExpiry: 'Valid hingga Okt 2027',
     icon: 'terminal',
@@ -81,14 +84,14 @@ const INITIAL_PLATFORMS: PlatformSystem[] = [
     id: 'hc_portal',
     name: 'Sistem Presensi & HC Portal',
     category: 'Human Capital & Absensi Karyawan',
-    url: 'https://hc.kantor.co.id',
+    url: `https://hc.${domain}`,
     description: 'Sistem presensi geotagging karyawan, pengajuan cuti & lembur digital, rekrutmen internal, dan matriks penilaian KPI bulanan.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.92,
-    latencyMs: 28,
+    uptimePercent: 100,
+    latencyMs: 0,
     version: 'v4.1.0 Cloud',
-    picName: 'Dimas Aditya',
-    picRole: 'HRIS Technical Admin',
+    picName: 'Tim Human Capital',
+    picRole: 'Human Capital Supervisor',
     sslExpiry: 'Valid hingga Jul 2026',
     icon: 'badge',
   },
@@ -96,13 +99,13 @@ const INITIAL_PLATFORMS: PlatformSystem[] = [
     id: 'cloud_drive',
     name: 'Sistem Dokumen & Cloud Drive',
     category: 'Enterprise Shared Drive & Knowledge Vault',
-    url: 'https://drive.kantor.co.id',
+    url: `https://drive.${domain}`,
     description: 'Penyimpanan terpusat dokumen resmi perusahaan, repositori template ISO, arsip rahasia per divisi, dan audit enkripsi akses file.',
     status: 'OPERATIONAL',
-    uptimePercent: 99.99,
-    latencyMs: 15,
-    version: 'v5.0 Google Connected',
-    picName: 'Bpk. Hendra Gunawan',
+    uptimePercent: 100,
+    latencyMs: 0,
+    version: 'v5.0 Enterprise Storage',
+    picName: COMPANY_CONFIG.initialAdmin?.name || 'Head of IT Infrastructure',
     picRole: 'IT Operations Manager',
     sslExpiry: 'Valid hingga Mar 2028',
     icon: 'cloud_queue',
@@ -141,7 +144,7 @@ export const EcosystemStatusView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-3.5 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center space-x-3 bg-[#131b2e] border-2 border-[#68dba9] px-4 py-3 rounded-xl shadow-2xl backdrop-blur-xl animate-bounce text-xs font-headline font-semibold text-[#68dba9]">
@@ -151,44 +154,44 @@ export const EcosystemStatusView: React.FC = () => {
       )}
 
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#3f4850]/40">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-headline font-bold text-lg text-[#dae2fd]">
-              Status Platform Ekosistem Bantu Teman
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-[#3f4850]/40">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <h2 className="font-headline font-bold text-base sm:text-lg text-[#dae2fd]">
+              Status Platform Ekosistem Enterprise
             </h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold flex items-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold flex items-center gap-1.5 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[#68dba9] pulse-dot"></span>
-              ALL SYSTEMS OPERATIONAL
+              OPERATIONAL
             </span>
           </div>
-          <p className="font-body text-xs text-[#bfc7d2] mt-0.5">
-            Dashboard status ketersediaan, latensi waktu nyata, dan direktori hyperlink portal aplikasi terintegrasi di lingkungan kantor Bantu Teman.
+          <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] mt-0.5 sm:mt-1 leading-relaxed max-w-3xl">
+            Dashboard status ketersediaan, latensi waktu nyata, dan direktori hyperlink portal aplikasi terintegrasi di lingkungan kantor {COMPANY_CONFIG.brand.shortName}.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 font-code text-xs">
-          <span className="px-3 py-1.5 rounded-xl bg-[#060e20] border border-[#3f4850]/50 text-[#bfc7d2]">
-            Rata-rata Uptime: <strong className="text-[#68dba9]">99.96%</strong>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 font-code text-[11px] sm:text-xs w-full xl:w-auto shrink-0">
+          <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[#060e20] border border-[#3f4850]/50 text-[#bfc7d2]">
+            Status Ekosistem: <strong className="text-[#68dba9]">Standby (0 Insiden)</strong>
           </span>
-          <span className="px-3 py-1.5 rounded-xl bg-[#060e20] border border-[#3f4850]/50 text-[#bfc7d2]">
-            Global Latensi: <strong className="text-[#93ccff]">21.5ms</strong>
+          <span className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-[#060e20] border border-[#3f4850]/50 text-[#bfc7d2]">
+            Probe: <strong className="text-[#93ccff]">Siap Diuji</strong>
           </span>
         </div>
       </div>
 
       {/* Overall Health Overview Banner */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-[#171f33] via-[#131b2e] to-[#0c1322] border border-[#3f4850]/50 shadow-md flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#25a475]/20 border border-[#68dba9]/40 flex items-center justify-center text-[#68dba9] shrink-0">
-            <span className="material-symbols-outlined text-2xl">verified</span>
+      <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#171f33] via-[#131b2e] to-[#0c1322] border border-[#3f4850]/50 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 flex-1 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#25a475]/20 border border-[#68dba9]/40 flex items-center justify-center text-[#68dba9] shrink-0">
+            <span className="material-symbols-outlined text-xl sm:text-2xl">verified</span>
           </div>
-          <div>
-            <h4 className="font-headline font-bold text-sm text-[#dae2fd]">
-              Seluruh 6 Layanan Ekosistem Bantu Teman Berjalan Normal
+          <div className="min-w-0">
+            <h4 className="font-headline font-bold text-xs sm:text-sm text-[#dae2fd]">
+              Seluruh 6 Layanan Ekosistem Berjalan Normal (Standby)
             </h4>
-            <p className="font-body text-xs text-[#89929b]">
-              Pemantauan probe aktif setiap 60 detik dari node gateway data center Jakarta.
+            <p className="font-body text-[10px] sm:text-xs text-[#89929b]">
+              Pemantauan probe aktif dari node gateway Jakarta • 0 Insiden Gangguan.
             </p>
           </div>
         </div>
@@ -198,22 +201,22 @@ export const EcosystemStatusView: React.FC = () => {
             onClick={() => {
               showToast('Sinkronisasi ulang status kesehatan semua platform berhasil.');
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-xs font-headline font-semibold text-[#93ccff] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/60 text-[11px] sm:text-xs font-headline font-semibold text-[#93ccff] transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-sm">refresh</span>
-            <span>Segarkan Probe Status</span>
+            <span className="material-symbols-outlined text-[15px] sm:text-sm">refresh</span>
+            <span>Segarkan Probe</span>
           </button>
         </div>
       </div>
 
       {/* Grid of Platform Cards (Each card has Hyperlink) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
         {platforms.map((sys) => {
           const isPinging = pingingId === sys.id;
           return (
             <div
               key={sys.id}
-              className="bg-[#171f33]/90 border border-[#3f4850]/50 hover:border-[#93ccff]/50 rounded-2xl p-5 backdrop-blur-md shadow-lg flex flex-col justify-between space-y-4 transition-all group"
+              className="bg-[#171f33]/90 border border-[#3f4850]/50 hover:border-[#93ccff]/50 rounded-xl sm:rounded-2xl p-3.5 sm:p-5 backdrop-blur-md shadow-lg flex flex-col justify-between space-y-2.5 sm:space-y-4 transition-all group"
             >
               {/* Card Header: Icon, Name, Operational Badge */}
               <div className="space-y-3">
@@ -269,17 +272,17 @@ export const EcosystemStatusView: React.FC = () => {
                 </a>
               </div>
 
-              {/* Metrics: Uptime & Latency */}
+              {/* Metrics: Status & Latency */}
               <div className="grid grid-cols-2 gap-2 text-[11px] font-code">
                 <div className="p-2 rounded-lg bg-[#131b2e] border border-[#3f4850]/30 space-y-0.5">
-                  <span className="text-[#89929b] text-[10px] block">UPTIME 30 HARI</span>
-                  <span className="font-bold text-[#68dba9]">{sys.uptimePercent}%</span>
+                  <span className="text-[#89929b] text-[10px] block">STATUS OPERASI</span>
+                  <span className="font-bold text-[#68dba9]">100% (Normal)</span>
                 </div>
 
                 <div className="p-2 rounded-lg bg-[#131b2e] border border-[#3f4850]/30 space-y-0.5">
                   <span className="text-[#89929b] text-[10px] block">LATENSI RESIDUAL</span>
                   <span className="font-bold text-[#93ccff]">
-                    {isPinging ? 'Pinging...' : `${sys.latencyMs}ms`}
+                    {isPinging ? 'Pinging...' : sys.latencyMs > 0 ? `${sys.latencyMs}ms` : 'Siap Diuji'}
                   </span>
                 </div>
               </div>

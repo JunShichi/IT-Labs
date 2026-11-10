@@ -55,16 +55,16 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
 
   if (!ticket) {
     return (
-      <div className="space-y-6 max-w-7xl mx-auto pb-10">
-        <div className="p-12 rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
-            <span className="material-symbols-outlined text-3xl">build_circle</span>
+      <div className="max-w-md mx-auto space-y-3 sm:space-y-6 pt-2 sm:pt-4">
+        <div className="p-4 sm:p-8 rounded-xl sm:rounded-2xl bg-[#171f33] border border-[#3f4850]/40 text-center space-y-2.5 sm:space-y-4 shadow-lg">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl bg-[#3198dc]/15 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] mx-auto shadow-sm">
+            <span className="material-symbols-outlined text-xl sm:text-3xl">build_circle</span>
           </div>
           <div className="space-y-1">
-            <h3 className="font-headline font-bold text-lg text-[#dae2fd]">
+            <h3 className="font-headline font-bold text-sm sm:text-base md:text-lg text-[#dae2fd]">
               Tidak Ada Tiket dalam Tahap Pengerjaan
             </h3>
-            <p className="font-body text-xs text-[#bfc7d2] max-w-md mx-auto">
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] max-w-sm mx-auto leading-relaxed">
               Saat ini tidak ada tiket aktif yang sedang dalam investigasi teknis. Anda dapat meninjau antrean di Tiket On Desk untuk menyetujui alur kerja baru.
             </p>
           </div>
@@ -324,7 +324,10 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
       alert('IT Manager tidak dapat ditugaskan untuk pengerjaan operasional lapangan.');
       return;
     }
-    if (selectedTakeoverStaff.name === ticket.technicianName) {
+    if (
+      selectedTakeoverStaff.name === ticket.technicianName ||
+      selectedTakeoverStaff.name.toLowerCase().includes((ticket.technicianName || '').toLowerCase())
+    ) {
       alert('Staf ini sudah menjadi PIC aktif tiket ini.');
       return;
     }
@@ -365,7 +368,10 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             type="button"
             onClick={() => {
               const firstAvailable = IT_STAFF_MEMBERS.find(
-                (s) => !s.isManager && s.name !== ticket.technicianName
+                (s) =>
+                  !s.isManager &&
+                  s.name !== ticket.technicianName &&
+                  !s.name.toLowerCase().includes((ticket.technicianName || '').toLowerCase())
               );
               setSelectedTakeoverStaff(firstAvailable || null);
               setShowTakeoverModal(true);
@@ -402,7 +408,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
             {ticket.managerRevisionNotes}
           </div>
           <div className="flex items-center justify-between text-[11px] text-[#bfc7d2] font-code pt-1">
-            <span>Instruksi dari: Bpk. Hendra Gunawan (IT Operations Manager)</span>
+            <span>Instruksi dari: IT Operations Manager</span>
             <span className="text-[#ffb4ab] font-semibold">Wajib disempurnakan sebelum verifikasi ulang</span>
           </div>
         </div>
@@ -605,7 +611,10 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
               type="button"
               onClick={() => {
                 const firstAvailable = IT_STAFF_MEMBERS.find(
-                  (s) => !s.isManager && s.name !== ticket.technicianName
+                  (s) =>
+                    !s.isManager &&
+                    s.name !== ticket.technicianName &&
+                    !s.name.toLowerCase().includes((ticket.technicianName || '').toLowerCase())
                 );
                 setSelectedTakeoverStaff(firstAvailable || null);
                 setShowTakeoverModal(true);
@@ -1388,7 +1397,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
 
       {/* Modal Takeover Pekerjaan kepada Sesama Staf IT (Kecuali IT Manager) */}
       {showTakeoverModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-[#131b2e] border-2 border-[#ffb77c]/50 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 animate-scale-in my-8">
             {/* Header */}
             <div className="flex items-start justify-between pb-3 border-b border-[#3f4850]/40">
@@ -1441,10 +1450,21 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
                   </span>
                 </div>
 
+                {IT_STAFF_MEMBERS.filter((s) => !s.isManager).length <= 1 && (
+                  <p className="text-[11px] text-[#ffb77c] bg-[#ffb77c]/10 border border-[#ffb77c]/30 p-2.5 rounded-lg">
+                    Saat ini hanya terdapat 1 staf teknisi IT lapangan yang terdaftar aktif di antrean standby. Pendaftaran staf teknisi baru dapat dikelola melalui Database Karyawan & Master Pengguna.
+                  </p>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
                   {IT_STAFF_MEMBERS.map((staff) => {
                     const isManager = staff.isManager;
-                    const isCurrentPic = staff.name === ticket.technicianName;
+                    const isCurrentPic =
+                      staff.name === ticket.technicianName ||
+                      (ticket.technicianName
+                        ? staff.name.toLowerCase().includes(ticket.technicianName.toLowerCase()) ||
+                          ticket.technicianName.toLowerCase().includes(staff.name.toLowerCase())
+                        : false);
                     const isSelected = selectedTakeoverStaff?.nik === staff.nik;
 
                     if (isManager) {
@@ -1591,7 +1611,7 @@ export const TechnicianExecutionView: React.FC<TechnicianExecutionViewProps> = (
 
       {/* Modal Tambah Langkah Manual */}
       {showAddStepModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-[#131b2e] border border-[#3f4850]/60 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-in">
             <div className="flex items-center justify-between pb-3 border-b border-[#3f4850]/40">
               <h3 className="font-headline font-bold text-sm text-[#dae2fd] flex items-center gap-2">

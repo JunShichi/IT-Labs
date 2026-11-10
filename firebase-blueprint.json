@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "Ticket": {
+      "title": "ITSM Ticket",
+      "description": "An incident or service request ticket within the IT helpdesk",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["P1", "P2", "P3", "P4"] },
+        "category": { "type": "string" },
+        "device": { "type": "string" },
+        "assetTag": { "type": "string" },
+        "submitterName": { "type": "string" },
+        "submitterDivision": { "type": "string" },
+        "submitterNik": { "type": "string" },
+        "technicianName": { "type": "string" },
+        "technicianRole": { "type": "string" },
+        "status": { "type": "string", "enum": ["ON_DESK", "IN_PROGRESS", "UNDER_VERIFICATION", "RESOLVED", "CLOSED"] },
+        "statusLabel": { "type": "string" },
+        "progressPercent": { "type": "number" },
+        "verificationTier1Approved": { "type": "boolean" },
+        "verificationTier2Approved": { "type": "boolean" },
+        "revisionCount": { "type": "number" },
+        "managerRevisionNotes": { "type": "string" }
+      },
+      "required": ["id", "referenceCode", "title", "status", "priority", "category"]
+    },
+    "AppNotification": {
+      "title": "Application Notification",
+      "description": "Real-time alert or notification for employees, technicians, or managers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "read": { "type": "boolean" },
+        "ticketId": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "targetRole": { "type": "string", "enum": ["EMPLOYEE", "TECHNICIAN", "IT_MANAGER", "ALL"] }
+      },
+      "required": ["id", "title", "message", "targetRole"]
+    },
+    "Employee": {
+      "title": "Corporate Employee",
+      "description": "Employee record from company directory / Google Admin",
+      "type": "object",
+      "properties": {
+        "nik": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "division": { "type": "string" },
+        "role": { "type": "string" },
+        "googleStatus": { "type": "string" }
+      },
+      "required": ["nik", "name", "email", "division", "role"]
+    },
+    "DigitalAsset": {
+      "title": "Digital Asset Vault Record",
+      "description": "Master credential record for enterprise accounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "platform": { "type": "string" },
+        "category": { "type": "string" },
+        "accountIdentifier": { "type": "string" },
+        "maskedPassword": { "type": "string" },
+        "twoFactorMethod": { "type": "string" }
+      },
+      "required": ["id", "platform", "category", "accountIdentifier"]
+    }
+  },
+  "firestore": {
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Collection of all ITSM incident and task tickets"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Collection of real-time notifications for all users and roles"
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Collection of corporate employee directory records"
+    },
+    "/digital_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/DigitalAsset" },
+      "description": "Vault of corporate digital credentials and accounts"
+    }
+  }
+}

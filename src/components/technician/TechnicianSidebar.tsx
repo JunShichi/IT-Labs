@@ -12,6 +12,10 @@ interface TechnicianSidebarProps {
     verification: number;
     resolvedHistory: number;
   };
+  onClearDemoTickets?: () => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  onOpenLogout?: () => void;
 }
 
 export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
@@ -19,17 +23,48 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
   onSelectMenu,
   onOpenDeviceSpecs,
   counts,
+  onClearDemoTickets,
+  isMobileOpen,
+  onCloseMobile,
+  onOpenLogout,
 }) => {
   const [toolsOpen, setToolsOpen] = useState(true);
 
+  const handleItemClick = (menuId: string) => {
+    onSelectMenu(menuId);
+    onCloseMobile?.();
+  };
+
   return (
-    <aside className="w-64 bg-[#060e20] border-r border-[#3f4850]/30 flex flex-col p-2.5 pt-2.5 select-none shrink-0 sticky top-16 self-start h-[calc(100vh-4rem)] overflow-y-auto">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-full shadow-2xl bg-[#060e20]/85 backdrop-blur-xl border-r border-[#3f4850]/40 flex flex-col p-2.5 pt-2 sm:pt-2.5 select-none shrink-0 overflow-y-auto transition-transform duration-250 ease-out ${
+        isMobileOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+      } lg:translate-x-0 lg:pointer-events-auto lg:static lg:w-64 lg:h-full lg:z-auto lg:shadow-none`}
+    >
+      {/* Mobile Drawer Header */}
+      <div className="lg:hidden flex items-center justify-between pb-3 mb-2 border-b border-[#3f4850]/40 px-1 pt-1">
+        <div className="flex items-center gap-2 text-[#93ccff]">
+          <span className="material-symbols-outlined text-[20px]">engineering</span>
+          <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
+            Menu Teknisi
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 flex items-center justify-center text-[#bfc7d2] hover:text-[#ffb4ab] active:scale-95"
+          aria-label="Tutup navigasi"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
       <div className="space-y-3">
-        {/* Menu Navigasi Alur Penanganan Tiket Langsung di Kiri Atas (Tanpa tombol Diagnostik redundan di atas) */}
+        {/* Menu Navigasi Alur Penanganan Tiket Langsung di Kiri Atas */}
         <nav className="space-y-1">
           {/* 1. Dashboard (Incident Ops & Telemetry) */}
           <button
-            onClick={() => onSelectMenu('queue')}
+            onClick={() => handleItemClick('queue')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-all cursor-pointer ${
               currentMenu === 'queue'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff] shadow-sm'
@@ -55,7 +90,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
           {/* 2. Tiket Baru (Input Pelaporan Karyawan) */}
           <button
-            onClick={() => onSelectMenu('create_ticket')}
+            onClick={() => handleItemClick('create_ticket')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-all cursor-pointer ${
               currentMenu === 'create_ticket'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff] shadow-sm'
@@ -78,7 +113,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
           {/* 3. Tiket On Desk */}
           <button
-            onClick={() => onSelectMenu('on_desk')}
+            onClick={() => handleItemClick('on_desk')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${
               currentMenu === 'on_desk'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff]'
@@ -94,9 +129,9 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
             </span>
           </button>
 
-          {/* 3. Tiket Dalam Pengerjaan */}
+          {/* 4. Tiket Dalam Pengerjaan */}
           <button
-            onClick={() => onSelectMenu('in_progress')}
+            onClick={() => handleItemClick('in_progress')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${
               currentMenu === 'in_progress'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff]'
@@ -112,9 +147,9 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
             </span>
           </button>
 
-          {/* 4. Verifikasi (2-Tier Sign-off) */}
+          {/* 5. Verifikasi (2-Tier Sign-off) */}
           <button
-            onClick={() => onSelectMenu('verification')}
+            onClick={() => handleItemClick('verification')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${
               currentMenu === 'verification'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff]'
@@ -130,9 +165,9 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
             </span>
           </button>
 
-          {/* 5. Riwayat Selesai */}
+          {/* 6. Riwayat Selesai */}
           <button
-            onClick={() => onSelectMenu('resolved_history')}
+            onClick={() => handleItemClick('resolved_history')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-label text-left transition-colors cursor-pointer ${
               currentMenu === 'resolved_history'
                 ? 'bg-[#222a3d] text-[#93ccff] font-semibold border-l-2 border-[#93ccff]'
@@ -175,9 +210,9 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
           {toolsOpen && (
             <div className="pl-3.5 mt-1 space-y-0.5 border-l border-[#3f4850]/40 ml-3">
-              {/* Diagnostik AI (Tersedia resmi di bawah Peralatan Sistem & Audit) */}
+              {/* Diagnostik AI */}
               <button
-                onClick={() => onSelectMenu('ai_diagnostic')}
+                onClick={() => handleItemClick('ai_diagnostic')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'ai_diagnostic'
                     ? 'bg-[#3198dc]/20 text-[#93ccff] font-semibold'
@@ -185,12 +220,15 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
                 }`}
               >
                 <span className="material-symbols-outlined text-[16px]">psychology</span>
-                <span>Diagnostik AI</span>
+                <span className="flex-1 truncate">Diagnostik AI</span>
+                <span className="text-[9px] font-code px-1.5 py-0.2 rounded bg-[#d97706]/20 text-[#fbbf24] border border-[#d97706]/40 font-semibold">
+                  Off
+                </span>
               </button>
 
               {/* Katalog Layanan & Penanganan */}
               <button
-                onClick={() => onSelectMenu('service_catalog')}
+                onClick={() => handleItemClick('service_catalog')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'service_catalog'
                     ? 'bg-[#3198dc]/20 text-[#93ccff] font-semibold'
@@ -203,7 +241,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
               {/* Skrip Otomasi */}
               <button
-                onClick={() => onSelectMenu('automation_scripts')}
+                onClick={() => handleItemClick('automation_scripts')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'automation_scripts'
                     ? 'bg-[#3198dc]/20 text-[#93ccff] font-semibold'
@@ -216,7 +254,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
               {/* Pemantau SLA */}
               <button
-                onClick={() => onSelectMenu('sla_monitor')}
+                onClick={() => handleItemClick('sla_monitor')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'sla_monitor'
                     ? 'bg-[#3198dc]/20 text-[#93ccff] font-semibold'
@@ -229,7 +267,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
               {/* Log Audit */}
               <button
-                onClick={() => onSelectMenu('audit_logs')}
+                onClick={() => handleItemClick('audit_logs')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'audit_logs'
                     ? 'bg-[#3198dc]/20 text-[#93ccff] font-semibold'
@@ -242,7 +280,7 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
 
               {/* Database Inventaris & CMDB Kantor */}
               <button
-                onClick={() => onSelectMenu('office_inventory')}
+                onClick={() => handleItemClick('office_inventory')}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-label text-left transition-colors cursor-pointer ${
                   currentMenu === 'office_inventory'
                     ? 'bg-[#25a475]/20 text-[#68dba9] font-semibold'
@@ -255,11 +293,45 @@ export const TechnicianSidebar: React.FC<TechnicianSidebarProps> = ({
                   IT×GA
                 </span>
               </button>
-
-
             </div>
           )}
         </div>
+
+        {/* Action Button Staf IT: Bersihkan Tiket Demo */}
+        {onClearDemoTickets && (
+          <div className="pt-3 mt-2 border-t border-[#3f4850]/40">
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Bersihkan seluruh tiket demo / hasil sesi interview agar database kembali kosong (0 tiket)?')) {
+                  onClearDemoTickets();
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#222a3d] hover:bg-[#93000a]/25 text-[#bfc7d2] hover:text-[#ffb4ab] border border-[#3f4850]/50 hover:border-[#ffb4ab]/40 font-headline text-xs font-semibold transition-all shadow-sm cursor-pointer"
+              title="Staf IT: Bersihkan seluruh data tiket demo setelah sesi interview"
+            >
+              <span className="material-symbols-outlined text-[16px] text-[#ffb4ab]">delete_sweep</span>
+              <span>Bersihkan Tiket Demo</span>
+            </button>
+          </div>
+        )}
+
+        {/* Tombol Logout Khusus Mobile Drawer */}
+        {onOpenLogout && (
+          <div className="lg:hidden pt-3 mt-2 border-t border-[#3f4850]/40">
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenLogout();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#93000a]/20 hover:bg-[#93000a]/35 text-[#ffb4ab] border border-[#ffb4ab]/40 text-xs font-headline font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">logout</span>
+              <span>Keluar Sesi (Logout)</span>
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );

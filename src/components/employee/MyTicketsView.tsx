@@ -115,101 +115,101 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5 sm:space-y-6">
       {/* 1. Header Halaman */}
-      <div className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#3f4850]/40 pb-5">
+      <div className="space-y-2.5 sm:space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4 border-b border-[#3f4850]/40 pb-3 sm:pb-5">
           <div>
-            <div className="flex items-center gap-2.5">
-              <span className="px-2 py-0.5 rounded font-code text-[11px] font-semibold bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/30">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+              <span className="px-2 py-0.5 rounded font-code text-[10px] sm:text-[11px] font-semibold bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/30">
                 CLIENT PORTAL
               </span>
               <span className="text-[#3f4850] text-xs">•</span>
-              <span className="font-body text-xs text-[#bfc7d2]">Zona Layanan IT Helpdesk FinOps</span>
+              <span className="font-body text-[11px] sm:text-xs text-[#bfc7d2]">Zona Layanan IT Helpdesk FinOps</span>
               <span className="text-[#3f4850] text-xs">•</span>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#3131c0]/30 border border-[#c0c1ff]/40 text-[#c0c1ff] font-code text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#3131c0]/30 border border-[#c0c1ff]/40 text-[#c0c1ff] font-code text-[10px] sm:text-[11px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#c0c1ff] animate-ping"></span>
                 Live Tracking Mode
               </span>
             </div>
-            <h2 className="font-headline font-bold text-2xl text-[#dae2fd] mt-1">Tiket Saya (My IT Tickets)</h2>
-            <p className="font-body text-xs text-[#bfc7d2] max-w-3xl mt-0.5">
+            <h2 className="font-headline font-bold text-lg sm:text-2xl text-[#dae2fd] mt-1">Tiket Saya (My IT Tickets)</h2>
+            <p className="font-body text-[11px] sm:text-xs text-[#bfc7d2] max-w-3xl mt-0.5">
               Pantau status penanganan kendala perangkat kerja Anda, riwayat pengerjaan teknisi, dan konfirmasi penyelesaian kasus secara transparan.
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start md:self-auto">
+          <div className="flex items-center gap-2 self-start md:self-auto">
             <button
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/40 text-[#dae2fd] font-label text-xs transition-colors"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] border border-[#3f4850]/40 text-[#dae2fd] font-label text-[11px] sm:text-xs transition-colors cursor-pointer"
             >
-              <span className="material-symbols-outlined text-base text-[#93ccff]">sync</span>
-              <span>Refresh Status Live</span>
+              <span className="material-symbols-outlined text-[16px] sm:text-base text-[#93ccff]">sync</span>
+              <span>Refresh Status</span>
             </button>
             <button
               onClick={onOpenCreateTicket}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] font-headline text-xs font-bold shadow-sm transition-transform active:scale-95"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-[#93ccff] hover:bg-[#3198dc] text-[#003351] font-headline text-[11px] sm:text-xs font-bold shadow-sm transition-transform active:scale-95 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-base font-bold">add_task</span>
+              <span className="material-symbols-outlined text-[16px] sm:text-base font-bold">add_task</span>
               <span>Buat Tiket Baru</span>
             </button>
           </div>
         </div>
 
         {/* 3 Sub-Tabs Navigation */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-          <div className="inline-flex p-1 rounded-xl bg-[#060e20] border border-[#3f4850]/50 gap-1" role="tablist">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-0.5 sm:pt-1">
+          <div className="flex p-1 rounded-lg sm:rounded-xl bg-[#060e20] border border-[#3f4850]/50 gap-1 overflow-x-auto no-scrollbar scrollbar-none max-w-full min-w-0" role="tablist">
             {/* Tab 1: On Desk */}
             <button
               onClick={() => handleSubTabClick('on_desk')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-headline text-xs transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-md sm:rounded-lg font-headline text-[11px] sm:text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 subTab === 'on_desk'
                   ? 'bg-[#3198dc] text-[#002c47] font-bold shadow-md border border-[#93ccff]/40'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#222a3d]/60 font-medium'
               }`}
             >
-              <span className="material-symbols-outlined text-sm">hourglass_top</span>
-              <span>On Desk (Dalam Antrean Awal)</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded font-code text-[11px] bg-[#002c47]/20 font-bold">
-                {onDeskTickets.length} Tiket
+              <span className="material-symbols-outlined text-[14px] sm:text-sm">hourglass_top</span>
+              <span>On Desk</span>
+              <span className="ml-0.5 sm:ml-1 px-1.5 py-0.2 rounded font-code text-[10px] sm:text-[11px] bg-[#002c47]/20 font-bold">
+                {onDeskTickets.length}
               </span>
             </button>
 
             {/* Tab 2: Dalam Pengerjaan */}
             <button
               onClick={() => handleSubTabClick('in_progress')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-headline text-xs transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-md sm:rounded-lg font-headline text-[11px] sm:text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 subTab === 'in_progress'
                   ? 'bg-[#3198dc] text-[#002c47] font-bold shadow-md border border-[#93ccff]/40'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#222a3d]/60 font-medium'
               }`}
             >
-              <span className="material-symbols-outlined text-sm">build_circle</span>
-              <span>Dalam Pengerjaan (Aktif Staf IT)</span>
-              <span className="ml-1 px-2 py-0.5 rounded font-code text-[11px] bg-[#3131c0] text-[#dae2fd] font-bold border border-[#c0c1ff]/30 shadow-sm">
-                {inProgressTickets.length} Sedang Berjalan
+              <span className="material-symbols-outlined text-[14px] sm:text-sm">build_circle</span>
+              <span>Dalam Pengerjaan</span>
+              <span className="ml-0.5 sm:ml-1 px-1.5 sm:px-2 py-0.5 rounded font-code text-[10px] sm:text-[11px] bg-[#3131c0] text-[#dae2fd] font-bold border border-[#c0c1ff]/30 shadow-sm">
+                {inProgressTickets.length} Berjalan
               </span>
             </button>
 
             {/* Tab 3: Selesai */}
             <button
               onClick={() => handleSubTabClick('resolved')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-headline text-xs transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-md sm:rounded-lg font-headline text-[11px] sm:text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 subTab === 'resolved'
                   ? 'bg-[#25a475] text-[#00311f] font-bold shadow-md border border-[#68dba9]/40'
                   : 'text-[#bfc7d2] hover:text-[#dae2fd] hover:bg-[#222a3d]/60 font-medium'
               }`}
             >
-              <span className="material-symbols-outlined text-sm">task_alt</span>
-              <span>Selesai (Verifikasi & Riwayat)</span>
-              <span className="ml-1 px-1.5 py-0.2 rounded font-code text-[11px] bg-[#00311f]/20 font-bold">
-                {resolvedTickets.length} Kasus
+              <span className="material-symbols-outlined text-[14px] sm:text-sm">task_alt</span>
+              <span>Selesai</span>
+              <span className="ml-0.5 sm:ml-1 px-1.5 py-0.2 rounded font-code text-[10px] sm:text-[11px] bg-[#00311f]/20 font-bold">
+                {resolvedTickets.length}
               </span>
             </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <select className="bg-[#131b2e] border border-[#3f4850]/50 text-[#dae2fd] font-label text-xs rounded-lg py-1.5 pl-3 pr-8 outline-none">
+            <select className="bg-[#131b2e] border border-[#3f4850]/50 text-[#dae2fd] font-label text-[11px] sm:text-xs rounded-lg py-1.5 pl-2.5 pr-7 outline-none">
               <option value="all">Semua Kategori (Hardware, Software, Akses)</option>
               <option value="hw">Hardware & Jaringan</option>
               <option value="sw">Software Korporat</option>
@@ -1154,7 +1154,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                               Pekerjaan Staf IT Sedang Ditinjau oleh IT Operations Manager
                             </h5>
                             <p className="font-body text-xs text-[#bfc7d2] leading-relaxed">
-                              Staf IT telah menyelesaikan perbaikan teknis pada unit <strong>{activeResolvedTicket.device}</strong>. Sesuai tata tertib SOP, hasil pekerjaan wajib diverifikasi dan disetujui terlebih dahulu oleh IT Operations Manager (Bpk. Hendra Gunawan). 
+                              Staf IT telah menyelesaikan perbaikan teknis pada unit <strong>{activeResolvedTicket.device}</strong>. Sesuai tata tertib SOP, hasil pekerjaan wajib diverifikasi dan disetujui terlebih dahulu oleh IT Operations Manager. 
                               Setelah disetujui, tombol konfirmasi penyelesaian akan otomatis aktif di sini untuk Anda.
                             </p>
                           </div>
@@ -1169,7 +1169,7 @@ export const MyTicketsView: React.FC<MyTicketsViewProps> = ({
                           <div className="p-3.5 rounded-xl bg-[#25a475]/15 border border-[#68dba9]/50 flex items-center gap-2.5 text-xs text-[#68dba9]">
                             <span className="material-symbols-outlined text-base">verified</span>
                             <span className="font-headline font-semibold text-[#dae2fd]">
-                              Disetujui oleh IT Manager Hendra Gunawan! Silakan lakukan peninjauan dan konfirmasi hasil perbaikan perangkat Anda.
+                              Disetujui oleh IT Operations Manager! Silakan lakukan peninjauan dan konfirmasi hasil perbaikan perangkat Anda.
                             </span>
                           </div>
 

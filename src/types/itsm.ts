@@ -16,6 +16,7 @@ export interface UserProfile {
   role: UserRole;
   division: string;
   avatar: string;
+  officialRoleTitle?: string;
 }
 
 export type DevicePlatform = 
@@ -50,6 +51,8 @@ export interface DeviceSpecification {
   resolutionMode?: DeviceResolutionMode;
   additionalInfo?: Record<string, string>;
   rawOutputSnippet?: string;
+  isLiveDetected?: boolean;
+  isUnregisteredTelemetry?: boolean;
 }
 
 export interface Ticket {
@@ -66,6 +69,10 @@ export interface Ticket {
   submitterName: string;
   submitterDivision: string;
   submitterNik: string;
+  submitterEmail?: string;
+  reporterName?: string;
+  reporterDivision?: string;
+  reporterNik?: string;
   technicianName: string;
   technicianRole: string;
   technicianAvatar?: string;
@@ -190,9 +197,12 @@ export interface AppNotification {
   read: boolean;
   ticketId?: string;
   referenceCode?: string;
-  targetRole: 'ALL' | 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER';
+  targetRole: 'ALL' | 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS';
+  targetNik?: string;
+  targetSubmitterName?: string;
+  targetEmail?: string;
   actionTarget?: {
-    role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER';
+    role: 'EMPLOYEE' | 'TECHNICIAN' | 'IT_MANAGER' | 'GENERAL_AFFAIRS';
     screen: string;
     subTab?: 'on_desk' | 'in_progress' | 'resolved' | string;
   };

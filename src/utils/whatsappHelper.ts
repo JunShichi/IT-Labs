@@ -4,32 +4,26 @@ import { Ticket } from '../types/itsm';
  * Pemetaan Nomor WhatsApp Resmi Staf IT Labs
  */
 export const TECHNICIAN_WHATSAPP_DIRECTORY: Record<string, string> = {
-  'Reza Pratama': '6281298765401',
-  'Dimas Aditya': '6281298765402',
-  'Bayu Tri Atmojo': '6281298765403',
-  'Fajar Nugroho': '6281298765404',
-  'Siti Rahmawati': '6281298765405',
-  'Budi Prasetyo': '6281298765406',
-  'Rian Anggoro': '6281298765407',
-  'Hendra Gunawan': '6281298765400',
-  'Budi Santoso': '6281298765400',
+  'Budi Santoso': '6281200000001',
+  'Staf IT Support': '6281200000001',
+  'Administrator IT': '6281200000000',
+  'IT Manager': '6281200000000',
 };
 
-export const DEFAULT_IT_HELPDESK_WHATSAPP = '6281298765400';
+export const DEFAULT_IT_HELPDESK_WHATSAPP = '6281200000000';
 
 /**
  * Format nomor telepon klien berdasarkan NIK atau submitter
  */
 export const CLIENT_WHATSAPP_DIRECTORY: Record<string, string> = {
-  'Siti Nurhaliza': '6281311223344',
-  'Rian Anggoro': '6281311223345',
-  'Dewi Lestari': '6281311223346',
-  'Ahmad Zaky': '6281311223347',
-  'Budi Santoso': '6281311223348',
-  'Ibu Ratna Paramitha': '6281311223349',
+  'Ahmad Fauzi': '6281200000010',
+  'Siti Rahma': '6281200000011',
+  'Dewi Lestari': '6281200000012',
+  'Rizky Pratama': '6281200000013',
+  'Alex Wijaya': '6281200000014',
 };
 
-export const DEFAULT_CLIENT_WHATSAPP = '6281311223300';
+export const DEFAULT_CLIENT_WHATSAPP = '6281200000099';
 
 /**
  * Membuka WhatsApp langsung ke nomor teknisi dengan pesan tiket terformat rapi
@@ -70,6 +64,7 @@ export function openClientReminderWhatsApp(ticket: Partial<Ticket>): void {
   const refCode = ticket.referenceCode || 'TIKET-IT';
   const title = ticket.title || 'Layanan IT';
 
+  const portalUrl = typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/user` : 'https://itlabs.example.com/user';
   const message =
 `Halo Rekan ${clientName},
 Salam dari Tim IT Labs Support.
@@ -81,7 +76,7 @@ Pengerjaan untuk tiket Anda:
 Telah *TUNTAS DISELESAIKAN* oleh teknisi ${techName} dan telah melalui validasi QC IT Manager.
 Mohon kesediaannya untuk masuk ke *Portal Karyawan IT Labs* guna melakukan peninjauan akhir dan konfirmasi penyelesaian agar tiket dapat ditutup secara resmi.
 
-Link Portal: https://itlabs.kantor.co.id/my-tickets
+Link Portal: ${portalUrl}
 
 Terima kasih atas kerja samanya! 🙏`.trim();
 

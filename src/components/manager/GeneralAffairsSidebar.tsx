@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { getStoredEmployees } from './EmployeeDatabaseView';
+import { getStoredOfficeAssets } from './OfficeInventoryDatabaseView';
 
 interface GeneralAffairsSidebarProps {
   currentMenu?: string;
@@ -6,16 +8,102 @@ interface GeneralAffairsSidebarProps {
   inventoryCount?: number;
   employeeCount?: number;
   digitalAssetsCount?: number;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  onOpenLogout?: () => void;
 }
 
 export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
   currentMenu = 'office_inventory',
   onSelectMenu,
-  inventoryCount = 12,
-  employeeCount = 10,
-  digitalAssetsCount = 8,
+  inventoryCount,
+  employeeCount,
+  digitalAssetsCount,
+  isMobileOpen,
+  onCloseMobile,
+  onOpenLogout,
 }) => {
   const [restrictedNotice, setRestrictedNotice] = useState<string | null>(null);
+
+  // Live Count Real-Time Terhubung ke LocalStorage / Master Database
+  const [liveEmpCount, setLiveEmpCount] = useState<number>(() => {
+    try {
+      const stored = getStoredEmployees();
+      if (Array.isArray(stored)) return stored.length;
+    } catch (e) {}
+    return employeeCount ?? 208;
+  });
+
+  const [liveInvCount, setLiveInvCount] = useState<number>(() => {
+    try {
+      const stored = getStoredOfficeAssets();
+      if (Array.isArray(stored)) return stored.length;
+    } catch (e) {}
+    return inventoryCount ?? 0;
+  });
+
+  const [liveDigitalCount, setLiveDigitalCount] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('bantu_teman_digital_assets_vault_v3');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.length;
+      }
+    } catch (e) {}
+    return digitalAssetsCount ?? 0;
+  });
+
+  // Sinkronisasi Real-Time saat data karyawan / aset di-update atau diimpor
+  useEffect(() => {
+    const updateCounts = () => {
+      try {
+        setLiveEmpCount(getStoredEmployees().length);
+      } catch (e) {
+        setLiveEmpCount(0);
+      }
+      try {
+        setLiveInvCount(getStoredOfficeAssets().length);
+      } catch (e) {
+        setLiveInvCount(0);
+      }
+      try {
+        const saved = localStorage.getItem('bantu_teman_digital_assets_vault_v3');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) setLiveDigitalCount(parsed.length);
+          else setLiveDigitalCount(0);
+        } else {
+          setLiveDigitalCount(0);
+        }
+      } catch (e) {
+        setLiveDigitalCount(0);
+      }
+    };
+
+    updateCounts();
+    window.addEventListener('itsm_employees_updated', updateCounts);
+    window.addEventListener('itsm_assets_updated', updateCounts);
+    window.addEventListener('itsm_digital_assets_updated', updateCounts);
+    window.addEventListener('storage', updateCounts);
+    return () => {
+      window.removeEventListener('itsm_employees_updated', updateCounts);
+      window.removeEventListener('itsm_assets_updated', updateCounts);
+      window.removeEventListener('itsm_digital_assets_updated', updateCounts);
+      window.removeEventListener('storage', updateCounts);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof employeeCount === 'number') setLiveEmpCount(employeeCount);
+  }, [employeeCount]);
+
+  useEffect(() => {
+    if (typeof inventoryCount === 'number') setLiveInvCount(inventoryCount);
+  }, [inventoryCount]);
+
+  useEffect(() => {
+    if (typeof digitalAssetsCount === 'number') setLiveDigitalCount(digitalAssetsCount);
+  }, [digitalAssetsCount]);
 
   const handleRestrictedClick = (moduleName: string, requiredRole: string = 'IT Operations Desk / IT Manager') => {
     setRestrictedNotice(
@@ -23,8 +111,34 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
     );
   };
 
+  const handleItemClick = (menuId: string) => {
+    onSelectMenu?.(menuId);
+    onCloseMobile?.();
+  };
+
   return (
-    <aside className="w-64 lg:w-72 bg-[#060e20] border-r border-[#3f4850]/40 flex flex-col shrink-0 sticky top-16 self-start h-[calc(100vh-4rem)] p-4 select-none">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-full shadow-2xl bg-[#060e20]/85 backdrop-blur-xl border-r border-[#3f4850]/40 flex flex-col shrink-0 p-2.5 pt-2 sm:pt-2.5 select-none transition-transform duration-250 ease-out ${
+        isMobileOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+      } lg:translate-x-0 lg:pointer-events-auto lg:static lg:w-72 lg:h-full lg:z-auto lg:shadow-none`}
+    >
+      {/* Mobile Drawer Header */}
+      <div className="lg:hidden flex items-center justify-between pb-3 mb-2 border-b border-[#3f4850]/40 px-1 pt-1">
+        <div className="flex items-center gap-2 text-[#ffe082]">
+          <span className="material-symbols-outlined text-[20px]">domain</span>
+          <span className="font-headline font-bold text-xs uppercase tracking-wider text-[#dae2fd]">
+            Menu GA / HC
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          className="w-8 h-8 rounded-lg bg-[#222a3d] border border-[#3f4850]/60 flex items-center justify-center text-[#bfc7d2] hover:text-[#ffb4ab] active:scale-95"
+          aria-label="Tutup navigasi"
+        >
+          <span className="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
       <div className="flex-1 space-y-5 overflow-y-auto pr-1">
         {/* Role Badge Indicator: General Affairs (Human Capital Directorate) */}
         <div className="p-3.5 rounded-xl bg-[#222a3d]/70 border border-[#e0b757]/50 shadow-sm space-y-2">
@@ -53,7 +167,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
           {/* 1. Database Inventaris Kantor (CMDB IT x General Affairs) */}
           <button
             type="button"
-            onClick={() => onSelectMenu && onSelectMenu('office_inventory')}
+            onClick={() => handleItemClick('office_inventory')}
             className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
               currentMenu === 'office_inventory'
                 ? 'bg-[#25a475]/15 text-[#68dba9] border-2 border-[#68dba9]/70 shadow-lg shadow-[#25a475]/15 ring-1 ring-[#68dba9]/40'
@@ -91,7 +205,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
           {/* 2. Database Karyawan (Akses Terbuka untuk HC & General Affairs) */}
           <button
             type="button"
-            onClick={() => onSelectMenu && onSelectMenu('employee_db')}
+            onClick={() => handleItemClick('employee_db')}
             className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
               currentMenu === 'employee_db'
                 ? 'bg-[#3198dc]/20 text-[#93ccff] border-2 border-[#93ccff]/70 shadow-lg shadow-[#3198dc]/15 ring-1 ring-[#93ccff]/40'
@@ -129,7 +243,7 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
           {/* 3. Database Aset Digital (Akses Terbuka untuk HC & General Affairs) */}
           <button
             type="button"
-            onClick={() => onSelectMenu && onSelectMenu('digital_assets')}
+            onClick={() => handleItemClick('digital_assets')}
             className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
               currentMenu === 'digital_assets'
                 ? 'bg-[#e0b757]/20 text-[#ffe082] border-2 border-[#e0b757]/70 shadow-lg shadow-[#e0b757]/15 ring-1 ring-[#e0b757]/40'
@@ -164,25 +278,42 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
             </span>
           </button>
 
-          {/* 4. Ekosistem Bantu Teman (Terkunci Khusus IT Operations Desk) */}
+          {/* 4. Buat Tiket Baru (Menimpa Ekosistem Digital untuk HC & General Affairs) */}
           <button
             type="button"
-            onClick={() => handleRestrictedClick('Ekosistem Platform Bantu Teman', 'IT Operations NOC / IT Manager')}
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-label text-left transition-all text-[#89929b] hover:text-[#bfc7d2] hover:bg-[#131b2e]/60 border border-transparent cursor-not-allowed group opacity-60"
-            title="Akses telemetri backend dibatasi untuk IT Operations Manager"
+            onClick={() => handleItemClick('create_ticket')}
+            className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs font-headline font-bold text-left transition-all cursor-pointer ${
+              currentMenu === 'create_ticket'
+                ? 'bg-[#3198dc]/20 text-[#93ccff] border-2 border-[#93ccff]/70 shadow-lg shadow-[#3198dc]/15 ring-1 ring-[#93ccff]/40'
+                : 'text-[#bfc7d2] hover:bg-[#131b2e] hover:text-[#dae2fd] border border-transparent'
+            }`}
           >
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px] text-[#89929b] group-hover:text-[#dae2fd]">
-                hub
-              </span>
-              <span>Ekosistem Bantu Teman</span>
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                  currentMenu === 'create_ticket'
+                    ? 'bg-[#3198dc]/25 border-[#93ccff]/60 text-[#93ccff]'
+                    : 'bg-[#222a3d] border-[#3f4850]/50 text-[#89929b]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]">add_circle</span>
+              </div>
+              <div className="flex flex-col leading-tight">
+                <span className="text-[#dae2fd] text-xs font-bold">Buat Tiket Baru</span>
+                <span className="text-[10px] font-code text-[#89929b] font-normal mt-0.5">
+                  Lapor Kendala IT / Fasilitas
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[14px] text-[#ffb4ab]">lock</span>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-code bg-[#25a475]/15 text-[#68dba9] font-semibold border border-[#68dba9]/30">
-                6 Sistem
-              </span>
-            </div>
+            <span
+              className={`px-2 py-1 rounded-lg text-[10px] font-code font-bold border text-center leading-tight ${
+                currentMenu === 'create_ticket'
+                  ? 'bg-[#3198dc]/25 text-[#93ccff] border-[#93ccff]/40'
+                  : 'bg-[#222a3d] text-[#89929b] border-[#3f4850]/40'
+              }`}
+            >
+              Tiket<br />Baru
+            </span>
           </button>
         </div>
 
@@ -193,23 +324,40 @@ export const GeneralAffairsSidebar: React.FC<GeneralAffairsSidebarProps> = ({
           </div>
           <div className="flex items-center justify-between text-[11px] font-code text-[#dae2fd]">
             <span className="text-[#89929b]">Aset Fisik Kantor:</span>
-            <span className="font-bold text-[#68dba9]">{inventoryCount} Unit</span>
+            <span className="font-bold text-[#68dba9]">{liveInvCount} Unit</span>
           </div>
           <div className="flex items-center justify-between text-[11px] font-code text-[#dae2fd]">
             <span className="text-[#89929b]">Data Karyawan HC:</span>
-            <span className="font-bold text-[#93ccff]">{employeeCount} Akun</span>
+            <span className="font-bold text-[#93ccff]">{liveEmpCount} Akun</span>
           </div>
           <div className="flex items-center justify-between text-[11px] font-code text-[#dae2fd]">
             <span className="text-[#89929b]">Brankas Sandi & SaaS:</span>
-            <span className="font-bold text-[#ffe082]">{digitalAssetsCount} Lisensi</span>
+            <span className="font-bold text-[#ffe082]">{liveDigitalCount} Lisensi</span>
           </div>
         </div>
       </div>
 
+      {/* Mobile Drawer Logout Button */}
+      {onOpenLogout && (
+        <div className="lg:hidden pt-3 border-t border-[#3f4850]/40 mt-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenLogout();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#93000a]/20 hover:bg-[#93000a]/35 text-[#ffb4ab] border border-[#ffb4ab]/40 text-xs font-headline font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">logout</span>
+            <span>Keluar Sesi (Logout)</span>
+          </button>
+        </div>
+      )}
+
       {/* Modal / Alert Notifikasi Pembatasan Hak Akses (RBAC Alert) */}
       {restrictedNotice && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060e20]/80 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060e20]/80 backdrop-blur-md animate-fadeIn"
           onClick={() => setRestrictedNotice(null)}
           role="dialog"
         >

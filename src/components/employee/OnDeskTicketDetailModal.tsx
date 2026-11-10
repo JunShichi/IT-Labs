@@ -217,7 +217,7 @@ export const OnDeskTicketDetailModal: React.FC<OnDeskTicketDetailModalProps> = (
             </div>
           </div>
 
-          {/* Log Aktivitas & AI Triage */}
+          {/* Log Aktivitas & Triage Helpdesk */}
           <div className="p-4 rounded-xl bg-[#171f33] border border-[#3f4850]/40 space-y-2.5">
             <div className="flex items-center justify-between border-b border-[#3f4850]/40 pb-2">
               <div className="flex items-center gap-2">
@@ -226,8 +226,8 @@ export const OnDeskTicketDetailModal: React.FC<OnDeskTicketDetailModalProps> = (
                   Log Aktivitas & Audit Triage Awal
                 </h4>
               </div>
-              <span className="font-code text-[10px] text-[#68dba9]">
-                AI Confidence: {ticket.aiConfidence || '98.6%'}
+              <span className="font-code text-[10px] text-[#89929b]">
+                Triage: Manual Desk
               </span>
             </div>
 

@@ -1,6 +1,6 @@
 {
   "name": "IT Labs",
-  "description": "AI-Powered Enterprise IT Service Management (ITSM) Platform by Bantu Teman with Clinical Precision Tech design, dual employee-technician portals, and automated RCA workflows.",
+  "description": "AI-Powered Enterprise IT Service Management (ITSM) Platform with Clinical Precision Tech design, dual employee-technician portals, and automated RCA workflows.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

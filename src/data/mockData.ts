@@ -125,54 +125,7 @@ export const WORKFLOW_STEPS_0855: WorkflowStep[] = [
   },
 ];
 
-export const INITIAL_TICKETS: Ticket[] = [
-  {
-    id: 'tkt-004',
-    isDemoTicket: true,
-    referenceCode: 'TKT-2023-0855',
-    title: 'Penggantian Thermal Paste & Pembersihan Kipas Workstation Overheating',
-    description: 'Suhu prosesor mencapai 94.8°C saat rendering laporan data warehouse mingguan, kipas berbunyi bising dan terjadi thermal throttling drastis.',
-    realityDescription: 'Suhu prosesor laptop mencapai 94.8°C saat kompilasi data atau meeting, kipas berputar kencang tanpa henti dengan bunyi bising, dan sistem terasa lambat serta lag akibat thermal throttling.',
-    expectationDescription: 'Suhu idle normal berada di kisaran 45-50°C, suhu beban penuh stabil di bawah 70°C, kipas beroperasi senyap, dan clock CPU mempertahankan frekuensi boost tanpa penurunan performa.',
-    priority: 'P2',
-    priorityLabel: 'P2 Tinggi',
-    category: 'Perangkat Keras (Hardware)',
-    device: 'Laptop ThinkPad T14 Gen 3 (Windows 11 Pro)',
-    assetTag: 'LNV-T14-2023-088',
-    ownership: 'Milik Perusahaan (Aset Inventaris)',
-    submitterName: 'Budi Santoso (Kasus Demo)',
-    submitterDivision: 'Divisi Logistik & Operasional (EMP-11099)',
-    submitterNik: 'EMP-11099',
-    technicianName: 'Reza Pratama',
-    technicianRole: 'Staf IT - Teknisi L2 (Hardware & Maintenance)',
-    technicianAvatar: 'RP',
-    status: 'ON_DESK',
-    statusLabel: 'Menunggu Alokasi & Review On-Desk',
-    createdAt: 'Hari ini, 10:20 WIB',
-    slaTargetMinutes: 60,
-    slaRemainingMinutes: 58,
-    slaTargetFormatted: '58 Menit Tersisa',
-    progressPercent: 15,
-    currentStepLabel: 'Menunggu Triage & Alokasi Teknisi',
-    location: 'Lab IT Labs - Meja Hardware 01',
-    benchStation: 'Hardware Bench-01',
-    aiConfidence: '98.6%',
-    verificationTier1Approved: false,
-    verificationTier2Approved: false,
-    revisionCount: 0,
-    workflowSteps: WORKFLOW_STEPS_0855.map((s) => ({
-      ...s,
-      status: 'PENDING' as const,
-    })),
-    evidenceFiles: [
-      { name: 'telemetri_intake_0855.log', size: '18 KB', type: 'log', verified: true },
-    ],
-    logs: [
-      { time: '10:20 WIB', tag: '[INGEST]', message: 'Tiket sampel demo diajukan oleh pemohon Budi Santoso (Divisi Logistik) via Portal Karyawan.', type: 'system' },
-      { time: '10:22 WIB', tag: '[TRIAGE]', message: 'Sistem AI Auto-Sentinel mendeteksi degradasi Thermal Interface Material (TIM). Otomatis masuk antrean On-Desk Workspace Teknisi.', type: 'ai' },
-    ],
-  },
-];
+export const INITIAL_TICKETS: Ticket[] = [];
 
 export const RUNBOOKS: Runbook[] = [
   {
@@ -184,8 +137,8 @@ export const RUNBOOKS: Runbook[] = [
     target: 'DC-JKT-01 (10.24.12.0/24)',
     risk: 'Rendah (Zero-Downtime)',
     mttr: '2 Menit',
-    executionCount: 142,
-    successRate: '99.8%'
+    executionCount: 0,
+    successRate: 'Standby'
   },
   {
     id: 'rb-win-network',
@@ -196,8 +149,8 @@ export const RUNBOOKS: Runbook[] = [
     target: 'Laptop Karyawan',
     risk: 'Rendah',
     mttr: '45 Detik',
-    executionCount: 380,
-    successRate: '99.9%'
+    executionCount: 0,
+    successRate: 'Standby'
   },
   {
     id: 'rb-ad-bitlocker',
@@ -208,8 +161,8 @@ export const RUNBOOKS: Runbook[] = [
     target: 'Domain Controller (AD-DC-01)',
     risk: 'Sedang (Otorisasi L1/L2)',
     mttr: '3 Menit',
-    executionCount: 88,
-    successRate: '99.1%',
+    executionCount: 0,
+    successRate: 'Standby',
     needsApproval: true
   },
   {
@@ -221,53 +174,12 @@ export const RUNBOOKS: Runbook[] = [
     target: 'SAP-PRD-APP02',
     risk: 'Rendah (Downtime < 3 Detik)',
     mttr: '1.5 Menit',
-    executionCount: 64,
-    successRate: '98.9%'
+    executionCount: 0,
+    successRate: 'Standby'
   }
 ];
 
-export const AUDIT_LOGS: AuditLogItem[] = [
-  {
-    id: 'audit-001',
-    timestamp: 'Hari Ini, 10:48:05 WIB',
-    actor: 'Rian Anggoro (Tech L2)',
-    action: 'RUNBOOK_EXECUTE_SUCCESS',
-    details: 'Eksekusi rb-panos-0842 pada PaloAlto DC-JKT-01 sukses. Exit code 0. Validitas diperpanjang 365 hari.',
-    status: 'SUCCESS',
-    hash: 'sha256:7b42f9a...83d0',
-    ipAddress: '10.24.112.42'
-  },
-  {
-    id: 'audit-002',
-    timestamp: 'Hari Ini, 10:47:10 WIB',
-    actor: 'Hendra Gunawan (IT Manager)',
-    action: 'OVERRIDE_BYPASS_APPROVAL',
-    details: 'Menyetujui manual bypass langkah 4 untuk tiket #INC-2025-0842 berdasarkan konfirmasi verbal klien Siti Rahma.',
-    status: 'SUCCESS',
-    hash: 'sha256:4c91a0f...112e',
-    ipAddress: '10.24.110.12'
-  },
-  {
-    id: 'audit-003',
-    timestamp: 'Hari Ini, 09:41:02 WIB',
-    actor: 'AI Auto-Sentinel Watchdog',
-    action: 'BREACH_PREVENTION_TRIGGER',
-    details: 'Mencegah potensi SLA breach tiket FinOps #INC-2025-0842. Auto-escalate ke L2 queue dalam 42 detik.',
-    status: 'WARNING',
-    hash: 'sha256:91bca72...49e1',
-    ipAddress: '10.24.1.1'
-  },
-  {
-    id: 'audit-004',
-    timestamp: 'Kemarin, 17:30:15 WIB',
-    actor: 'Dispatch Router v2.4',
-    action: 'AUTO_REASSIGN_OFFDUTY',
-    details: 'Tiket #TKT-2023-0795 dialihkan otomatis dari offline staff ke Sarah Amelia. SLA terjaga 100%.',
-    status: 'SUCCESS',
-    hash: 'sha256:3290ddb...77aa',
-    ipAddress: '10.24.10.8'
-  }
-];
+export const AUDIT_LOGS: AuditLogItem[] = [];
 
 export interface ITStaffMember {
   name: string;
@@ -282,109 +194,26 @@ export interface ITStaffMember {
 
 export const IT_STAFF_MEMBERS: ITStaffMember[] = [
   {
-    name: 'Reza Pratama',
-    role: 'Staf IT Hardware & Client Specialist',
-    specialty: 'Hardware Diagnostik, Perangkat Endpoint & Workstation',
-    nik: 'TECH-99104',
-    avatar: 'RP',
-    status: 'ONLINE',
-    activeTicketsCount: 2,
-  },
-  {
-    name: 'Dimas Aditya',
-    role: 'Staf IT Network & Systems Specialist',
-    specialty: 'Jaringan, VPN GlobalProtect, Switch & Firewall',
-    nik: 'TECH-99105',
-    avatar: 'DA',
-    status: 'ONLINE',
-    activeTicketsCount: 1,
-  },
-  {
-    name: 'Bayu Tri Atmojo',
-    role: 'Staf IT Application & Database Specialist',
-    specialty: 'SAP ERP, Database Oracle/PostgreSQL & Integrasi',
-    nik: 'TECH-99106',
-    avatar: 'BA',
-    status: 'ONLINE',
-    activeTicketsCount: 3,
-  },
-  {
-    name: 'Fajar Nugroho',
-    role: 'Staf IT Desktop & Peripherals Field Support',
-    specialty: 'Printer Jaringan, Proyektor, OS Deploy & Field Inspection',
-    nik: 'TECH-99107',
-    avatar: 'FN',
+    name: 'Budi Santoso',
+    role: 'Staf IT Hardware & Systems Specialist',
+    specialty: 'Hardware Diagnostik, Jaringan, & IT Service Desk',
+    nik: 'TECH-00001',
+    avatar: 'BS',
     status: 'ONLINE',
     activeTicketsCount: 0,
   },
   {
-    name: 'Siti Rahmawati',
-    role: 'Staf IT Cloud & Security Ops',
-    specialty: 'Sertifikat SSL/CA, Active Directory & Akun Cloud',
-    nik: 'TECH-99108',
-    avatar: 'SR',
-    status: 'ONLINE',
-    activeTicketsCount: 1,
-  },
-  {
-    name: 'Budi Santoso, S.Kom, M.T.',
+    name: 'Administrator IT',
     role: 'IT Operations Manager (Head of ITSM)',
     specialty: 'Approver Tier-1, Strategic IT Governance & SLA Approval',
-    nik: 'MGR-10001',
-    avatar: 'BS',
+    nik: 'ITM-00001',
+    avatar: 'AI',
     status: 'ONLINE',
     activeTicketsCount: 0,
     isManager: true, // EXCLUDED from field takeover!
   },
 ];
 
-export const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'notif-thermal-01',
-    type: 'MANAGER_REVIEW',
-    title: 'Verifikasi Tier-1: Review IT Manager',
-    message: 'Seluruh checklist penggantian thermal paste & pembersihan kipas (#TKT-2023-0855) telah diselesaikan oleh Reza Pratama. Menunggu review & persetujuan SOP oleh IT Operations Manager.',
-    timestamp: '15 menit lalu',
-    read: false,
-    ticketId: 'tkt-004',
-    referenceCode: 'TKT-2023-0855',
-    targetRole: 'IT_MANAGER',
-    actionTarget: {
-      role: 'IT_MANAGER',
-      screen: 'verification',
-    },
-  },
-  {
-    id: 'notif-thermal-02',
-    type: 'TICKET_IN_PROGRESS',
-    title: 'Pengerjaan Unit ThinkPad T14 Selesai',
-    message: 'Teknisi Reza Pratama telah menuntaskan penggantian thermal paste pada tiket #TKT-2023-0855. Saat ini masuk tahap verifikasi kepatuhan SOP oleh IT Manager sebelum konfirmasi Anda.',
-    timestamp: '25 menit lalu',
-    read: false,
-    ticketId: 'tkt-004',
-    referenceCode: 'TKT-2023-0855',
-    targetRole: 'EMPLOYEE',
-    actionTarget: {
-      role: 'EMPLOYEE',
-      screen: 'my_tickets',
-      subTab: 'in_progress',
-    },
-  },
-  {
-    id: 'notif-thermal-03',
-    type: 'ON_DESK_NEW',
-    title: 'Tiket Baru di Meja On-Desk',
-    message: 'Tiket #TKT-2023-0855 ("Penggantian Thermal Paste ThinkPad T14") diajukan oleh Budi Santoso (Kasus Demo). Workflow & analitik RCA siap ditinjau di On-Desk Planner.',
-    timestamp: '1 jam lalu',
-    read: true,
-    ticketId: 'tkt-004',
-    referenceCode: 'TKT-2023-0855',
-    targetRole: 'TECHNICIAN',
-    actionTarget: {
-      role: 'TECHNICIAN',
-      screen: 'on_desk',
-    },
-  },
-];
+export const INITIAL_NOTIFICATIONS: AppNotification[] = [];
 
 

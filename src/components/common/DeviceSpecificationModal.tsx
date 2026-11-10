@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { DeviceSpecification, DevicePlatform, DeviceResolutionMode } from '../../types/itsm';
 import {
-  PLATFORM_SPECS_PRESETS,
   detectClientDeviceEnvironment,
   detectDeviceResolutionMode,
+  getLiveClientHardwareSpecs,
 } from '../../utils/deviceSpecsHelper';
 
 interface DeviceSpecificationModalProps {
@@ -35,7 +35,7 @@ export const DeviceSpecificationModal: React.FC<DeviceSpecificationModalProps> =
   const clientEnv = detectClientDeviceEnvironment(viewportWidth);
   const activeResolutionMode: DeviceResolutionMode = detectDeviceResolutionMode(viewportWidth);
 
-  // Platform yang dikunci secara eksklusif (TIDAK BOLEH memperlihatkan perangkat lain)
+  // Platform yang dikunci secara eksklusif
   const lockedPlatform: DevicePlatform =
     initialSpec?.platform || initialPlatform || clientEnv.recommendedPlatform;
 
@@ -63,10 +63,8 @@ export const DeviceSpecificationModal: React.FC<DeviceSpecificationModalProps> =
 
   if (!isOpen) return null;
 
-  const currentSpec: DeviceSpecification =
-    initialSpec && initialSpec.platform === lockedPlatform
-      ? initialSpec
-      : (PLATFORM_SPECS_PRESETS[lockedPlatform] || PLATFORM_SPECS_PRESETS.windows);
+  const liveSpec = getLiveClientHardwareSpecs();
+  const currentSpec: DeviceSpecification = initialSpec || liveSpec;
 
   const getPlatformIcon = (platform: DevicePlatform) => {
     switch (platform) {
@@ -103,11 +101,11 @@ export const DeviceSpecificationModal: React.FC<DeviceSpecificationModalProps> =
       aria-modal="true"
     >
       <div
-        className="w-full max-w-6xl max-h-[94vh] bg-[#131b2e] border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#dae2fd] animate-scaleUp"
+        className="w-full max-w-6xl max-h-[94vh] bg-[#131b2e]/90 backdrop-blur-xl border border-[#3f4850] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#dae2fd] animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Header */}
-        <div className="px-5 py-3.5 border-b border-[#3f4850]/50 bg-[#0b1326] flex items-center justify-between gap-4">
+        <div className="px-5 py-3.5 border-b border-[#3f4850]/50 bg-[#0b1326]/85 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#3198dc]/20 border border-[#93ccff]/40 flex items-center justify-center text-[#93ccff] shadow-inner shrink-0">
               <span className="material-symbols-outlined text-[22px]">
@@ -145,9 +143,23 @@ export const DeviceSpecificationModal: React.FC<DeviceSpecificationModalProps> =
 
         {/* Real-time Resolution & Privacy Isolation Banner */}
         <div className="px-5 py-2.5 bg-[#0e172a] border-b border-[#3f4850]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#68dba9] animate-pulse"></span>
+            <span className="font-headline font-bold text-xs text-[#dae2fd]">
+              Perangkat Anda (Live Telemetri)
+            </span>
+            <span className="text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 px-2 py-0.5 rounded-full font-semibold">
+              Real-Time Hardware
+            </span>
+          </div>
+
           <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-[11px] font-code text-[#ffb77c] bg-[#ffb77c]/15 border border-[#ffb77c]/30 px-2.5 py-1 rounded-lg flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px]">shield</span>
+              <span>Live Telemetry • Tidak Tersimpan di CMDB</span>
+            </span>
             <span
-              className={`px-2.5 py-1 rounded-lg font-code font-bold flex items-center gap-1.5 shrink-0 ${
+              className={`px-2.5 py-1 rounded-lg font-code font-bold hidden sm:flex items-center gap-1.5 shrink-0 ${
                 activeResolutionMode === 'desktop'
                   ? 'bg-[#3198dc]/20 text-[#93ccff] border border-[#93ccff]/40'
                   : 'bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40'
@@ -157,25 +169,37 @@ export const DeviceSpecificationModal: React.FC<DeviceSpecificationModalProps> =
                 {activeResolutionMode === 'desktop' ? 'desktop_windows' : 'smartphone'}
               </span>
               <span>
-                {activeResolutionMode === 'desktop' ? 'Resolusi Desktop' : 'Resolusi Mobile'} ({viewportWidth} × {viewportHeight} px)
+                {viewportWidth} × {viewportHeight} px
               </span>
             </span>
-
-            {/* Privacy Isolation Tag */}
-            <span className="text-[11px] font-code text-[#68dba9] bg-[#25a475]/15 border border-[#68dba9]/30 px-2.5 py-1 rounded-lg flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">lock</span>
-              <span>Telemetri Terisolasi: Spesifikasi platform lain tidak dapat dilihat</span>
-            </span>
-          </div>
-
-          <div className="text-[11px] font-code text-[#89929b] flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#68dba9] animate-pulse"></span>
-            <span>Grid Spesifikasi 2 Kolom</span>
           </div>
         </div>
 
         {/* Modal Main Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Banner Penjelasan: Menjamin Tidak Tersimpan Otomatis */}
+          <div className="p-3.5 rounded-xl bg-[#0b1326] border border-[#68dba9]/40 flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-[#25a475]/20 text-[#68dba9] flex items-center justify-center shrink-0 mt-0.5 shadow-inner">
+                <span className="material-symbols-outlined text-[20px]">sensors</span>
+              </div>
+              <div className="min-w-0 flex-1 text-xs">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-headline font-bold text-[#dae2fd]">
+                    Telemetri Menyesuaikan Perangkat yang Anda Gunakan Saat Ini
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#25a475]/20 text-[#68dba9] border border-[#68dba9]/40 font-bold">
+                    Real-time Probe
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-code bg-[#ffb77c]/20 text-[#ffb77c] border border-[#ffb77c]/40 font-bold">
+                    Belum / Tidak Terdaftar di CMDB
+                  </span>
+                </div>
+                <p className="font-body text-[#bfc7d2] text-[11px] mt-1 leading-relaxed">
+                  Informasi GPU (<strong className="text-[#68dba9] font-code">{currentSpec.graphics?.split('•')[0]}</strong>), CPU Threads (<strong className="text-[#93ccff] font-code">{currentSpec.processor?.split('(')[0]}</strong>), RAM, dan Resolusi Layar dideteksi secara langsung dari peramban Anda. 
+                  <span className="text-[#dae2fd] font-semibold"> Sesuai kebijakan keamanan, data ini hanya bersifat tinjauan diagnostik aktif (Read-Only) dan TIDAK tersimpan atau terdaftar otomatis ke database aset inventaris kantor.</span>
+                </p>
+              </div>
+            </div>
           {/* Summary Banner */}
           <div className="p-4 rounded-xl bg-[#0b1326] border border-[#3f4850]/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
             <div className="space-y-1 min-w-0">
