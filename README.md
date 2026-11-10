@@ -9,6 +9,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore_%26_Hosting-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
+[![i18n](https://img.shields.io/badge/i18n-English_%26_Indonesian-brightgreen?style=for-the-badge)](#-internationalization--extensible-bilingual-architecture-i18n)
 [![White Label Ready](https://img.shields.io/badge/White_Label-Ready_(1_Config_File)-8A2BE2?style=for-the-badge)](#-centralized-white-label--customization-guide)
 
 ---
@@ -21,6 +22,7 @@
 > - 🟢 **Secure & Isolated**: This codebase is **decoupled from private production credentials, live company databases, and internal employee PII**.
 > - 🟢 **Zero-Config Standalone Demo**: Runs locally out-of-the-box (`npm run dev`) with persistent browser state and starter demo personas—no mandatory Firebase setup required to test.
 > - 🟢 **60-Second White-Label**: Simply edit one configuration file ([`src/config/company.config.ts`](file:///c:/Projects/IT-Labs/src/config/company.config.ts)) to adapt company name, email domains, ticket numbering prefix, and your primary IT Manager credentials.
+> - 🟢 **Dual-Language i18n**: Out-of-the-box support for **English (`en`)** as the open-source default, **Bahasa Indonesia (`id`)** for Indonesian organizations, and zero-effort extensibility for community translations.
 
 ---
 
@@ -28,7 +30,8 @@
 
 - [🚀 Template Adoption & Developer Onboarding Flow](#-template-adoption--developer-onboarding-flow)
 - [🏢 Centralized White-Label & Customization Guide](#-centralized-white-label--customization-guide)
-- [👥 4 Operational Role Portals](#-4-operational-role-portals)
+- [🌐 Internationalization & Extensible Bilingual Architecture (i18n)](#-internationalization--extensible-bilingual-architecture-i18n)
+- [👥 4 Operational Role Portals & Public Ticket Tracking](#-4-operational-role-portals--public-ticket-tracking)
 - [🔄 Incident Lifecycle & ITSM 4-Stage Workflow](#-incident-lifecycle--itsm-4-stage-workflow)
 - [🖥️ Live Hardware Diagnostics & Non-Device SaaS Detection](#-live-hardware-diagnostics--non-device-saas-detection)
 - [🔐 Security Architecture & Privacy Safeguards](#-security-architecture--privacy-safeguards)
@@ -135,6 +138,13 @@ export const COMPANY_CONFIG = {
     manager: { label: 'IT Manager', portalTitle: 'IT Manager Portal' },
     generalAffairs: { label: 'General Affairs', portalTitle: 'Facilities & GA Portal' },
   },
+  i18n: {
+    defaultLanguage: 'en',                      // Default language for public repo ('en' or 'id')
+    supportedLanguages: [
+      { code: 'en', label: 'English', flag: '🇬🇧' },
+      { code: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩' },
+    ],
+  },
   standards: {
     ticketPrefix: 'TKT',                      // Ticket reference prefix (e.g., TKT-2026-0001)
     assetTagPrefix: 'AST',                    // Asset tag prefix (e.g., AST-PC-001)
@@ -154,6 +164,10 @@ export const COMPANY_CONFIG = {
 };
 ```
 *All navbar banners, login headers, formal handover print dockets (BAST), and email domain validators automatically react to this single configuration file.*
+
+> [!TIP]
+> **Private Production Tenant Isolation (`company.config.private.ts`)**:  
+> If you wish to configure live corporate entities, internal employee rosters, or set the default language to Indonesian (`id`) for internal production without modifying public template defaults, create a file named `src/config/company.config.private.ts` (strictly ignored by `.gitignore`). The application automatically detects and overlays this file over the generic configuration at runtime.
 
 ### (Optional) Connect to Your Own Cloud Firestore Database
 For real-time multi-device synchronization over the cloud:
@@ -179,14 +193,46 @@ For real-time multi-device synchronization over the cloud:
 
 ---
 
-## 👥 4 Operational Role Portals
+## 🌐 Internationalization & Extensible Bilingual Architecture (i18n)
+
+This framework includes a **native, type-safe Internationalization (i18n) engine** with **zero external dependencies** located in `src/i18n/`:
+
+- 🇬🇧 **English (`en`)**: Pre-configured as the default locale for open-source GitHub adoption, featuring standard ITIL enterprise terminology.
+- 🇮🇩 **Bahasa Indonesia (`id`)**: Fully translated operational locale used for internal enterprise deployment and local organizational units.
+- 🔄 **1-Click Interactive Switcher**: A compact `[ EN | ID ]` toggle button is seamlessly embedded across the Top Header ([`TopHeader.tsx`](file:///c:/Projects/IT-Labs/src/components/common/TopHeader.tsx)), Login Gateway ([`LoginGateway.tsx`](file:///c:/Projects/IT-Labs/src/components/auth/LoginGateway.tsx)), Public Ticket Tracking ([`PublicTicketTrackingView.tsx`](file:///c:/Projects/IT-Labs/src/components/common/PublicTicketTrackingView.tsx)), and Profile / Logout dialog ([`LogoutOverlayModal.tsx`](file:///c:/Projects/IT-Labs/src/components/common/LogoutOverlayModal.tsx)). User preference is automatically saved to `localStorage` and synchronizes `<html lang="...">`.
+
+### Adding a New Language (e.g. Spanish, Japanese, German)
+Developers can easily contribute or add custom local languages in 3 simple steps:
+1. Create a new dictionary file under `src/i18n/locales/<lang_code>.ts` conforming to `TranslationDictionary`:
+   ```typescript
+   import { TranslationDictionary } from '../types';
+   export const es: TranslationDictionary = { ... };
+   ```
+2. Register the dictionary in `src/i18n/I18nContext.tsx`:
+   ```typescript
+   import { es } from './locales/es';
+   const translations: Record<string, TranslationDictionary> = { en, id, es };
+   ```
+3. Add the language metadata to `src/config/company.config.ts`:
+   ```typescript
+   supportedLanguages: [
+     { code: 'en', label: 'English', flag: '🇬🇧' },
+     { code: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩' },
+     { code: 'es', label: 'Español', flag: '🇪🇸' },
+   ]
+   ```
+
+---
+
+## 👥 4 Operational Role Portals & Public Ticket Tracking
 
 | Portal | Role Code | Route URL | Target Users & Responsibilities |
 |---|---|---|---|
-| **Employee Portal** | `EMPLOYEE` | `/user` | Incident and service request intake, real-time ticket progress tracking, self-service Knowledge Base, and Tier-2 client resolution sign-off with star ratings. |
+| **Employee Portal** | `EMPLOYEE` | `/user` | Streamlined direct ticket intake form (zero sidebar distraction), live hardware & serial number telemetry detection, 1-minute periodic auto-save draft recovery, and Tier-2 client resolution sign-off with star ratings. |
 | **Technician Workspace** | `TECHNICIAN` | `/support` | On-Desk Triage Planner, automated ticket deduplication, step-by-step runbook checklists, diagnostic evidence uploads, and escalation for QC audit. |
 | **IT Manager Portal** | `IT_MANAGER` | `/admin` | Global incident queue monitoring, Tier-1 QC audit approvals, corporate employee master directory, hardware inventory CMDB, and SIEM audit logging. |
-| **GA / HC Portal** | `GENERAL_AFFAIRS` | `/assets` | Shared office facility tracking, non-IT physical inventory, and client-side encrypted Digital Password & Cloud License Vault. |
+| **GA / HC Portal** | `GENERAL_AFFAIRS` | `/hc-ga` | Shared office facility tracking, non-IT physical inventory, and client-side encrypted Digital Password & Cloud License Vault. |
+| **Public Ticket Tracking** | *Guest / Anyone* | `/track` or `/track/:code` | Dedicated standalone tracking portal allowing employees to inspect live technician work progress, ticket logs, and resolution without logging in. |
 
 ---
 
@@ -289,11 +335,16 @@ IT-Labs/
 ├── package.json                        # NPM package dependencies and build scripts
 ├── src/
 │   ├── config/
-│   │   └── company.config.ts           # 🌟 SINGLE SOURCE OF TRUTH (TENANT & ADMIN CONFIG)
+│   │   ├── company.config.ts           # 🌟 SINGLE SOURCE OF TRUTH (TENANT & ADMIN CONFIG)
+│   │   └── company.config.private.ts   # (Optional / Gitignored) Private tenant credentials overlay
+│   ├── i18n/                           # 🌐 NATIVE ZERO-DEPENDENCY BILINGUAL i18n ENGINE
+│   │   ├── types.ts                    # Strongly-typed translation dictionary schema
+│   │   ├── I18nContext.tsx             # React Context, useTranslation() hook & localStorage cache
+│   │   └── locales/                    # English (en.ts), Indonesian (id.ts) & custom languages
 │   ├── components/
-│   │   ├── auth/                       # Role-based login gateway (LoginGateway)
-│   │   ├── common/                     # Global navigation, TopHeader, Notifications, BAST Modal
-│   │   ├── employee/                   # Employee Portal (CreateTicket, MyTickets)
+│   │   ├── auth/                       # Role-based login gateway with quick-demo keyword triggers
+│   │   ├── common/                     # TopHeader, LanguageSwitcher, PublicTicketTracking, BAST Modal
+│   │   ├── employee/                   # Employee Portal (CreateTicket direct intake, MyTickets)
 │   │   ├── manager/                    # IT Manager & GA Portals (QC Review, CMDB, Vault)
 │   │   └── technician/                 # Technician Workspace (On-Desk, Executing, Closed Vault)
 │   ├── data/

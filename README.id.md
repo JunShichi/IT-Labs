@@ -9,7 +9,8 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore_%26_Hosting-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
-[![White Label Ready](https://img.shields.io/badge/White_Label-Ready_(1_Config_File)-8A2BE2?style=for-the-badge)](#-panduan-kustomisasi--white-label)
+[![i18n](https://img.shields.io/badge/i18n-English_%26_Bahasa_Indonesia-brightgreen?style=for-the-badge)](#-arsitektur-multibahasa--lokalisasi-terpadu-i18n)
+[![White Label Ready](https://img.shields.io/badge/White_Label-Ready_(1_Config_File)-8A2BE2?style=for-the-badge)](#-panduan-kustomisasi--white-label-terpusat)
 
 ---
 
@@ -21,6 +22,7 @@
 > - 🟢 **Aman & Terisolasi**: Codebase ini **bersih dari kredensial privat, API key produksi, maupun database internal**.
 > - 🟢 **Zero-Config Standalone Demo**: Dapat langsung dijalankan secara lokal (`npm run dev`) tanpa wajib setup Firebase di awal.
 > - 🟢 **White-Label 60 Detik**: Cukup ubah 1 file konfigurasi (`src/config/company.config.ts`) untuk mengganti nama perusahaan, domain email, format tiket, dan penanggung jawab IT Manager.
+> - 🟢 **Dukungan Dua Bahasa (Bilingual i18n)**: Bawaan siap pakai untuk **English (`en`)** sebagai default open-source global, **Bahasa Indonesia (`id`)** untuk instansi lokal, serta sistem modular untuk menambahkan bahasa lainnya.
 
 ---
 
@@ -28,7 +30,8 @@
 
 - [🚀 Alur Penerapan Template & Onboarding Developer](#-alur-penerapan-template--onboarding-developer)
 - [🏢 Panduan Kustomisasi & White-Label Terpusat](#-panduan-kustomisasi--white-label-terpusat)
-- [👥 4 Portal Peran Operasional](#-4-portal-peran-operasional)
+- [🌐 Arsitektur Multibahasa & Lokalisasi Terpadu (i18n)](#-arsitektur-multibahasa--lokalisasi-terpadu-i18n)
+- [👥 4 Portal Peran Operasional & Pelacakan Tiket Publik](#-4-portal-peran-operasional--pelacakan-tiket-publik)
 - [🔄 Alur Kerja Siklus Hidup Tiket (ITSM Workflow)](#-alur-kerja-siklus-hidup-tiket-itsm-workflow)
 - [🖥️ Diagnostik Telemetri Hardware & Layanan Non-Perangkat](#-diagnostik-telemetri-hardware--layanan-non-perangkat)
 - [🔐 Arsitektur Keamanan & Proteksi Data Pribadi](#-arsitektur-keamanan--proteksi-data-pribadi)
@@ -134,6 +137,13 @@ export const COMPANY_CONFIG = {
     manager: { label: 'IT Manager', portalTitle: 'Portal IT Manager' },
     generalAffairs: { label: 'GA & Asset', portalTitle: 'Portal Fasilitas & GA' },
   },
+  i18n: {
+    defaultLanguage: 'en',                      // Default bahasa untuk repo publik ('en' atau 'id')
+    supportedLanguages: [
+      { code: 'en', label: 'English', flag: '🇬🇧' },
+      { code: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩' },
+    ],
+  },
   standards: {
     ticketPrefix: 'TKT',                      // Awalan format nomor tiket (TKT-2026-0001)
     assetTagPrefix: 'AST',                    // Awalan nomor tag inventaris (AST-PC-001)
@@ -153,6 +163,10 @@ export const COMPANY_CONFIG = {
 };
 ```
 *Seluruh kop cetak Berita Acara (BAST), judul navbar, formulir login, dan hak akses domain email otomatis mengikuti konfigurasi ini.*
+
+> [!TIP]
+> **Pemisahan Konfigurasi Privat Perusahaan (`company.config.private.ts`)**:  
+> Jika Anda ingin mengatur data asli instansi/yayasan, nama karyawan sebenarnya, atau menjadikan Bahasa Indonesia (`id`) sebagai bahasa bawaan untuk produksi internal tanpa merusak generic template di GitHub, buatlah berkas `src/config/company.config.private.ts` (otomatis diabaikan oleh `.gitignore`). Sistem secara otomatis akan menumpuk (overlay) konfigurasi privat ini di atas konfigurasi dasar saat aplikasi berjalan.
 
 ### (Opsional) Hubungkan ke Cloud Firestore Anda Sendiri
 Jika Anda ingin data tersinkronisasi secara real-time antar-perangkat via cloud:
@@ -178,14 +192,46 @@ Jika Anda ingin data tersinkronisasi secara real-time antar-perangkat via cloud:
 
 ---
 
-## 👥 4 Portal Peran Operasional
+## 🌐 Arsitektur Multibahasa & Lokalisasi Terpadu (i18n)
+
+Framework ini telah dilengkapi modul **Internationalization (i18n) mandiri berbasis native React Context & TypeScript** tanpa memerlukan dependensi library pihak ketiga yang besar, berlokasi di `src/i18n/`:
+
+- 🇬🇧 **English (`en`)**: Ditetapkan sebagai bahasa default untuk repositori open-source publik GitHub, menggunakan terminologi standar enterprise ITIL.
+- 🇮🇩 **Bahasa Indonesia (`id`)**: Ditetapkan sebagai bahasa operasional lengkap untuk implementasi internal di perusahaan / yayasan lokal.
+- 🔄 **Pengganti Bahasa 1-Klik**: Tombol toggle interaktif `[ EN | ID ]` terintegrasi langsung pada Top Header ([`TopHeader.tsx`](file:///c:/Projects/IT-Labs/src/components/common/TopHeader.tsx)), Gerbang Login ([`LoginGateway.tsx`](file:///c:/Projects/IT-Labs/src/components/auth/LoginGateway.tsx)), Laman Lacak Tiket Publik ([`PublicTicketTrackingView.tsx`](file:///c:/Projects/IT-Labs/src/components/common/PublicTicketTrackingView.tsx)), dan Modal Logout Profil ([`LogoutOverlayModal.tsx`](file:///c:/Projects/IT-Labs/src/components/common/LogoutOverlayModal.tsx)). Pilihan pengguna langsung tersimpan di `localStorage` dan tersinkronisasi ke atribut `<html lang="...">`.
+
+### Cara Menambahkan Bahasa Baru (misal: Spanyol, Jepang, Jerman)
+Pengembang lain dapat menambahkan bahasa baru cukup dalam 3 langkah mudah:
+1. Buat berkas kamus baru di `src/i18n/locales/<kode_bahasa>.ts` sesuai interface `TranslationDictionary`:
+   ```typescript
+   import { TranslationDictionary } from '../types';
+   export const es: TranslationDictionary = { ... };
+   ```
+2. Daftarkan di `src/i18n/I18nContext.tsx`:
+   ```typescript
+   import { es } from './locales/es';
+   const translations: Record<string, TranslationDictionary> = { en, id, es };
+   ```
+3. Tambahkan ke daftar bahasa yang didukung di `src/config/company.config.ts`:
+   ```typescript
+   supportedLanguages: [
+     { code: 'en', label: 'English', flag: '🇬🇧' },
+     { code: 'id', label: 'Bahasa Indonesia', flag: '🇮🇩' },
+     { code: 'es', label: 'Español', flag: '🇪🇸' },
+   ]
+   ```
+
+---
+
+## 👥 4 Portal Peran Operasional & Pelacakan Tiket Publik
 
 | Portal | Role | Routing URL | Sasaran Pengguna & Tanggung Jawab |
 |---|---|---|---|
-| **Portal Karyawan** | `EMPLOYEE` | `/user` | Pelaporan tiket insiden/layanan, pelacakan real-time, panduan mandiri (*Knowledge Base*), serta validasi akhir tuntas & rating bintang. |
+| **Portal Karyawan** | `EMPLOYEE` | `/user` | Akses langsung ke formulir pelaporan (tanpa sidebar yang membingungkan), deteksi otomatis telemetri hardware & Serial Number live, auto-save berkala 1 menit dengan proteksi draft, serta validasi akhir tuntas & rating bintang. |
 | **Workspace Teknisi** | `TECHNICIAN` | `/support` | Meja On-Desk Triage Planner, filter duplikasi tiket, eksekusi checklist SOP terpandu, upload bukti perbaikan, dan pengajuan audit QC. |
 | **Portal IT Manager** | `IT_MANAGER` | `/admin` | Pengawasan antrean insiden global, persetujuan Tier-1 (QC Review), master direktori karyawan, CMDB inventaris kantor, dan audit SIEM. |
-| **Portal GA / HC** | `GENERAL_AFFAIRS` | `/assets` | Manajemen fasilitas umum kantor, perlengkapan non-IT, serta Brankas Sandi Digital (*Digital Assets & License Vault*). |
+| **Portal GA / HC** | `GENERAL_AFFAIRS` | `/hc-ga` | Manajemen fasilitas umum kantor, perlengkapan non-IT, serta Brankas Sandi Digital (*Digital Assets & License Vault*). |
+| **Lacak Tiket Publik** | *Guest / Tamu* | `/track` atau `/track/:code` | Laman khusus bagi karyawan/pemohon untuk memantau langsung progres pengerjaan teknisi, log audit, dan status penyelesaian tiket secara mandiri **tanpa perlu login**. |
 
 ---
 
@@ -283,11 +329,16 @@ IT-Labs/
 ├── package.json                        # Paket dependensi proyek
 ├── src/
 │   ├── config/
-│   │   └── company.config.ts           # 🌟 KONFIGURASI TUNGGAL IDENTITAS PERUSAHAAN & IT MANAGER (WHITE-LABEL)
+│   │   ├── company.config.ts           # 🌟 KONFIGURASI TUNGGAL IDENTITAS PERUSAHAAN (WHITE-LABEL)
+│   │   └── company.config.private.ts   # (Opsional / Gitignored) Overlay konfigurasi privat lokal
+│   ├── i18n/                           # 🌐 MESIN LOKALISASI MULTIBAHASA MANDIRI (ZERO-DEPENDENCY)
+│   │   ├── types.ts                    # Skema kamus terstruktur type-safe
+│   │   ├── I18nContext.tsx             # React Context, hook useTranslation & cache localStorage
+│   │   └── locales/                    # English (en.ts), Bahasa Indonesia (id.ts) & bahasa kustom
 │   ├── components/
-│   │   ├── auth/                       # Login gateway & otentikasi peran
-│   │   ├── common/                     # TopHeader, Notifikasi, BAST Modal, Telemetri
-│   │   ├── employee/                   # Portal Karyawan (CreateTicket, MyTickets)
+│   │   ├── auth/                       # Login gateway & otentikasi peran cepat
+│   │   ├── common/                     # TopHeader, LanguageSwitcher, PublicTicketTracking, BAST Modal
+│   │   ├── employee/                   # Portal Karyawan (CreateTicket form langsung, MyTickets)
 │   │   ├── manager/                    # Portal IT Manager & GA/HC (QC Review, CMDB, Vault)
 │   │   └── technician/                 # Workspace Teknisi (OnDesk, Executing, Closed Vault)
 │   ├── data/
