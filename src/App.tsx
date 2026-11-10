@@ -609,6 +609,33 @@ export default function App() {
       url.searchParams.set('menu', menuId);
       window.history.replaceState({ role, menu: menuId }, '', url.toString());
     }
+    if (menuId === 'verification') {
+      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
+      if (match) {
+        if (selectedTicket?.status !== 'UNDER_VERIFICATION') {
+          setSelectedTicket(match);
+        }
+      } else {
+        if (selectedTicket && selectedTicket.status !== 'UNDER_VERIFICATION') {
+          setSelectedTicket(null);
+        }
+      }
+    } else if (menuId === 'resolved_history') {
+      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
+      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED') {
+        setSelectedTicket(match);
+      }
+    } else if (menuId === 'on_desk') {
+      const match = tickets.find((t) => t.status === 'ON_DESK');
+      if (match && selectedTicket?.status !== 'ON_DESK') {
+        setSelectedTicket(match);
+      }
+    } else if (menuId === 'in_progress') {
+      const match = tickets.find((t) => t.status === 'IN_PROGRESS');
+      if (match && selectedTicket?.status !== 'IN_PROGRESS') {
+        setSelectedTicket(match);
+      }
+    }
     triggerDeepDataRefresh({ notice: 'Memperbarui data menu...' });
   };
 
@@ -641,8 +668,14 @@ export default function App() {
       }
     } else if (menuId === 'verification') {
       const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
-      if (match && selectedTicket?.status !== 'UNDER_VERIFICATION') {
-        setSelectedTicket(match);
+      if (match) {
+        if (selectedTicket?.status !== 'UNDER_VERIFICATION') {
+          setSelectedTicket(match);
+        }
+      } else {
+        if (selectedTicket && selectedTicket.status !== 'UNDER_VERIFICATION') {
+          setSelectedTicket(null);
+        }
       }
     } else if (menuId === 'resolved_history') {
       const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
@@ -2233,9 +2266,25 @@ export default function App() {
             setEmployeeTab('my_tickets');
             setMyTicketSubTab(t.status === 'RESOLVED' ? 'resolved' : t.status === 'ON_DESK' ? 'on_desk' : 'in_progress');
           } else if (role === 'IT_MANAGER') {
-            setManagerMenu(t.status === 'UNDER_VERIFICATION' ? 'verification' : t.status === 'ON_DESK' ? 'on_desk' : 'in_progress');
+            setManagerMenu(
+              t.status === 'UNDER_VERIFICATION'
+                ? 'verification'
+                : t.status === 'IN_PROGRESS'
+                ? 'in_progress'
+                : (t.status === 'CLOSED' || t.status === 'RESOLVED')
+                ? 'resolved_history'
+                : 'on_desk'
+            );
           } else {
-            setTechnicianMenu(t.status === 'UNDER_VERIFICATION' ? 'verification' : t.status === 'ON_DESK' ? 'on_desk' : 'in_progress');
+            setTechnicianMenu(
+              t.status === 'UNDER_VERIFICATION'
+                ? 'verification'
+                : t.status === 'IN_PROGRESS'
+                ? 'in_progress'
+                : (t.status === 'CLOSED' || t.status === 'RESOLVED')
+                ? 'resolved_history'
+                : 'on_desk'
+            );
           }
         }}
         onNavigateScreen={(screenId) => {
@@ -2471,6 +2520,8 @@ export default function App() {
                           ? 'verification'
                           : t.status === 'IN_PROGRESS'
                           ? 'in_progress'
+                          : (t.status === 'CLOSED' || t.status === 'RESOLVED')
+                          ? 'resolved_history'
                           : 'on_desk'
                       );
                     }}
@@ -2577,6 +2628,8 @@ export default function App() {
                           ? 'verification'
                           : t.status === 'IN_PROGRESS'
                           ? 'in_progress'
+                          : (t.status === 'CLOSED' || t.status === 'RESOLVED')
+                          ? 'resolved_history'
                           : 'on_desk'
                       );
                     }}

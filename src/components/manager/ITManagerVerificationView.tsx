@@ -21,11 +21,21 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
   onRequestRevision,
   onOpenDeviceSpecs,
 }) => {
-  // Filter tickets that are under verification
+  // Filter tickets that are strictly under verification (never show CLOSED, RESOLVED, or other history tickets)
   const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');
-  const activeTicket = ticket && verificationTickets.some((t) => t.id === ticket.id)
-    ? ticket
-    : verificationTickets[0] || ticket;
+  const activeTicket: Ticket | null =
+    ticket && ticket.status === 'UNDER_VERIFICATION' && verificationTickets.some((t) => t.id === ticket.id)
+      ? ticket
+      : verificationTickets.length > 0
+      ? verificationTickets[0]
+      : null;
+
+  // Auto-sync parent selected ticket if active ticket resolved to a different UNDER_VERIFICATION ticket
+  React.useEffect(() => {
+    if (activeTicket && (!ticket || ticket.id !== activeTicket.id) && onSelectTicket) {
+      onSelectTicket(activeTicket);
+    }
+  }, [activeTicket?.id]);
 
   // Modal State for Revision Notes
   const [isRevisionModalOpen, setIsRevisionModalOpen] = useState(false);
