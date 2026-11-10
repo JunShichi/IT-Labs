@@ -28,11 +28,16 @@ export const TechnicianVerificationView: React.FC<TechnicianVerificationViewProp
   onFinalCloseTicket,
 }) => {
   // Filter all UNDER_VERIFICATION tickets strictly
-  const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');
+  const verificationTickets = availableTickets.filter(
+    (t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed
+  );
 
   // Active ticket must be UNDER_VERIFICATION. Never use a CLOSED, RESOLVED, or ON_DESK ticket.
   const ticket: Ticket | null =
-    selectedTicketProp && selectedTicketProp.status === 'UNDER_VERIFICATION' && verificationTickets.some((t) => t.id === selectedTicketProp.id)
+    selectedTicketProp &&
+    selectedTicketProp.status === 'UNDER_VERIFICATION' &&
+    !selectedTicketProp.isFinalClosed &&
+    verificationTickets.some((t) => t.id === selectedTicketProp.id)
       ? selectedTicketProp
       : verificationTickets.length > 0
       ? verificationTickets[0]

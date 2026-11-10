@@ -610,19 +610,19 @@ export default function App() {
       window.history.replaceState({ role, menu: menuId }, '', url.toString());
     }
     if (menuId === 'verification') {
-      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
+      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed);
       if (match) {
-        if (selectedTicket?.status !== 'UNDER_VERIFICATION') {
+        if (selectedTicket?.status !== 'UNDER_VERIFICATION' || selectedTicket?.isFinalClosed) {
           setSelectedTicket(match);
         }
       } else {
-        if (selectedTicket && selectedTicket.status !== 'UNDER_VERIFICATION') {
+        if (selectedTicket && (selectedTicket.status !== 'UNDER_VERIFICATION' || selectedTicket.isFinalClosed)) {
           setSelectedTicket(null);
         }
       }
     } else if (menuId === 'resolved_history') {
-      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
-      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED') {
+      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED' || t.isFinalClosed);
+      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED' && !selectedTicket?.isFinalClosed) {
         setSelectedTicket(match);
       }
     } else if (menuId === 'on_desk') {
@@ -667,19 +667,19 @@ export default function App() {
         setSelectedTicket(match);
       }
     } else if (menuId === 'verification') {
-      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION');
+      const match = tickets.find((t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed);
       if (match) {
-        if (selectedTicket?.status !== 'UNDER_VERIFICATION') {
+        if (selectedTicket?.status !== 'UNDER_VERIFICATION' || selectedTicket?.isFinalClosed) {
           setSelectedTicket(match);
         }
       } else {
-        if (selectedTicket && selectedTicket.status !== 'UNDER_VERIFICATION') {
+        if (selectedTicket && (selectedTicket.status !== 'UNDER_VERIFICATION' || selectedTicket.isFinalClosed)) {
           setSelectedTicket(null);
         }
       }
     } else if (menuId === 'resolved_history') {
-      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED');
-      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED') {
+      const match = tickets.find((t) => t.status === 'RESOLVED' || t.status === 'CLOSED' || t.isFinalClosed);
+      if (match && selectedTicket?.status !== 'RESOLVED' && selectedTicket?.status !== 'CLOSED' && !selectedTicket?.isFinalClosed) {
         setSelectedTicket(match);
       }
     }

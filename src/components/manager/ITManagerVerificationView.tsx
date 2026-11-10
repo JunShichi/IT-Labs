@@ -22,9 +22,14 @@ export const ITManagerVerificationView: React.FC<ITManagerVerificationViewProps>
   onOpenDeviceSpecs,
 }) => {
   // Filter tickets that are strictly under verification (never show CLOSED, RESOLVED, or other history tickets)
-  const verificationTickets = availableTickets.filter((t) => t.status === 'UNDER_VERIFICATION');
+  const verificationTickets = availableTickets.filter(
+    (t) => t.status === 'UNDER_VERIFICATION' && !t.isFinalClosed
+  );
   const activeTicket: Ticket | null =
-    ticket && ticket.status === 'UNDER_VERIFICATION' && verificationTickets.some((t) => t.id === ticket.id)
+    ticket &&
+    ticket.status === 'UNDER_VERIFICATION' &&
+    !ticket.isFinalClosed &&
+    verificationTickets.some((t) => t.id === ticket.id)
       ? ticket
       : verificationTickets.length > 0
       ? verificationTickets[0]
