@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserRole, Ticket, TicketPriority, UserProfile, WorkflowStep, DeviceSpecification, AppNotification } from './types/itsm';
 import { INITIAL_TICKETS, INITIAL_NOTIFICATIONS, WORKFLOW_STEPS_0855 } from './data/mockData';
 import { TopHeader } from './components/common/TopHeader';
@@ -7,7 +7,7 @@ import { GlobalSearchModal } from './components/common/GlobalSearchModal';
 import { LogoutOverlayModal } from './components/common/LogoutOverlayModal';
 import { DeviceSpecificationModal } from './components/common/DeviceSpecificationModal';
 import { PublicTicketTrackingView } from './components/common/PublicTicketTrackingView';
-import { LoginGateway } from './components/auth/LoginGateway';
+import { LoginGateway, mapOfficialRoleToPortal } from './components/auth/LoginGateway';
 import { getTicketWorkflow, getTicketRCA } from './utils/workflowEngine';
 import {
   testFirestoreConnection,
@@ -24,6 +24,7 @@ import {
   auth,
   watchAuth,
   signOutGoogle,
+  fetchEmployeeByEmail,
 } from './services/firebase';
 
 // Employee Portal Components
@@ -60,6 +61,21 @@ import { COMPANY_CONFIG } from './config/company.config';
 import { CORPORATE_MASTER_EMPLOYEES } from './data/corporateMasterEmployees';
 
 const STORAGE_KEY = 'bantu_teman_itsm_tickets_clean_v4';
+
+// Versi online: portal yang boleh dibuka menurut peran resmi di direktori karyawan.
+// Staf IT, HC/GA, dan IT Manager tetap bisa membuka portal karyawan untuk tiket milik sendiri;
+// IT Manager juga bisa membuka workspace teknisi untuk pengawasan.
+const PORTAL_ACCESS: Record<Exclude<UserRole, 'GATE_LOGIN'>, UserRole[]> = {
+  EMPLOYEE: ['EMPLOYEE'],
+  TECHNICIAN: ['TECHNICIAN', 'EMPLOYEE'],
+  GENERAL_AFFAIRS: ['GENERAL_AFFAIRS', 'EMPLOYEE'],
+  IT_MANAGER: ['IT_MANAGER', 'TECHNICIAN', 'EMPLOYEE'],
+};
+
+const canOpenPortal = (ownRole: UserRole | null, target: UserRole): boolean =>
+  !isFirebaseConfigured ||
+  target === 'GATE_LOGIN' ||
+  (ownRole !== null && ownRole !== 'GATE_LOGIN' && PORTAL_ACCESS[ownRole].includes(target));
 
 // Pada versi online, tiket, notifikasi, dan direktori karyawan berasal dari Firestore dan hanya boleh
 // dilihat setelah login. Salinannya di browser dihapus saat keluar supaya tidak tertinggal di perangkat bersama.
@@ -171,12 +187,29 @@ export default function App() {
 
   const [publicTrackingCode, setPublicTrackingCode] = useState<string | null>(initialTrackingCode);
 
-  const [role, setRole] = useState<UserRole>(() => {
+  const [role, setRoleState] = useState<UserRole>(() => {
     if (hasActiveSession && initialPathRole && initialPathRole !== 'GATE_LOGIN') {
       return initialPathRole;
     }
     return 'GATE_LOGIN';
   });
+
+  // Peran resmi akun yang login, dibaca ulang dari direktori karyawan di Firestore (bukan dari URL
+  // atau sessionStorage yang bisa diubah pengguna). Semua perpindahan portal dicek terhadap peran ini.
+  const [portalRole, setPortalRoleState] = useState<UserRole | null>(null);
+  const portalRoleRef = useRef<UserRole | null>(null);
+  const setPortalRole = (next: UserRole | null) => {
+    portalRoleRef.current = next;
+    setPortalRoleState(next);
+  };
+  const setRole = (next: UserRole) => {
+    const own = portalRoleRef.current;
+    if (own && !canOpenPortal(own, next)) {
+      setRoleState(own);
+      return;
+    }
+    setRoleState(next);
+  };
 
   const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
     try {
@@ -212,9 +245,32 @@ export default function App() {
       watchAuth((email) => {
         setAuthEmail(email);
         setAuthResolved(true);
+        if (!email) {
+          setPortalRole(null);
+          return;
+        }
+        fetchEmployeeByEmail(email)
+          .then((employee) => {
+            if (!employee || employee.googleStatus === 'SUSPENDED') {
+              setPortalRole(null);
+              signOutGoogle();
+              return;
+            }
+            setPortalRole(mapOfficialRoleToPortal(employee.role));
+          })
+          .catch((err) => {
+            console.warn('[Auth] Gagal membaca peran dari direktori karyawan:', err);
+            setPortalRole(null);
+            signOutGoogle();
+          });
       }),
     []
   );
+
+  // Portal yang terbuka bukan hak peran resmi (mis. diketik di URL): pindahkan ke portal milik sendiri.
+  useEffect(() => {
+    if (portalRole && !canOpenPortal(portalRole, role)) setRoleState(portalRole);
+  }, [portalRole, role]);
 
   // Sesi portal tersimpan tetapi login Google sudah tidak aktif: kembali ke halaman login.
   useEffect(() => {
@@ -2125,6 +2181,22 @@ export default function App() {
     );
   }
 
+  // Versi online: sudah login tetapi peran resmi belum terbaca, atau portal yang diminta bukan haknya.
+  // Jangan tampilkan portal apa pun sampai pemeriksaan selesai.
+  if (
+    isFirebaseConfigured &&
+    authEmail &&
+    role !== 'GATE_LOGIN' &&
+    !(portalRole && canOpenPortal(portalRole, role))
+  ) {
+    return (
+      <div className="min-h-screen bg-[#0b1326] text-[#89929b] flex items-center justify-center gap-2 font-body text-xs">
+        <span className="material-symbols-outlined text-[20px] text-[#93ccff] animate-spin">progress_activity</span>
+        <span>Memeriksa hak akses…</span>
+      </div>
+    );
+  }
+
   // Mode pelacakan tiket. Versi online wajib login Google dulu (ditangani blok login di bawah).
   if (publicTrackingCode !== null && !needsGoogleLogin) {
     return (
@@ -2166,6 +2238,7 @@ export default function App() {
             sessionStorage.setItem('itsm_session_start_time', Date.now().toString());
             setSessionRemainingSeconds(SESSION_DURATION_SECONDS);
             setIsSessionExpiredModalOpen(false);
+            if (isFirebaseConfigured) setPortalRole(selectedRole);
             setRole(selectedRole);
             setCurrentUser(profile);
             if (tickets.length > 0 && !selectedTicket) {
@@ -2316,6 +2389,7 @@ export default function App() {
           sessionStorage.removeItem('itsm_current_user');
           clearCachedOrgData();
           signOutGoogle();
+          setPortalRole(null);
           if (isFirebaseConfigured) {
             setTickets([]);
             setSelectedTicket(null);
