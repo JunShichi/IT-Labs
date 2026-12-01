@@ -22,6 +22,9 @@ service cloud.firestore {
     function isItTeam() {
       return isStaff() && staffRole() in ['IT Manager', 'IT Staff'];
     }
+    function isHcTeam() {
+      return isStaff() && staffRole() in ['Human Capital Supervisor', 'HC Staff'];
+    }
 
     // Tiket: dibaca dan dikelola staf yang login; penghapusan hanya oleh tim IT.
     match /tickets/{ticketId} {
@@ -36,10 +39,11 @@ service cloud.firestore {
       allow delete: if isItTeam();
     }
 
-    // Direktori karyawan: dibaca staf yang login (untuk menentukan peran saat masuk); diubah hanya oleh IT Manager.
+    // Direktori karyawan: dibaca staf yang login (untuk menentukan peran saat masuk);
+    // diubah oleh IT Manager dan tim HC (Human Capital Supervisor, HC Staff).
     match /employees/{employeeId} {
       allow read: if isStaff();
-      allow write: if isItManager();
+      allow write: if isItManager() || isHcTeam();
     }
 
     // Daftar peran berwenang: tiap orang boleh membaca dokumennya sendiri; diubah hanya oleh IT Manager.
