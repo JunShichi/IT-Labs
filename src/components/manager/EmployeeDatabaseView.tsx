@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { exportToCSV } from '../../utils/csvExporter';
 import { parseEmployeesFromContent } from '../../utils/fileImporter';
 import { CORPORATE_MASTER_EMPLOYEES } from '../../data/corporateMasterEmployees';
-import { subscribeToEmployees, saveEmployeeToFirestore } from '../../services/firebase';
+import { subscribeToEmployees, saveEmployeeToFirestore, isFirebaseConfigured } from '../../services/firebase';
 import { COMPANY_CONFIG } from '../../config/company.config';
 
 export interface EmployeeRecord {
@@ -124,6 +124,11 @@ export const saveStoredEmployees = (records: EmployeeRecord[]) => {
 };
 
 export const importCorporateMasterEmployees = (): EmployeeRecord[] => {
+  // Versi online: direktori resmi sudah ada di Firestore. Jangan ditimpa dengan akun demo.
+  if (isFirebaseConfigured) {
+    setMasterDbInitialized(true);
+    return getStoredEmployees();
+  }
   saveStoredEmployees(CORPORATE_MASTER_EMPLOYEES);
   setMasterDbInitialized(true);
   return CORPORATE_MASTER_EMPLOYEES;
@@ -156,11 +161,13 @@ export const getStoredEmployees = (): EmployeeRecord[] => {
       }
     }
 
-    // Inisialisasi daftar karyawan terdaftar dari Master Database jika belum ada
-    if (list.length === 0) {
+    // Inisialisasi daftar karyawan terdaftar dari Master Database jika belum ada.
+    // Versi online tidak pernah diisi akun demo: direktori datang dari Firestore setelah login.
+    if (list.length === 0 && !isFirebaseConfigured) {
       list = CORPORATE_MASTER_EMPLOYEES.map(normalizeEmployeeRole);
     }
 
+    if (!isFirebaseConfigured) {
     // JAMINAN 1: Pastikan IT Manager selalu ada di daftar utama
     const managerIndex = list.findIndex((e) => e.role === 'IT Manager');
     if (managerIndex < 0) {
@@ -183,6 +190,7 @@ export const getStoredEmployees = (): EmployeeRecord[] => {
     if (gaIndex < 0) {
       const defaultGA = CORPORATE_MASTER_EMPLOYEES.find((e) => e.role === 'Human Capital Supervisor' || e.role === 'General Affairs Staff');
       if (defaultGA) list.push(defaultGA);
+    }
     }
 
     // Bersihkan duplikasi akun jika sebelumnya sempat tersimpan dengan email atau NIK yang sama
@@ -209,7 +217,7 @@ export const getStoredEmployees = (): EmployeeRecord[] => {
     return list;
   } catch (e) {
     console.error('Failed to load registered employees', e);
-    return CORPORATE_MASTER_EMPLOYEES;
+    return isFirebaseConfigured ? [] : CORPORATE_MASTER_EMPLOYEES;
   }
 };
 

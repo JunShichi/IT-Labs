@@ -1,29 +1,64 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Tickets collection: Operasional tiket ITSM multi-peran
+
+    // Hanya akun Google organisasi yang sudah login dengan email terverifikasi.
+    // Sesuaikan daftar domain dengan COMPANY_CONFIG.domains.allowedEmailDomains.
+    function isStaff() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('.*@(bantuteman[.]org|temanspace[.]com|temanrelawan[.]org|insdigitalcreative[.]com)$');
+    }
+
+    // Peran yang berwenang mengubah data penting dicatat di staff_roles/{email-huruf-kecil}
+    // dengan field `role`. Dokumen pertama (IT Manager) dibuat lewat Firebase Console.
+    function staffRole() {
+      let path = /databases/$(database)/documents/staff_roles/$(request.auth.token.email.lower());
+      return exists(path) ? get(path).data.role : '';
+    }
+    function isItManager() {
+      return isStaff() && staffRole() == 'IT Manager';
+    }
+    function isItTeam() {
+      return isStaff() && staffRole() in ['IT Manager', 'IT Staff'];
+    }
+
+    // Tiket: dibaca dan dikelola staf yang login; penghapusan hanya oleh tim IT.
     match /tickets/{ticketId} {
-      allow read: if true;
-      allow create, update: if request.resource.data.title is string;
-      allow delete: if true;
+      allow read: if isStaff();
+      allow create, update: if isStaff() && request.resource.data.title is string;
+      allow delete: if isItTeam();
     }
 
-    // Notifications collection: Notifikasi alur kerja 4-tahap
+    // Notifikasi alur kerja tiket.
     match /notifications/{notificationId} {
-      allow read, write: if true;
+      allow read, create, update: if isStaff();
+      allow delete: if isItTeam();
     }
 
-    // Employees collection: Sinkronisasi direktori master karyawan
+    // Direktori karyawan: dibaca staf yang login (untuk menentukan peran saat masuk); diubah hanya oleh IT Manager.
     match /employees/{employeeId} {
-      allow read, write: if true;
+      allow read: if isStaff();
+      allow write: if isItManager();
     }
 
-    // Digital Assets: Brankas sandi digital dilindungi (hanya lokal peramban)
+    // Daftar peran berwenang: tiap orang boleh membaca dokumennya sendiri; diubah hanya oleh IT Manager.
+    match /staff_roles/{email} {
+      allow read: if isStaff() && email == request.auth.token.email.lower();
+      allow write: if isItManager();
+    }
+
+    // Uji koneksi saat aplikasi dibuka.
+    match /system_health/{docId} {
+      allow read: if isStaff();
+    }
+
+    // Brankas sandi digital: hanya disimpan lokal di browser, tidak pernah di Firestore.
     match /digital_assets/{assetId} {
       allow read, write: if false;
     }
 
-    // Default deny: Tutup akses ke koleksi lain yang tidak terdaftar
+    // Selain yang tercantum di atas: tertutup.
     match /{document=**} {
       allow read, write: if false;
     }

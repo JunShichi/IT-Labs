@@ -20,6 +20,10 @@ import {
   clearAllTicketsInFirestore,
   saveNotificationToFirestore,
   fetchTicketsFromFirestore,
+  isFirebaseConfigured,
+  auth,
+  watchAuth,
+  signOutGoogle,
 } from './services/firebase';
 
 // Employee Portal Components
@@ -56,6 +60,23 @@ import { COMPANY_CONFIG } from './config/company.config';
 import { CORPORATE_MASTER_EMPLOYEES } from './data/corporateMasterEmployees';
 
 const STORAGE_KEY = 'bantu_teman_itsm_tickets_clean_v4';
+
+// Pada versi online, tiket, notifikasi, dan direktori karyawan berasal dari Firestore dan hanya boleh
+// dilihat setelah login. Salinannya di browser dihapus saat keluar supaya tidak tertinggal di perangkat bersama.
+// Mode demo lokal (tanpa Firebase) memakai browser sebagai satu-satunya penyimpanan, jadi tidak dihapus.
+function clearCachedOrgData() {
+  if (!isFirebaseConfigured) return;
+  try {
+    Object.keys(localStorage)
+      .filter(
+        (k) =>
+          k.startsWith('bantu_teman_itsm_tickets') ||
+          k.startsWith('bantu_teman_itsm_notifications') ||
+          k.startsWith('bantu_teman_employee_database')
+      )
+      .forEach((k) => localStorage.removeItem(k));
+  } catch (_) {}
+}
 
 function loadInitialTickets(): Ticket[] {
   try {
@@ -181,6 +202,31 @@ export default function App() {
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
+  // Status login Google (Firebase Auth). Tanpa Firebase (mode demo lokal) dianggap langsung siap.
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [authResolved, setAuthResolved] = useState<boolean>(!isFirebaseConfigured);
+  const needsGoogleLogin = isFirebaseConfigured && !authEmail;
+
+  useEffect(
+    () =>
+      watchAuth((email) => {
+        setAuthEmail(email);
+        setAuthResolved(true);
+      }),
+    []
+  );
+
+  // Sesi portal tersimpan tetapi login Google sudah tidak aktif: kembali ke halaman login.
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authResolved || authEmail || auth.currentUser) return;
+    if (role !== 'GATE_LOGIN') {
+      sessionStorage.removeItem('itsm_session_start_time');
+      sessionStorage.removeItem('itsm_current_user');
+      clearCachedOrgData();
+      setRole('GATE_LOGIN');
+    }
+  }, [authResolved, authEmail, role]);
+
   // Set Dynamic Document Title
   useEffect(() => {
     const org = COMPANY_CONFIG.brand.shortName || COMPANY_CONFIG.brand.organizationName || 'Enterprise';
@@ -279,6 +325,8 @@ export default function App() {
         window.dispatchEvent(new CustomEvent('itsm_force_autosave'));
         sessionStorage.removeItem('itsm_session_start_time');
         sessionStorage.removeItem('itsm_current_user');
+        clearCachedOrgData();
+        signOutGoogle();
         setIsSessionExpiredModalOpen(true);
         setRole('GATE_LOGIN');
       }
@@ -287,8 +335,9 @@ export default function App() {
     return () => clearInterval(timer);
   }, [role]);
 
-  // Real-time Firestore sync & connection test
+  // Real-time Firestore sync & connection test (versi online: baru berjalan setelah login Google)
   useEffect(() => {
+    if (needsGoogleLogin) return;
     testFirestoreConnection();
     seedInitialFirestoreData();
 
@@ -346,7 +395,7 @@ export default function App() {
       unsubscribeTickets();
       unsubscribeNotifs();
     };
-  }, []);
+  }, [needsGoogleLogin]);
 
   // Helper to persist tickets (both local cache and Cloud Firestore)
   const updateTicketsState = (newTickets: Ticket[]) => {
@@ -2020,16 +2069,19 @@ export default function App() {
     window.addEventListener('itsm_digital_assets_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
 
-    const unsubscribeFirestoreEmployees = subscribeToEmployees((remoteList) => {
-      if (Array.isArray(remoteList) && remoteList.length > 0) {
-        setLiveEmployeeCount(remoteList.length);
-        if (remoteList.length >= 200) {
-          try {
-            localStorage.setItem('bantu_teman_employee_database_v20', JSON.stringify(remoteList));
-          } catch (_) {}
-        }
-      }
-    });
+    // Direktori karyawan hanya diambil dari Firestore setelah login Google.
+    const unsubscribeFirestoreEmployees = needsGoogleLogin
+      ? () => {}
+      : subscribeToEmployees((remoteList) => {
+          if (Array.isArray(remoteList) && remoteList.length > 0) {
+            setLiveEmployeeCount(remoteList.length);
+            if (remoteList.length >= 200) {
+              try {
+                localStorage.setItem('bantu_teman_employee_database_v20', JSON.stringify(remoteList));
+              } catch (_) {}
+            }
+          }
+        });
 
     return () => {
       window.removeEventListener('itsm_employees_updated', handleUpdate);
@@ -2038,7 +2090,7 @@ export default function App() {
       window.removeEventListener('storage', handleUpdate);
       unsubscribeFirestoreEmployees();
     };
-  }, []);
+  }, [needsGoogleLogin]);
 
   const isTicketClosed = (t: Ticket) => t.status === 'CLOSED' || t.status === 'RESOLVED' || Boolean(t.isFinalClosed);
   const activeQueueTickets = tickets.filter((t) => !isTicketClosed(t));
@@ -2063,8 +2115,18 @@ export default function App() {
     inventoryCount: liveInventoryCount,
   };
 
-  // Jika dalam Mode Pelacakan Publik (Tanpa Perlu Login)
-  if (publicTrackingCode !== null) {
+  // Versi online: tunggu Firebase memastikan status login sebelum menampilkan portal mana pun.
+  if (!authResolved) {
+    return (
+      <div className="min-h-screen bg-[#0b1326] text-[#89929b] flex items-center justify-center gap-2 font-body text-xs">
+        <span className="material-symbols-outlined text-[20px] text-[#93ccff] animate-spin">progress_activity</span>
+        <span>Memeriksa sesi login…</span>
+      </div>
+    );
+  }
+
+  // Mode pelacakan tiket. Versi online wajib login Google dulu (ditangani blok login di bawah).
+  if (publicTrackingCode !== null && !needsGoogleLogin) {
     return (
       <PublicTicketTrackingView
         initialCode={publicTrackingCode}
@@ -2090,11 +2152,16 @@ export default function App() {
     );
   }
 
-  // If in Gate Login mode
-  if (role === 'GATE_LOGIN') {
+  // If in Gate Login mode (atau versi online tanpa login Google yang aktif)
+  if (role === 'GATE_LOGIN' || needsGoogleLogin) {
     return (
       <>
         <LoginGateway
+          notice={
+            publicTrackingCode !== null
+              ? 'Masuk dengan akun Google organisasi untuk melacak tiket.'
+              : undefined
+          }
           onLoginSuccess={(selectedRole, profile) => {
             sessionStorage.setItem('itsm_session_start_time', Date.now().toString());
             setSessionRemainingSeconds(SESSION_DURATION_SECONDS);
@@ -2247,6 +2314,13 @@ export default function App() {
           window.dispatchEvent(new CustomEvent('itsm_force_autosave'));
           sessionStorage.removeItem('itsm_session_start_time');
           sessionStorage.removeItem('itsm_current_user');
+          clearCachedOrgData();
+          signOutGoogle();
+          if (isFirebaseConfigured) {
+            setTickets([]);
+            setSelectedTicket(null);
+            setNotifications([]);
+          }
           setSessionRemainingSeconds(SESSION_DURATION_SECONDS);
           setRole('GATE_LOGIN');
         }}

@@ -10,11 +10,12 @@ export interface EmployeeRecord {
   joinDate: string;
 }
 
-/**
- * Safe fallback loader for private full employee database (ignored by Git)
+/*
+ * Direktori karyawan asli TIDAK lagi dimuat ke dalam build. Semua yang diimpor di sini ikut terkirim ke
+ * browser dan bisa diunduh siapa saja dari situs yang dideploy. Pada versi online, direktori karyawan hanya
+ * dibaca dari Firestore (koleksi `employees`) setelah login Google. Berkas lokal
+ * corporateMasterEmployees.private.ts (diabaikan Git) tidak lagi dipakai oleh aplikasi.
  */
-const localPrivate: Record<string, any> = import.meta.glob('./corporateMasterEmployees.private.ts', { eager: true });
-const privateEmployees: EmployeeRecord[] | undefined = localPrivate['./corporateMasterEmployees.private.ts']?.CORPORATE_MASTER_EMPLOYEES;
 
 /**
  * ==============================================================================
@@ -110,5 +111,5 @@ export const GENERIC_STARTER_EMPLOYEES: EmployeeRecord[] = [
   }
 ];
 
-export const CORPORATE_MASTER_EMPLOYEES: EmployeeRecord[] =
-  (privateEmployees && privateEmployees.length > 0) ? privateEmployees : GENERIC_STARTER_EMPLOYEES;
+// Akun demo generik untuk mode demo lokal (tanpa Firebase).
+export const CORPORATE_MASTER_EMPLOYEES: EmployeeRecord[] = GENERIC_STARTER_EMPLOYEES;

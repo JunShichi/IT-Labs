@@ -10,8 +10,18 @@ import {
   getDocs,
   writeBatch,
   query,
-  orderBy
+  orderBy,
+  where,
+  limit
 } from 'firebase/firestore';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  type User
+} from 'firebase/auth';
 // Safe fallback loader for Firebase configuration
 const localConfigs: Record<string, any> = import.meta.glob('../../firebase-applet-config.json', { eager: true });
 const loadedConfig = localConfigs['../../firebase-applet-config.json']?.default || localConfigs['../../firebase-applet-config.json'];
@@ -45,6 +55,47 @@ export const db =
   config.firestoreDatabaseId && config.firestoreDatabaseId !== '(default)'
     ? getFirestore(app, config.firestoreDatabaseId)
     : getFirestore(app);
+
+// Firebase Authentication (Google). Aturan Firestore hanya mengizinkan akun organisasi yang sudah login,
+// jadi seluruh pembacaan dan penulisan data baru berjalan setelah signInWithGoogle berhasil.
+export const auth = getAuth(app);
+
+export interface GoogleAccount {
+  email: string;
+  emailVerified: boolean;
+  displayName: string | null;
+}
+
+export async function signInWithGoogle(): Promise<GoogleAccount> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const credential = await signInWithPopup(auth, provider);
+  return {
+    email: (credential.user.email || '').trim().toLowerCase(),
+    emailVerified: credential.user.emailVerified,
+    displayName: credential.user.displayName,
+  };
+}
+
+export async function signOutGoogle(): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.warn('[Auth] Sign-out failed:', err);
+  }
+}
+
+// Memanggil onChange dengan email akun Google yang sedang login (huruf kecil), atau null.
+export function watchAuth(onChange: (email: string | null) => void): () => void {
+  if (!isFirebaseConfigured) {
+    onChange(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, (user: User | null) => {
+    onChange(user?.email ? user.email.trim().toLowerCase() : null);
+  });
+}
 
 // Helper to recursively remove undefined values so Firestore setDoc never throws
 export function sanitizeForFirestore<T>(data: T): T {
@@ -253,6 +304,20 @@ export function subscribeToEmployees(
       if (onError) onError(err);
     }
   );
+}
+
+// Cari data karyawan untuk akun Google yang baru login. Hanya berjalan setelah login (aturan Firestore).
+export async function fetchEmployeeByEmail(email: string): Promise<any | null> {
+  if (!isFirebaseConfigured) return null;
+  const target = email.trim().toLowerCase();
+  const exact = await getDocs(query(collection(db, EMPLOYEES_COLLECTION), where('email', '==', target), limit(1)));
+  if (!exact.empty) return exact.docs[0].data();
+  // Email di direktori bisa tersimpan dengan huruf besar; cocokkan tanpa membedakan huruf.
+  const all = await getDocs(collection(db, EMPLOYEES_COLLECTION));
+  const found = all.docs
+    .map((d) => d.data())
+    .find((e) => String(e.email || '').trim().toLowerCase() === target);
+  return found || null;
 }
 
 // Save a single employee to Cloud Firestore
