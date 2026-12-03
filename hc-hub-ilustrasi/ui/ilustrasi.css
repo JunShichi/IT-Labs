@@ -1,0 +1,91 @@
+/* HC Hub: ilustrasi pengerjaan tiket. Pasangan ilustrasi.js.
+   Warna diambil dari token tema HC Hub (--c1..--c6, --ink, --line, --soft), jadi ikut berganti tema.
+   Gerakan hanya berjalan saat status Diproses, dan berhenti bila pengguna meminta gerakan dikurangi. */
+.il{--il-a:var(--c1,#1D4ED8);--il-b:var(--c2,#7C3AED);--il-c:var(--c3,#0D9488);--il-d:var(--c5,#0284C7);--il-ok:var(--c6,#059669);--il-ink:var(--ink,#0B2A5B);--il-ink2:var(--ink2,#3D5278);--il-ink3:var(--ink3,#5B6F92);--il-line:var(--line,#DDE9F7);--il-soft:var(--soft,#E2F0FF);--il-bad:var(--bad,#E11D48);--il-warn:#B45309;--il-lamp:#FBBF24;display:grid;gap:12px;color:var(--il-ink)}
+.il-scene{border-radius:18px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);overflow:hidden}
+.il-scene svg{display:block;width:100%;height:auto}
+.il-cap{display:grid;gap:9px}
+.il-chip{justify-self:start;display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:800;line-height:1.35;background:rgba(255,255,255,.9);border:1px solid rgba(11,42,91,.1);color:var(--il-ink2)}
+.il-chip:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.il-chip--diproses{color:var(--il-a)}
+.il-chip--menunggu{color:var(--il-d)}
+.il-chip--pending{color:var(--il-warn)}
+.il-chip--selesai{color:var(--il-ok)}
+.il-chip--ditolak{color:var(--il-bad)}
+.il-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.il-steps li{display:grid;gap:5px;font-size:11.5px;font-weight:700;line-height:1.25;color:var(--il-ink3)}
+.il-steps li:before{content:"";height:5px;border-radius:3px;background:var(--il-line)}
+.il-steps .done{color:var(--il-ink2)}
+.il-steps .done:before{background:var(--il-ok)}
+.il-steps .now{color:var(--il-a)}
+.il-steps .now:before{background:var(--il-a)}
+.il[data-st="menunggu"] .il-steps .now{color:var(--il-d)}
+.il[data-st="menunggu"] .il-steps .now:before{background:var(--il-d)}
+.il[data-st="pending"] .il-steps .now{color:var(--il-warn)}
+.il[data-st="pending"] .il-steps .now:before{background:var(--il-warn)}
+.il-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font-size:12.5px;color:var(--il-ink2)}
+.il-meta b{font-size:15px;font-weight:800;color:var(--il-ink);font-variant-numeric:tabular-nums}
+.il-note{margin:0;font-size:12.5px;line-height:1.45;color:var(--il-ink2)}
+
+/* isi gambar */
+.il .f-w{fill:#fff}.il .f-soft{fill:var(--il-soft)}.il .f-line{fill:var(--il-line)}.il .f-ink{fill:var(--il-ink)}.il .f-ink3{fill:var(--il-ink3)}
+.il .f-a{fill:var(--il-a)}.il .f-b{fill:var(--il-b)}.il .f-c{fill:var(--il-c)}.il .f-d{fill:var(--il-d)}.il .f-ok{fill:var(--il-ok)}.il .f-bad{fill:var(--il-bad)}.il .f-lamp{fill:var(--il-lamp)}
+.il .nf{fill:none}.il .s-w{stroke:#fff}.il .s-line{stroke:var(--il-line)}.il .s-ink3{stroke:var(--il-ink3)}.il .s-a{stroke:var(--il-a)}.il .s-c{stroke:var(--il-c)}.il .s-ok{stroke:var(--il-ok)}
+.il .sp{transform-box:fill-box;transform-origin:center}
+
+/* bagian yang tampil per tahap: run1-3 = sedang berjalan, fin = selesai, q = antre */
+.il .run1,.il .run2,.il .run3,.il .fin,.il .q{display:none}
+.il[data-aktif][data-tahap="1"] .run1,.il[data-aktif][data-tahap="2"] .run2,.il[data-aktif][data-tahap="3"] .run3,.il[data-st="selesai"] .fin,.il[data-st="baru"] .q{display:inline}
+.il[data-st="selesai"] .nofin,.il[data-tahap="3"] .pre3{display:none}
+.il[data-aktif][data-tahap="1"] .no1{display:none}
+.il .t2,.il .t3{opacity:.25;transition:opacity .4s}
+.il[data-tahap="2"] .t2,.il[data-tahap="3"] .t2,.il[data-tahap="3"] .t3{opacity:1}
+
+/* keadaan akhir tanpa gerak */
+.il .ck{stroke-dasharray:20;stroke-dashoffset:20}
+.il[data-tahap="3"] .ck{stroke-dashoffset:0}
+.il[data-tahap="3"] .tg .tr{fill:var(--il-ok)}
+.il[data-tahap="3"] .tg .kn{transform:translateX(16px)}
+.il[data-tahap="3"] .bl{fill:var(--il-lamp)}
+.il[data-st="selesai"] .sh{transform:translateY(-8px)}
+.il[data-st="menunggu"] .il-scene svg,.il[data-st="pending"] .il-scene svg{filter:saturate(.55)}
+.il[data-st="ditolak"] .il-scene svg{filter:grayscale(1);opacity:.55}
+
+/* gerakan: hanya saat Diproses (data-gerak) */
+.il[data-gerak] .a-scan{animation:il-scan 2.6s ease-in-out infinite}
+.il[data-gerak] .a-scan2{animation:il-scan2 2.2s ease-in-out infinite}
+.il[data-gerak] .a-scanx{animation:il-scanx 3s ease-in-out infinite}
+.il[data-gerak] .a-pulse{animation:il-pulse 1.6s ease-in-out infinite}
+.il[data-gerak] .a-spin{animation:il-spin 1.1s linear infinite}
+.il[data-gerak] .a-bar{transform-origin:50% 100%;animation:il-bar 1.3s ease-in-out infinite}
+.il[data-gerak] .a-key{animation:il-key 2.6s ease-in-out infinite}
+.il[data-gerak] .a-dot{animation:il-dot 1.2s ease-in-out infinite}
+.il[data-gerak] .a-glow{animation:il-glow 1.8s ease-in-out infinite}
+.il[data-gerak][data-tahap="2"] .a-fan{animation:il-spin .9s linear infinite}
+.il[data-gerak][data-tahap="2"] .a-gear{animation:il-spin 2.4s linear infinite}
+.il[data-gerak][data-tahap="2"] .a-bob{animation:il-bob 1.2s ease-in-out infinite}
+.il[data-gerak][data-tahap="2"] .a-clear{animation:il-clear 2.4s ease-in infinite}
+.il[data-gerak][data-tahap="2"] .tg .tr{animation:il-track 2.7s ease-in-out infinite}
+.il[data-gerak][data-tahap="2"] .tg .kn{animation:il-toggle 2.7s ease-in-out infinite}
+.il[data-gerak][data-tahap="2"] .ck{animation:il-draw 2.7s ease-out infinite}
+.il[data-gerak][data-tahap="3"] .sh{animation:il-shackle 2.6s ease-in-out infinite}
+.il[data-gerak] .il-chip:before{animation:il-dot 1.4s ease-in-out infinite}
+.il[data-st="baru"] .a-clock{animation:il-spin 6s linear infinite}
+
+@keyframes il-spin{to{transform:rotate(360deg)}}
+@keyframes il-scan{0%,100%{transform:translateY(0)}50%{transform:translateY(64px)}}
+@keyframes il-scan2{0%,100%{transform:translateY(0)}50%{transform:translateY(58px)}}
+@keyframes il-scanx{0%,100%{transform:translateX(0)}50%{transform:translateX(112px)}}
+@keyframes il-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes il-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(-10deg)}}
+@keyframes il-bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@keyframes il-clear{0%,25%{opacity:1;transform:scale(1)}60%,100%{opacity:0;transform:scale(.3)}}
+@keyframes il-track{0%,35%{fill:var(--il-line)}55%,100%{fill:var(--il-ok)}}
+@keyframes il-toggle{0%,35%{transform:translateX(0)}55%,100%{transform:translateX(16px)}}
+@keyframes il-key{0%,15%{transform:translateX(16px)}55%,100%{transform:translateX(0)}}
+@keyframes il-shackle{0%,55%{transform:translateY(0)}75%,100%{transform:translateY(-8px)}}
+@keyframes il-dot{0%,100%{opacity:.3}40%{opacity:1}}
+@keyframes il-draw{0%,25%{stroke-dashoffset:20}55%,100%{stroke-dashoffset:0}}
+@keyframes il-glow{0%,100%{opacity:.18;transform:scale(.85)}50%{opacity:.55;transform:scale(1.12)}}
+
+@media (prefers-reduced-motion:reduce){.il *,.il *:before{animation:none!important;transition:none!important}}
